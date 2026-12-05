@@ -20,7 +20,14 @@ export function useQaModuleNav() {
     can("qa.view_team") || can("qa.view_own") || can("qa.create") || isSeniorAgent;
 
   const showAppealsTab = roleKey !== "tech_agent" && (can("qa.view_own") || can("qa.view_team"));
-  const showNav = showAgentQaTab || showSeniorAgentQaTab || showYourQaTab || showRandomAudits || showAppealsTab;
+  const showChecklistWeights = can("qa.rubric.configure");
+  const showNav =
+    showAgentQaTab ||
+    showSeniorAgentQaTab ||
+    showYourQaTab ||
+    showRandomAudits ||
+    showAppealsTab ||
+    showChecklistWeights;
 
   return {
     showRandomAudits,
@@ -30,6 +37,7 @@ export function useQaModuleNav() {
     showNav,
     roleKey,
     showAppealsTab,
+    showChecklistWeights,
     isSeniorAgent,
   };
 }
@@ -43,22 +51,31 @@ export function QaModuleNav() {
     showYourQaTab,
     showAgentQaTab,
     showAppealsTab,
+    showChecklistWeights,
     showNav,
     isSeniorAgent,
     roleKey,
   } = useQaModuleNav();
   const mode = params.get("qaMode") === "senior_agent_qa" ? "senior_agent_qa" : "agent_qa";
   const onRandomAudits = location.pathname.startsWith("/qa/random-audits");
+  const onChecklistWeights = location.pathname.startsWith("/qa/checklist-weights");
   const onAppeals = location.pathname.startsWith("/qa/appeals");
   const onYourQa =
     !onRandomAudits &&
+    !onChecklistWeights &&
     !onAppeals &&
     location.pathname.startsWith("/qa") &&
     mode === "senior_agent_qa" &&
     isSeniorAgent;
   const onSeniorAgentQa =
-    !onRandomAudits && !onAppeals && location.pathname.startsWith("/qa") && mode === "senior_agent_qa" && !isSeniorAgent;
-  const onAgentQa = !onRandomAudits && !onAppeals && location.pathname.startsWith("/qa") && mode === "agent_qa";
+    !onRandomAudits &&
+    !onChecklistWeights &&
+    !onAppeals &&
+    location.pathname.startsWith("/qa") &&
+    mode === "senior_agent_qa" &&
+    !isSeniorAgent;
+  const onAgentQa =
+    !onRandomAudits && !onChecklistWeights && !onAppeals && location.pathname.startsWith("/qa") && mode === "agent_qa";
 
   const tabClass = (active: boolean) =>
     cn(
@@ -95,6 +112,11 @@ export function QaModuleNav() {
       {showRandomAudits ? (
         <Link to="/qa/random-audits" className={tabClass(onRandomAudits)}>
           Random Audits
+        </Link>
+      ) : null}
+      {showChecklistWeights ? (
+        <Link to="/qa/checklist-weights" className={tabClass(onChecklistWeights)}>
+          Checklist weights
         </Link>
       ) : null}
     </nav>

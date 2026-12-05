@@ -41,6 +41,7 @@ type TeamMetricBreakdown = {
 
 type AgentMetricBreakdown = {
   kind: "agent_metric";
+  metricKey?: string;
   metricName: string;
   agentName: string;
   directionLabel: string;
@@ -55,6 +56,19 @@ type AgentMetricBreakdown = {
     note: string | null;
   };
   earnedDisplay: string;
+  csatRatings?: {
+    received: { positive: number; negative: number; neutral: number; total: number };
+    excluded: number;
+    eligible: { positive: number; negative: number; neutral: number; total: number };
+    eligibleCsatPercent: number | null;
+    eligibleDsatPercent: number | null;
+    scoringUsesEligible: boolean;
+    agentCsatKpi?: {
+      source: string;
+      useLiveEligibleForScoring: boolean;
+      limitation?: string;
+    };
+  };
 };
 
 type AgentOverallBreakdown = {
@@ -251,6 +265,31 @@ function AgentMetricBreakdownView({ data }: { data: AgentMetricBreakdown; nested
       <Section title="Formula" body={data.scoring.formula} mono />
       {data.scoring.substituted ? <Section title="With your numbers" body={data.scoring.substituted} mono /> : null}
       {data.scoring.note ? <p className="text-xs text-amber-800 dark:text-amber-200">{data.scoring.note}</p> : null}
+      {data.csatRatings && (data.metricKey === "csat" || data.metricName.toLowerCase().includes("csat")) ? (
+        <div className="space-y-2 rounded-lg border border-border/50 p-3 text-xs">
+          <p className="font-semibold text-foreground">CSAT ratings breakdown</p>
+          <p className="text-muted-foreground">
+            Received: {data.csatRatings.received.positive} positive · {data.csatRatings.received.negative} negative ·{" "}
+            {data.csatRatings.received.neutral} neutral ({data.csatRatings.received.total} total)
+          </p>
+          <p className="text-muted-foreground">
+            Excluded by management: {data.csatRatings.excluded}
+          </p>
+          <p className="font-medium text-foreground">
+            Performance-eligible: {data.csatRatings.eligible.positive} positive · {data.csatRatings.eligible.negative}{" "}
+            negative · {data.csatRatings.eligible.neutral} neutral ({data.csatRatings.eligible.total} total)
+          </p>
+          <p className="text-muted-foreground">
+            Eligible CSAT{" "}
+            {data.csatRatings.eligibleCsatPercent != null ? `${data.csatRatings.eligibleCsatPercent}%` : "—"} · Eligible
+            DSAT {data.csatRatings.eligibleDsatPercent != null ? `${data.csatRatings.eligibleDsatPercent}%` : "—"}
+            {data.csatRatings.scoringUsesEligible ? " · Monthly KPI uses eligible ratings only." : ""}
+          </p>
+          {data.csatRatings.agentCsatKpi?.limitation ? (
+            <p className="text-xs text-muted-foreground">{data.csatRatings.agentCsatKpi.limitation}</p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

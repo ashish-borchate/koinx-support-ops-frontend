@@ -1121,12 +1121,21 @@ export function QaFormPage() {
         const map = new Map<string, CheckpointAnswer>();
         for (const row of review.checklistEvaluation.checkpoints) {
           const answer = row.answer;
-          if (answer !== "yes" && answer !== "no" && answer !== "na") continue;
+          if (
+            answer !== "yes" &&
+            answer !== "partial" &&
+            answer !== "no" &&
+            answer !== "na" &&
+            answer !== "custom"
+          ) {
+            continue;
+          }
           map.set(row.key, {
             key: row.key,
             answer,
             comment: row.comment || "",
             naReason: row.naReason || "",
+            customPoints: row.customPoints != null ? String(row.customPoints) : "",
           });
         }
         setChecklistAnswers(map);
@@ -1147,9 +1156,13 @@ export function QaFormPage() {
   const checklistDef = useQuery({
     queryKey: ["qa", "checklist", "definition"],
     queryFn: () =>
-      api<{ categories: Array<{ key: string; label: string; checkpoints: Array<{ key: string; title: string; guidance: string }> }> }>(
-        "/api/qa/checklist/v1/definition",
-      ),
+      api<{
+        categories: Array<{
+          key: string;
+          label: string;
+          checkpoints: Array<{ key: string; title: string; guidance: string; maxPoints: number }>;
+        }>;
+      }>("/api/qa/checklist/v1/definition"),
     enabled: useChecklist,
   });
   const checklistCategories = checklistDef.data?.categories ?? [];
@@ -1222,7 +1235,7 @@ export function QaFormPage() {
   function setChecklistAnswer(key: string, patch: Partial<CheckpointAnswer>) {
     setChecklistAnswers((prev) => {
       const next = new Map(prev);
-      const cur = next.get(key) ?? { key, answer: "" as const, comment: "", naReason: "" };
+      const cur = next.get(key) ?? { key, answer: "" as const, comment: "", naReason: "", customPoints: "" };
       next.set(key, { ...cur, ...patch });
       return next;
     });
@@ -1274,6 +1287,9 @@ export function QaFormPage() {
               answer: row.answer,
               comment: row.comment,
               naReason: row.naReason,
+              ...(row.answer === "custom" && row.customPoints
+                ? { customPoints: Number(row.customPoints) }
+                : {}),
             };
           }),
         );

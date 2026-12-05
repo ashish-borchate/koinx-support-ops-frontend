@@ -24,7 +24,7 @@ import { toast } from "sonner";
 type CategoryDef = {
   key: string;
   label: string;
-  checkpoints: Array<{ key: string; title: string; guidance: string }>;
+  checkpoints: Array<{ key: string; title: string; guidance: string; maxPoints: number }>;
 };
 
 type Evidence = {
@@ -131,7 +131,7 @@ export function QaChecklistEvaluationPage() {
   function setAnswer(key: string, patch: Partial<CheckpointAnswer>) {
     setAnswers((prev) => {
       const next = new Map(prev);
-      const cur = next.get(key) ?? { key, answer: "", comment: "", naReason: "" };
+      const cur = next.get(key) ?? { key, answer: "", comment: "", naReason: "", customPoints: "" };
       next.set(key, { ...cur, ...patch });
       return next;
     });

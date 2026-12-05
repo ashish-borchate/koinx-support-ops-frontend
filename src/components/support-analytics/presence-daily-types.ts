@@ -1,11 +1,16 @@
 export type PresenceTimelineSegment = {
   status: string;
+  displayStatus?: string;
   statusGroup: "available" | "unavailable";
   start: string;
   end: string | null;
   durationMinutes: number;
   segmentConfidence?: "confirmed" | "unverified";
   durationExcludedFromCompliance?: boolean;
+  startedAtSource?: string | null;
+  observedAt?: string | null;
+  freshdeskTimestampAt?: string | null;
+  unverifiedReason?: string;
 };
 
 export type AgentPresenceDailySummary = {
@@ -17,8 +22,11 @@ export type AgentPresenceDailySummary = {
   shiftEnd: string | null;
   shiftDisplay: string | null;
   loginAt: string | null;
+  loginDurationMinutes?: number;
   logoutAt: string | null;
+  stillLoggedIn?: boolean;
   stillOnline: boolean;
+  totalUnverifiedMinutes?: number;
   totalsMinutes: Record<string, number>;
   timeline: PresenceTimelineSegment[];
   flags: {

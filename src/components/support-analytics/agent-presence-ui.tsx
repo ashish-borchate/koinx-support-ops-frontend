@@ -3,6 +3,7 @@ import {
   PRESENCE_TONE_SURFACE,
   presenceBadgeTone,
   presenceStaleTitle,
+  resolvePresenceDisplayLabel,
   type AgentPresencePublic,
 } from "@/components/support-analytics/agent-presence-display";
 
@@ -38,15 +39,16 @@ export function AgentPresencePill({ presence }: { presence: AgentPresencePublic 
     );
   }
 
+  const display = resolvePresenceDisplayLabel(presence);
   const primary = sinceLines[0];
-  const detail = primary?.text ?? presence.label;
+  const detail = primary?.text ?? display;
 
   return (
     <PresenceStatusPill
-      label={presence.label}
+      label={display}
       detail={primary?.text ? primary.text : null}
       stale={presence.stale}
-      tone={presenceBadgeTone(presence.label)}
+      tone={presenceBadgeTone(display)}
       title={detail}
     />
   );

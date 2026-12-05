@@ -30,6 +30,13 @@ function formatDurationMinutes(m: number): string {
   return r ? `${h}h ${r}m` : `${h}h`;
 }
 
+function formatTimestampSource(source: string | null | undefined): string {
+  if (!source || source === "hub_poll") return "Hub observation";
+  if (source === "freshdesk_status_updated_at") return "Freshdesk status time";
+  if (source === "freshdesk_channel_availability") return "Freshdesk channel time";
+  return source;
+}
+
 export function PresenceDetailDialog({
   open,
   onOpenChange,
@@ -45,31 +52,54 @@ export function PresenceDetailDialog({
 }) {
   if (!summary) return null;
 
-  const shiftMs =
-    summary.shiftStart && summary.shiftEnd
-      ? new Date(summary.shiftEnd).getTime() - new Date(summary.shiftStart).getTime()
-      : 0;
+  const logoutLabel = (summary.stillLoggedIn ?? summary.stillOnline)
+    ? "Not logged out"
+    : formatIstTime(summary.logoutAt);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{agentName} — shift presence</DialogTitle>
+          <DialogTitle>{agentName} — daily attendance</DialogTitle>
           <DialogDescription>
-            {summary.dateIst} IST · {summary.shiftDisplay ?? "No shift scheduled"}
+            {summary.dateIst} IST · Shift {summary.shiftDisplay ?? "not scheduled"}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="text-muted-foreground">
-            Logged in: <strong className="text-foreground">{formatIstTime(summary.loginAt)}</strong>
-          </span>
-          <span className="text-muted-foreground">
-            Logged out:{" "}
-            <strong className="text-foreground">
-              {summary.stillOnline ? "Still online" : formatIstTime(summary.logoutAt)}
-            </strong>
-          </span>
+        <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+          <div>
+            <dt className="text-muted-foreground">Login</dt>
+            <dd className="font-medium tabular-nums">{formatIstTime(summary.loginAt)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Logout</dt>
+            <dd className="font-medium">{logoutLabel}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Total login duration</dt>
+            <dd className="font-medium tabular-nums">{formatDurationMinutes(summary.loginDurationMinutes ?? 0)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Online</dt>
+            <dd className="font-medium tabular-nums">{formatDurationMinutes(summary.totalsMinutes.Online ?? 0)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Lunch</dt>
+            <dd className="font-medium tabular-nums">{formatDurationMinutes(summary.totalsMinutes.Lunch ?? 0)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Break</dt>
+            <dd className="font-medium tabular-nums">{formatDurationMinutes(summary.totalsMinutes.Break ?? 0)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Unverified (excluded)</dt>
+            <dd className="font-medium tabular-nums">
+              {formatDurationMinutes(summary.totalUnverifiedMinutes ?? 0)}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="flex flex-wrap gap-2">
           {summary.flags.lateLogin ? <Badge variant="destructive">Late login</Badge> : null}
           {summary.flags.breakOverLimit.map((s) => (
             <Badge key={s} variant="outline">
@@ -77,28 +107,6 @@ export function PresenceDetailDialog({
             </Badge>
           ))}
         </div>
-
-        {shiftMs > 0 && summary.timeline.length > 0 ? (
-          <div className="space-y-1">
-            <p className="text-xs font-medium text-muted-foreground">Timeline</p>
-            <div className="flex h-8 w-full overflow-hidden rounded-md border bg-muted/30">
-              {summary.timeline.map((seg, i) => {
-                const start = new Date(seg.start).getTime();
-                const end = seg.end ? new Date(seg.end).getTime() : Date.now();
-                const width = ((end - start) / shiftMs) * 100;
-                const tone = presenceBadgeTone(seg.status);
-                return (
-                  <div
-                    key={`${seg.start}-${i}`}
-                    title={`${seg.status} · ${formatDurationMinutes(seg.durationMinutes)}`}
-                    className={cn("h-full min-w-[2px] border-r border-background/40", PRESENCE_TONE_SURFACE[tone])}
-                    style={{ width: `${Math.max(0.5, width)}%` }}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
 
         <SegmentsTable summary={summary} />
 
@@ -120,11 +128,11 @@ function SegmentsTable({ summary }: { summary: AgentPresenceDailySummary }) {
       <table className="w-full text-left text-xs">
         <thead className="bg-muted/50 text-muted-foreground">
           <tr>
+            <th className="px-2 py-1.5 font-medium">Time</th>
             <th className="px-2 py-1.5 font-medium">Status</th>
-            <th className="px-2 py-1.5 font-medium">Start</th>
-            <th className="px-2 py-1.5 font-medium">End</th>
+            <th className="px-2 py-1.5 font-medium">Duration</th>
             <th className="px-2 py-1.5 font-medium">Confidence</th>
-            <th className="px-2 py-1.5 font-medium text-right">Duration</th>
+            <th className="px-2 py-1.5 font-medium">Source</th>
           </tr>
         </thead>
         <tbody>
@@ -135,18 +143,43 @@ function SegmentsTable({ summary }: { summary: AgentPresenceDailySummary }) {
               </td>
             </tr>
           ) : (
-            summary.timeline.map((seg) => {
+            summary.timeline.map((seg, i) => {
               const unverified = seg.segmentConfidence === "unverified" || seg.durationExcludedFromCompliance;
+              const display = seg.displayStatus ?? seg.status;
+              const isCurrent = !seg.end;
               return (
-              <tr key={seg.start} className={cn("border-t", unverified && "bg-amber-500/5")}>
-                <td className="px-2 py-1.5">{seg.status}</td>
-                <td className="px-2 py-1.5 tabular-nums">{formatIstTime(seg.start)}</td>
-                <td className="px-2 py-1.5 tabular-nums">{seg.end ? formatIstTime(seg.end) : "—"}</td>
-                <td className="px-2 py-1.5 text-muted-foreground">{unverified ? "Excluded" : "Confirmed"}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">
-                  {unverified ? "—" : formatDurationMinutes(seg.durationMinutes)}
-                </td>
-              </tr>
+                <tr key={`${seg.start}-${i}`} className={cn("border-t align-top", unverified && "bg-amber-500/8")}>
+                  <td className="px-2 py-1.5 tabular-nums">
+                    {formatIstTime(seg.start)}
+                    {seg.end ? (
+                      <span className="block text-[10px] text-muted-foreground">→ {formatIstTime(seg.end)}</span>
+                    ) : null}
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <span className={cn("inline-flex rounded border px-1 py-0.5", PRESENCE_TONE_SURFACE[presenceBadgeTone(display)])}>
+                      {display}
+                    </span>
+                    {unverified && seg.unverifiedReason ? (
+                      <p className="mt-1 max-w-xs text-[10px] leading-snug text-muted-foreground">{seg.unverifiedReason}</p>
+                    ) : null}
+                  </td>
+                  <td className="px-2 py-1.5 tabular-nums">
+                    {unverified ? "Excluded" : isCurrent ? "—" : formatDurationMinutes(seg.durationMinutes)}
+                    {isCurrent && !unverified ? (
+                      <span className="block text-[10px] text-primary">Current</span>
+                    ) : null}
+                  </td>
+                  <td className="px-2 py-1.5 text-muted-foreground">{unverified ? "Unverified" : "Confirmed"}</td>
+                  <td className="px-2 py-1.5 text-[10px] text-muted-foreground">
+                    <span>{formatTimestampSource(seg.startedAtSource)}</span>
+                    {seg.observedAt ? (
+                      <span className="mt-0.5 block">Observed {formatIstTime(seg.observedAt)}</span>
+                    ) : null}
+                    {seg.freshdeskTimestampAt ? (
+                      <span className="mt-0.5 block">FD {formatIstTime(seg.freshdeskTimestampAt)}</span>
+                    ) : null}
+                  </td>
+                </tr>
               );
             })
           )}

@@ -20,9 +20,11 @@ import {
 import type { AgentPresencePublic } from "@/components/support-analytics/agent-presence-display";
 import {
   formatAgentPresenceCardSubtitle,
+  presenceBadgeClassName,
   presenceCardClassName,
   presenceCardSubtitleClassName,
   presenceStaleTitle,
+  resolvePresenceDisplayLabel,
 } from "@/components/support-analytics/agent-presence-display";
 import type { AgentPresenceDailySummary, PresenceDailyPayload } from "@/components/support-analytics/presence-daily-types";
 import { PresenceDetailDialog } from "@/components/support-analytics/presence-detail-dialog";
@@ -210,6 +212,24 @@ function AgentCardGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
 
+function statusDurationLines(summary: AgentPresenceDailySummary): Array<{ label: string; minutes: number }> {
+  const order = ["Online", "Lunch", "Break", "Meeting", "Training", "Unavailable"];
+  const lines: Array<{ label: string; minutes: number }> = [];
+  for (const label of order) {
+    const m = summary.totalsMinutes[label];
+    if (m != null && m > 0) lines.push({ label, minutes: m });
+  }
+  for (const [label, minutes] of Object.entries(summary.totalsMinutes)) {
+    if (minutes > 0 && !lines.some((l) => l.label === label)) {
+      lines.push({ label, minutes });
+    }
+  }
+  if ((summary.totalUnverifiedMinutes ?? 0) > 0) {
+    lines.push({ label: "Unverified", minutes: summary.totalUnverifiedMinutes! });
+  }
+  return lines;
+}
+
 function AgentWorkloadCard({
   agent,
   summary,
@@ -219,8 +239,14 @@ function AgentWorkloadCard({
   summary: AgentPresenceDailySummary | null;
   onOpen: () => void;
 }) {
-  const presenceLine = formatAgentPresenceCardSubtitle(agent.presence);
+  const sinceLine = formatAgentPresenceCardSubtitle(agent.presence, "Asia/Kolkata");
   const stale = agent.presence?.stale ?? false;
+  const statusLabel = resolvePresenceDisplayLabel(agent.presence);
+  const loggedOut = summary
+    ? (summary.stillLoggedIn ?? summary.stillOnline)
+      ? "Not logged out"
+      : formatIstTimeShort(summary.logoutAt)
+    : null;
 
   return (
     <button
@@ -234,50 +260,48 @@ function AgentWorkloadCard({
         stale && "ring-1 ring-dashed ring-muted-foreground/35",
       )}
     >
-      <p className="text-sm font-semibold leading-snug">{agent.agentName}</p>
-      {presenceLine ? (
-        <p className={cn("mt-1 text-xs leading-snug", presenceCardSubtitleClassName(agent.presence))}>
-          {presenceLine}
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-semibold leading-snug">{agent.agentName}</p>
+        <span className={presenceBadgeClassName(statusLabel, stale)}>{statusLabel}</span>
+      </div>
+      {sinceLine ? (
+        <p className={cn("mt-0.5 text-[11px] leading-snug capitalize", presenceCardSubtitleClassName(agent.presence))}>
+          {sinceLine}
         </p>
       ) : null}
 
       {summary ? (
-        <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+        <div className="mt-2 space-y-1.5 border-t border-border/50 pt-2 text-[11px] text-muted-foreground">
           <p>
             Shift: <span className="text-foreground">{summary.shiftDisplay ?? "No shift scheduled"}</span>
           </p>
           <p>
-            In: <span className="text-foreground">{formatIstTimeShort(summary.loginAt)}</span>
-            {" · "}
-            Out:{" "}
-            <span className="text-foreground">
-              {summary.stillOnline ? "Still online" : formatIstTimeShort(summary.logoutAt)}
-            </span>
+            Login: <span className="text-foreground">{formatIstTimeShort(summary.loginAt)}</span>
           </p>
-          <div className="flex flex-wrap gap-1">
-            {Object.entries(summary.totalsMinutes)
-              .filter(([, m]) => m > 0)
-              .slice(0, 6)
-              .map(([status, minutes]) => (
-                <Badge key={status} variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
-                  {status} {formatDurationChip(minutes)}
-                </Badge>
-              ))}
-            {summary.flags.lateLogin ? (
-              <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
-                Late login
-              </Badge>
-            ) : null}
-            {summary.flags.breakOverLimit.map((s) => (
-              <Badge key={s} variant="outline" className="px-1.5 py-0 text-[10px]">
-                {s} over limit
-              </Badge>
+          <p>
+            Logout: <span className="text-foreground">{loggedOut ?? "—"}</span>
+          </p>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-foreground">
+            {statusDurationLines(summary).map(({ label, minutes }) => (
+              <span key={label}>
+                {label}: {formatDurationChip(minutes)}
+              </span>
             ))}
           </div>
+          {summary.flags.lateLogin ? (
+            <Badge variant="destructive" className="mt-0.5 px-1.5 py-0 text-[10px]">
+              Late login
+            </Badge>
+          ) : null}
+          {summary.flags.breakOverLimit.map((s) => (
+            <Badge key={s} variant="outline" className="ml-1 mt-0.5 px-1.5 py-0 text-[10px]">
+              {s} over limit
+            </Badge>
+          ))}
         </div>
       ) : null}
 
-      <p className="mt-auto pt-2 text-xs font-normal tabular-nums text-foreground">
+      <p className="mt-auto border-t border-border/40 pt-2 text-[11px] tabular-nums text-muted-foreground">
         <AgentMetricsInline agent={agent} />
       </p>
     </button>
@@ -285,21 +309,16 @@ function AgentWorkloadCard({
 }
 
 function AgentMetricsInline({ agent }: { agent: LiveAgentRow }) {
-  const items: { label: string; value: number }[] = [
-    { label: "Backlog", value: agent.backlog },
-    { label: "Open", value: agent.statusOpen },
-    { label: "Waiting", value: agent.waitingOnCustomer },
-    { label: "Overdue", value: agent.overdueResolution },
-  ];
   return (
-    <>
-      {items.map((item, i) => (
-        <span key={item.label}>
-          {i > 0 ? <span className="mx-2 text-muted-foreground/50"> </span> : null}
-          {item.label} {formatNumber(item.value)}
-        </span>
-      ))}
-    </>
+  <>
+      <span>
+        Backlog: {formatNumber(agent.backlog)} open
+      </span>
+      <span className="mx-2 text-muted-foreground/40">·</span>
+      <span>Waiting: {formatNumber(agent.waitingOnCustomer)}</span>
+      <span className="mx-2 text-muted-foreground/40">·</span>
+      <span>Overdue: {formatNumber(agent.overdueResolution)}</span>
+  </>
   );
 }
 

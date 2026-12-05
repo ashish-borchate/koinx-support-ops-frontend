@@ -119,7 +119,14 @@ assert.equal(formatted, "11 Nov 2026, 6:45 PM");
 assert.equal(formatPresenceSinceShort(iso, { timeZone: "UTC" }), "11 Nov, 6:45 PM");
 assert.equal(
   formatAgentPresenceCardSubtitle(basePresence({ label: "Break", updatedAt: iso }), "UTC"),
-  "Break · Since 11 Nov, 6:45 PM",
+  "Break since 11 Nov, 6:45 PM",
+);
+assert.equal(
+  formatAgentPresenceCardSubtitle(
+    basePresence({ label: "All channels", available: true, updatedAt: iso }),
+    "UTC",
+  ),
+  "Online since 11 Nov, 6:45 PM",
 );
 assert.equal(formatAgentPresenceCardSubtitle(basePresence({ label: "Idle", updatedAt: null })), "Idle");
 assert.match(formatAgentPresenceCardSubtitle(undefined), /^$/);

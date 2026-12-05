@@ -13,12 +13,31 @@ export type AgentPresenceChannel = {
 export type AgentPresencePublic = {
   channels: AgentPresenceChannel[];
   label: string;
+  displayLabel?: string;
   available: boolean;
   loggedIn: boolean;
   updatedAt: string | null;
   fetchedAt: string | null;
   stale: boolean;
 };
+
+const MANAGER_ONLINE = "Online";
+
+export function managerFacingStatusName(status: string): string {
+  if (isAllChannelsChannel(status)) return MANAGER_ONLINE;
+  if (/^unverified/i.test(status)) return "Unverified";
+  return status;
+}
+
+export function resolvePresenceDisplayLabel(presence: AgentPresencePublic | undefined): string {
+  if (!presence) return "Unknown";
+  if (presence.displayLabel) return presence.displayLabel;
+  if (presence.label === "Mixed" || presence.label === "Unknown") return presence.label;
+  if (presence.available && (isAllChannelsChannel(presence.label) || presence.label === "Idle")) {
+    return MANAGER_ONLINE;
+  }
+  return managerFacingStatusName(presence.label);
+}
 
 const ALL_CHANNELS_RE = /^all\s+channels$/i;
 
@@ -106,12 +125,13 @@ export function formatAgentPresenceCardSubtitle(
     return `Mixed · ${lines.join(" · ")}`;
   }
 
+  const display = resolvePresenceDisplayLabel(presence);
   const since =
     presence.label === "Unknown"
       ? null
       : formatPresenceSinceShort(presence.updatedAt, { timeZone });
-  if (!since) return presence.label;
-  return `${presence.label} · Since ${since}`;
+  if (!since) return display;
+  return `${display} since ${since}`;
 }
 
 export type PresenceSinceLine = {
@@ -142,7 +162,7 @@ export function presenceBadgeTone(label: string): PresenceBadgeTone {
   const normalized = label.trim().toLowerCase();
   if (normalized === "mixed") return "mixed";
   if (normalized === "unknown") return "unknown";
-  if (normalized === "idle" || normalized === "all channels") return "idle";
+  if (normalized === "online" || normalized === "idle" || normalized === "all channels") return "idle";
   if (normalized === "unavailable") return "unavailable";
   if (normalized === "meeting" || normalized === "training") return "busy";
   if (normalized === "lunch" || normalized === "break") return "away";
@@ -160,7 +180,7 @@ export const PRESENCE_TONE_SURFACE: Record<PresenceBadgeTone, string> = {
 
 /** Agent workload card — same palette as presence pills. */
 export function presenceCardClassName(presence: AgentPresencePublic | undefined): string {
-  const label = presence?.label ?? "Unknown";
+  const label = resolvePresenceDisplayLabel(presence);
   const tone = presenceBadgeTone(label);
   const hoverByTone: Record<PresenceBadgeTone, string> = {
     idle: "hover:border-emerald-500/60 hover:bg-emerald-500/15",
@@ -174,7 +194,7 @@ export function presenceCardClassName(presence: AgentPresencePublic | undefined)
 }
 
 export function presenceCardSubtitleClassName(presence: AgentPresencePublic | undefined): string {
-  const label = presence?.label ?? "Unknown";
+  const label = resolvePresenceDisplayLabel(presence);
   const tone = presenceBadgeTone(label);
   const subtitleTone: Record<PresenceBadgeTone, string> = {
     idle: "text-emerald-900/80 dark:text-emerald-200/90",

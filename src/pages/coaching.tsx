@@ -12,7 +12,29 @@ import { Textarea } from "@/components/ui/textarea";
 import { DataTableShell, Empty, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatNumber, monthKey } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
+
+type CoachingPeriod = "all" | "today" | "yesterday" | "this_week" | "last_week" | "this_month" | "last_month";
+
+const COACHING_PERIOD_OPTIONS: { value: CoachingPeriod; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
+  { value: "this_week", label: "This week" },
+  { value: "last_week", label: "Last week" },
+  { value: "this_month", label: "This month" },
+  { value: "last_month", label: "Last month" },
+];
+
+const COMPLETED_PERIOD_NOTE: Record<CoachingPeriod, string> = {
+  all: "Fully completed in this view",
+  today: "Completed today (IST)",
+  yesterday: "Completed yesterday (IST)",
+  this_week: "Completed this week (IST)",
+  last_week: "Completed last week (IST)",
+  this_month: "Fully completed this month",
+  last_month: "Completed last month (IST)",
+};
 import { TruncatedHoverField } from "@/components/truncated-hover-field";
 import { cn } from "@/lib/utils";
 import { CoachingDiscussionComposer } from "@/components/coaching-discussion-composer";
@@ -137,7 +159,7 @@ export function CoachingPage() {
   const [agent, setAgent] = useState("all");
   const [source, setSource] = useState("all");
   const [owner, setOwner] = useState("all");
-  const [month, setMonth] = useState(monthKey());
+  const [period, setPeriod] = useState<CoachingPeriod>("all");
   const [drawerId, setDrawerId] = useState<string | null>(params.get("id"));
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -147,9 +169,10 @@ export function CoachingPage() {
   }, [params]);
 
   const query = useQuery({
-    queryKey: ["coaching", status, agent, source, owner, month],
+    queryKey: ["coaching", status, agent, source, owner, period],
     queryFn: () => {
-      const q = new URLSearchParams({ month });
+      const q = new URLSearchParams();
+      if (period !== "all") q.set("period", period);
       if (status !== "all") q.set("status", status);
       if (agent !== "all") q.set("agentId", agent);
       if (source !== "all") q.set("sourceType", source);
@@ -223,10 +246,12 @@ export function CoachingPage() {
                 </SelectContent>
               </Select>
             ) : null}
-            <Select value={month} onValueChange={setMonth}>
-              <SelectTrigger className="h-8 w-[8.5rem]" aria-label="Period"><SelectValue /></SelectTrigger>
+            <Select value={period} onValueChange={(v) => setPeriod(v as CoachingPeriod)}>
+              <SelectTrigger className="h-8 w-[9.5rem]" aria-label="Period"><SelectValue placeholder="Period" /></SelectTrigger>
               <SelectContent>
-                {[monthKey()].map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                {COACHING_PERIOD_OPTIONS.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             {canMutate("coaching.create") ? (
@@ -247,14 +272,14 @@ export function CoachingPage() {
             <div className="grid gap-2 sm:grid-cols-3">
               <SummaryCard label="Active coaching" value={formatNumber(query.data.stats.active, 0)} note="Pending & in progress" />
               <SummaryCard label="Awaiting my confirmation" value={formatNumber(query.data.stats.awaitingConfirmation, 0)} note="Action required" />
-              <SummaryCard label="Completed" value={formatNumber(query.data.stats.completedThisMonth, 0)} note="This month" />
+              <SummaryCard label="Completed" value={formatNumber(query.data.stats.completedThisMonth, 0)} note={COMPLETED_PERIOD_NOTE[period]} />
             </div>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               <SummaryCard label="Open coaching" value={formatNumber(query.data.stats.open, 0)} note="Requires action" />
               <SummaryCard label="Due soon" value={formatNumber(query.data.stats.dueSoon, 0)} note="Next 12 hours" />
               <SummaryCard label="Overdue" value={formatNumber(query.data.stats.overdue, 0)} note="Past due" />
-              <SummaryCard label="Completed" value={formatNumber(query.data.stats.completedThisMonth, 0)} note="Fully completed this month" />
+              <SummaryCard label="Completed" value={formatNumber(query.data.stats.completedThisMonth, 0)} note={COMPLETED_PERIOD_NOTE[period]} />
             </div>
           )}
 

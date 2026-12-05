@@ -272,6 +272,10 @@ export function SupportUpdateCard({
   onOpenDetail?: () => void;
   ackInToolbar?: boolean;
 }) {
+  const bodyPreview = compact || Boolean(onOpenDetail);
+  const fullDescription = item.description || item.descriptionExcerpt;
+  const previewText = item.descriptionExcerpt || fullDescription;
+
   return (
     <article
       className={`rounded-xl border border-border bg-card shadow-[var(--shadow-card)] ${item.importance === "Critical" ? "border-destructive/35" : ""} ${compact ? "p-4" : "p-5"}`}
@@ -292,8 +296,17 @@ export function SupportUpdateCard({
       ) : (
         <h3 className={`mt-2 font-semibold text-foreground ${compact ? "text-base" : "text-lg"}`}>{item.title}</h3>
       )}
-      <p className={`mt-2 whitespace-pre-wrap text-foreground/90 ${compact ? "text-sm line-clamp-3" : "text-[15px] leading-relaxed"}`}>
-        {linkify(compact ? item.descriptionExcerpt : item.description || item.descriptionExcerpt)}
+      <p
+        className={cn(
+          "mt-2 text-foreground/90",
+          bodyPreview
+            ? compact
+              ? "line-clamp-3 text-sm"
+              : "line-clamp-4 text-sm leading-relaxed"
+            : "whitespace-pre-wrap text-[15px] leading-relaxed",
+        )}
+      >
+        {linkify(bodyPreview ? previewText : fullDescription)}
       </p>
       <p className="mt-3 text-xs text-muted-foreground">
         {item.postedByName} · {formatWhen(item.postedAt)}

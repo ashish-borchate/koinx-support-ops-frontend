@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { SupportAnalyticsHistoricalPanel } from "@/pages/support-analytics-historical-panel";
 import { SupportAnalyticsLiveAgentWorkload } from "@/components/support-analytics/live-agent-workload";
+import { PresenceSettingsPanel } from "@/components/support-analytics/presence-settings-panel";
 import { SupportAnalyticsLiveGroupWorkload } from "@/components/support-analytics/live-group-workload";
 import { LIVE_WORKLOAD_EXPLORER_NOTES } from "@/components/support-analytics/live-workload-shared";
 import { SupportAnalyticsSchedulerStatusPanel } from "@/components/support-analytics/scheduler-status-panel";
@@ -418,6 +419,7 @@ export function SupportAnalyticsPage() {
 
               <SupportAnalyticsLiveGroupWorkload onExplore={setExplorerRequest} />
 
+              <PresenceSettingsPanel />
               <SupportAnalyticsLiveAgentWorkload onExplore={setExplorerRequest} />
             </>
           ) : null}

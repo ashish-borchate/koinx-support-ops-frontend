@@ -1,10 +1,11 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SectionHeader, LoadingBlock, ErrorBlock } from "@/components/bits";
 import { formatNumber } from "@/lib/format";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { cn } from "@/lib/utils";
+import { calendarDateIst, formatIstTimeShort } from "@/lib/ist-date";
 import type {
   SupportAnalyticsTicketExplorerRequest,
   TicketExplorerFilterTab,
@@ -23,6 +24,11 @@ import {
   presenceCardSubtitleClassName,
   presenceStaleTitle,
 } from "@/components/support-analytics/agent-presence-display";
+import type { AgentPresenceDailySummary, PresenceDailyPayload } from "@/components/support-analytics/presence-daily-types";
+import { PresenceDetailDialog } from "@/components/support-analytics/presence-detail-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 
 type LiveAgentRow = LiveWorkloadCounts & {
   agentFreshdeskId: number | null;
@@ -40,7 +46,6 @@ type LiveAgentWorkload = {
 
 type AgentMetricTab = LiveWorkloadMetricKey;
 
-/** Freshdesk roster names excluded from the live workload grid (product request). */
 const EXCLUDED_AGENT_MATCHERS = [
   "karan tolani",
   "punit agarwal",
@@ -53,9 +58,7 @@ const EXCLUDED_AGENT_MATCHERS = [
 
 function isExcludedAgentName(name: string): boolean {
   const normalized = name.trim().toLowerCase();
-  return EXCLUDED_AGENT_MATCHERS.some(
-    (part) => normalized === part || normalized.includes(part),
-  );
+  return EXCLUDED_AGENT_MATCHERS.some((part) => normalized === part || normalized.includes(part));
 }
 
 function agentFilterTabs(agent: LiveAgentRow): TicketExplorerFilterTab[] {
@@ -63,18 +66,43 @@ function agentFilterTabs(agent: LiveAgentRow): TicketExplorerFilterTab[] {
   return buildWorkloadFilterTabs(agent, { responderFreshdeskId: responder, limit: "500" });
 }
 
+function formatDurationChip(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const h = Math.floor(minutes / 60);
+  const r = minutes % 60;
+  return r ? `${h}h${r}m` : `${h}h`;
+}
+
 export function SupportAnalyticsLiveAgentWorkload({
   onExplore,
 }: {
   onExplore: (req: SupportAnalyticsTicketExplorerRequest) => void;
 }) {
+  const [dateIst, setDateIst] = useState(() => calendarDateIst());
+  const [detailAgent, setDetailAgent] = useState<LiveAgentRow | null>(null);
+
   const workload = useQuery({
     queryKey: ["support-analytics", "live-agents", "list"],
     queryFn: () => api<LiveAgentWorkload>("/api/support-analytics/live/agents"),
     staleTime: STALE.operational,
   });
 
+  const presenceDaily = useQuery({
+    queryKey: ["support-analytics", "presence-daily", dateIst],
+    queryFn: () => api<PresenceDailyPayload>(`/api/support-analytics/presence/daily?dateIst=${dateIst}`),
+    staleTime: STALE.operational,
+  });
+
   const data = workload.data;
+  const summaryByFd = useMemo(() => {
+    const map = new Map<number, AgentPresenceDailySummary | null>();
+    const allowed = new Map<number, boolean>();
+    for (const row of presenceDaily.data?.agents ?? []) {
+      map.set(row.freshdeskAgentId, row.summary);
+      allowed.set(row.freshdeskAgentId, row.presenceDetailAllowed);
+    }
+    return { map, allowed };
+  }, [presenceDaily.data]);
 
   const agents = useMemo(() => {
     if (!data?.agents) return [];
@@ -101,12 +129,34 @@ export function SupportAnalyticsLiveAgentWorkload({
     });
   }
 
+  const detailSummary =
+    detailAgent?.agentFreshdeskId != null
+      ? summaryByFd.map.get(detailAgent.agentFreshdeskId) ?? null
+      : null;
+
   return (
     <section className="space-y-3">
-      <SectionHeader title="Current Agent Workload" />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <SectionHeader title="Current Agent Workload" />
+        <div className="space-y-1">
+          <Label htmlFor="presence-date" className="text-xs text-muted-foreground">
+            Presence date (IST)
+          </Label>
+          <Input
+            id="presence-date"
+            type="date"
+            className="h-8 w-[11.5rem] text-sm"
+            value={dateIst}
+            onChange={(e) => setDateIst(e.target.value || calendarDateIst())}
+          />
+        </div>
+      </div>
 
       {workload.isLoading ? <LoadingBlock label="Loading agent workload…" /> : null}
       {workload.isError ? <ErrorBlock message="Could not load live agent workload." /> : null}
+      {presenceDaily.isError ? (
+        <p className="text-xs text-amber-700 dark:text-amber-300">Shift presence history could not be loaded.</p>
+      ) : null}
 
       {data ? (
         <>
@@ -114,25 +164,61 @@ export function SupportAnalyticsLiveAgentWorkload({
             <p className="text-sm text-muted-foreground">No agents to display.</p>
           ) : (
             <AgentCardGrid>
-              {agents.map((a) => (
-                <AgentWorkloadCard key={String(a.agentFreshdeskId)} agent={a} onOpen={() => openAgentExplorer(a)} />
-              ))}
+              {agents.map((a) => {
+                const fd = a.agentFreshdeskId;
+                const summary = fd != null ? summaryByFd.map.get(fd) ?? null : null;
+                const detailAllowed = fd != null ? (summaryByFd.allowed.get(fd) ?? false) : false;
+                return (
+                  <AgentWorkloadCard
+                    key={String(a.agentFreshdeskId)}
+                    agent={a}
+                    summary={detailAllowed ? summary : null}
+                    onOpen={() => {
+                      if (detailAllowed && summary) setDetailAgent(a);
+                      else openAgentExplorer(a);
+                    }}
+                  />
+                );
+              })}
             </AgentCardGrid>
           )}
           {data.note ? <CoverageNote note={data.note} /> : null}
         </>
       ) : null}
+
+      <PresenceDetailDialog
+        open={Boolean(detailAgent && detailSummary)}
+        onOpenChange={(open) => {
+          if (!open) setDetailAgent(null);
+        }}
+        agentName={detailAgent?.agentName ?? ""}
+        summary={detailSummary}
+        onViewTickets={
+          detailAgent
+            ? () => {
+                openAgentExplorer(detailAgent);
+                setDetailAgent(null);
+              }
+            : undefined
+        }
+      />
     </section>
   );
 }
 
 function AgentCardGrid({ children }: { children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
-  );
+  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
 
-function AgentWorkloadCard({ agent, onOpen }: { agent: LiveAgentRow; onOpen: () => void }) {
+function AgentWorkloadCard({
+  agent,
+  summary,
+  onOpen,
+}: {
+  agent: LiveAgentRow;
+  summary: AgentPresenceDailySummary | null;
+  onOpen: () => void;
+}) {
   const presenceLine = formatAgentPresenceCardSubtitle(agent.presence);
   const stale = agent.presence?.stale ?? false;
 
@@ -154,6 +240,43 @@ function AgentWorkloadCard({ agent, onOpen }: { agent: LiveAgentRow; onOpen: () 
           {presenceLine}
         </p>
       ) : null}
+
+      {summary ? (
+        <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+          <p>
+            Shift: <span className="text-foreground">{summary.shiftDisplay ?? "No shift scheduled"}</span>
+          </p>
+          <p>
+            In: <span className="text-foreground">{formatIstTimeShort(summary.loginAt)}</span>
+            {" · "}
+            Out:{" "}
+            <span className="text-foreground">
+              {summary.stillOnline ? "Still online" : formatIstTimeShort(summary.logoutAt)}
+            </span>
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {Object.entries(summary.totalsMinutes)
+              .filter(([, m]) => m > 0)
+              .slice(0, 6)
+              .map(([status, minutes]) => (
+                <Badge key={status} variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">
+                  {status} {formatDurationChip(minutes)}
+                </Badge>
+              ))}
+            {summary.flags.lateLogin ? (
+              <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
+                Late login
+              </Badge>
+            ) : null}
+            {summary.flags.breakOverLimit.map((s) => (
+              <Badge key={s} variant="outline" className="px-1.5 py-0 text-[10px]">
+                {s} over limit
+              </Badge>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <p className="mt-auto pt-2 text-xs font-normal tabular-nums text-foreground">
         <AgentMetricsInline agent={agent} />
       </p>

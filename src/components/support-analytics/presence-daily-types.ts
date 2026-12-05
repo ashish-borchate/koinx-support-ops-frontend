@@ -1,0 +1,43 @@
+export type PresenceTimelineSegment = {
+  status: string;
+  statusGroup: "available" | "unavailable";
+  start: string;
+  end: string | null;
+  durationMinutes: number;
+};
+
+export type AgentPresenceDailySummary = {
+  agentId: string | null;
+  freshdeskAgentId: number;
+  dateIst: string;
+  shiftScheduled: boolean;
+  shiftStart: string | null;
+  shiftEnd: string | null;
+  shiftDisplay: string | null;
+  loginAt: string | null;
+  logoutAt: string | null;
+  stillOnline: boolean;
+  totalsMinutes: Record<string, number>;
+  timeline: PresenceTimelineSegment[];
+  flags: {
+    lateLogin: boolean;
+    breakOverLimit: string[];
+  };
+  pollAccuracyNote: string;
+};
+
+export type PresenceDailyPayload = {
+  dateIst: string;
+  agents: Array<{
+    freshdeskAgentId: number;
+    agentId: string | null;
+    agentName: string;
+    presenceDetailAllowed: boolean;
+    summary: AgentPresenceDailySummary | null;
+  }>;
+};
+
+export type PresencePolicy = {
+  loginGraceMinutes: number;
+  statusLimitMinutes: Record<string, number>;
+};

@@ -4,6 +4,8 @@ export type PresenceTimelineSegment = {
   start: string;
   end: string | null;
   durationMinutes: number;
+  segmentConfidence?: "confirmed" | "unverified";
+  durationExcludedFromCompliance?: boolean;
 };
 
 export type AgentPresenceDailySummary = {

@@ -123,25 +123,32 @@ function SegmentsTable({ summary }: { summary: AgentPresenceDailySummary }) {
             <th className="px-2 py-1.5 font-medium">Status</th>
             <th className="px-2 py-1.5 font-medium">Start</th>
             <th className="px-2 py-1.5 font-medium">End</th>
+            <th className="px-2 py-1.5 font-medium">Confidence</th>
             <th className="px-2 py-1.5 font-medium text-right">Duration</th>
           </tr>
         </thead>
         <tbody>
           {summary.timeline.length === 0 ? (
             <tr>
-              <td colSpan={4} className="px-2 py-3 text-muted-foreground">
+              <td colSpan={5} className="px-2 py-3 text-muted-foreground">
                 No status segments recorded for this day.
               </td>
             </tr>
           ) : (
-            summary.timeline.map((seg) => (
-              <tr key={seg.start} className="border-t">
+            summary.timeline.map((seg) => {
+              const unverified = seg.segmentConfidence === "unverified" || seg.durationExcludedFromCompliance;
+              return (
+              <tr key={seg.start} className={cn("border-t", unverified && "bg-amber-500/5")}>
                 <td className="px-2 py-1.5">{seg.status}</td>
                 <td className="px-2 py-1.5 tabular-nums">{formatIstTime(seg.start)}</td>
                 <td className="px-2 py-1.5 tabular-nums">{seg.end ? formatIstTime(seg.end) : "—"}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{formatDurationMinutes(seg.durationMinutes)}</td>
+                <td className="px-2 py-1.5 text-muted-foreground">{unverified ? "Excluded" : "Confirmed"}</td>
+                <td className="px-2 py-1.5 text-right tabular-nums">
+                  {unverified ? "—" : formatDurationMinutes(seg.durationMinutes)}
+                </td>
               </tr>
-            ))
+              );
+            })
           )}
         </tbody>
       </table>

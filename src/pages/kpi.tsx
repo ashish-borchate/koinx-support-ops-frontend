@@ -1448,7 +1448,10 @@ function KpiDataEntryDialog({
   );
 
   const periodLabel = periodType === "weekly" ? formatWeek(week) : formatMonth(month);
-  const selectedAgentName = agentOptions.find((agent) => agent.id === agentId)?.name ?? "";
+  const selectedAgent = useMemo(
+    () => agentOptions.find((agent) => agent.id === agentId),
+    [agentId, agentOptions],
+  );
 
   useEffect(() => {
     const setters = {
@@ -1585,26 +1588,23 @@ function KpiDataEntryDialog({
       <DialogContent className="flex max-h-[min(90svh,44rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,52rem)]">
         <DialogHeader className="shrink-0 border-b border-border/60 px-5 py-4 text-left">
           <DialogTitle>{mode === "add" ? "Add KPI data" : "Edit KPI data"}</DialogTitle>
-          {agentId && selectedAgentName ? (
+          {selectedAgent ? (
             <div
               className={cn(
                 "mt-3 rounded-lg border px-3 py-2.5",
                 mode === "edit"
-                  ? "border-primary/35 bg-primary/10"
-                  : "border-border/60 bg-muted/30",
+                  ? "border-primary/45 bg-primary/10 ring-1 ring-primary/25"
+                  : "border-border/60 bg-muted/25",
               )}
               aria-live="polite"
             >
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Editing for</p>
-              <p
-                className={cn(
-                  "text-lg font-semibold leading-tight",
-                  mode === "edit" ? "text-primary" : "text-foreground",
-                )}
-              >
-                {selectedAgentName}
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {mode === "edit" ? "Editing KPI for" : "Selected agent"}
               </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{periodLabel}</p>
+              <p className={cn("text-lg font-semibold leading-tight", mode === "edit" && "text-primary")}>
+                {selectedAgent.name}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">{periodLabel}</p>
             </div>
           ) : null}
           <p className="mt-3 text-xs text-muted-foreground">

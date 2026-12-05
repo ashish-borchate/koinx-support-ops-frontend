@@ -132,13 +132,11 @@ export function formatAgentPresenceCardSubtitle(
     return `Mixed · ${lines.join(" · ")}`;
   }
 
-  const display = resolvePresenceDisplayLabel(presence);
-  const since =
-    presence.label === "Unknown"
-      ? null
-      : formatPresenceSinceShort(presence.updatedAt, { timeZone });
-  if (!since) return display;
-  return `${display} since ${since}`;
+  if (presence.label === "Unknown") return "";
+
+  const since = formatPresenceSinceShort(presence.updatedAt, { timeZone });
+  if (!since) return "";
+  return `since ${since}`;
 }
 
 export type PresenceSinceLine = {

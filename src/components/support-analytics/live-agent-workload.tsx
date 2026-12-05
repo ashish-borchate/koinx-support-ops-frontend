@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Clock, Inbox } from "lucide-react";
-import { SectionHeader, LoadingBlock, ErrorBlock } from "@/components/bits";
+import { AlertTriangle, Clock, Inbox, Info } from "lucide-react";
+import { LoadingBlock, ErrorBlock } from "@/components/bits";
 import { formatNumber } from "@/lib/format";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { cn } from "@/lib/utils";
-import { calendarDateIst, formatIstTimeShort } from "@/lib/ist-date";
+import { calendarDateIst } from "@/lib/ist-date";
 import type {
   SupportAnalyticsTicketExplorerRequest,
   TicketExplorerFilterTab,
@@ -29,9 +29,17 @@ import {
 } from "@/components/support-analytics/agent-presence-display";
 import type { AgentPresenceDailySummary, PresenceDailyPayload } from "@/components/support-analytics/presence-daily-types";
 import { PresenceDetailDialog } from "@/components/support-analytics/presence-detail-dialog";
+import {
+  AttendanceTimelineBar,
+  formatDurationHm,
+  formatIstClock,
+  topStatusChips,
+} from "@/components/support-analytics/presence-attendance-shared";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type LiveAgentRow = LiveWorkloadCounts & {
@@ -88,13 +96,6 @@ function isExcludedAgentName(name: string): boolean {
 function agentFilterTabs(agent: LiveAgentRow): TicketExplorerFilterTab[] {
   const responder = agentFreshdeskIdParam(agent.agentFreshdeskId);
   return buildWorkloadFilterTabs(agent, { responderFreshdeskId: responder, limit: "500" });
-}
-
-function formatDurationChip(minutes: number): string {
-  if (minutes < 60) return `${minutes}m`;
-  const h = Math.floor(minutes / 60);
-  const r = minutes % 60;
-  return r ? `${h}h${r}m` : `${h}h`;
 }
 
 export function SupportAnalyticsLiveAgentWorkload({
@@ -185,48 +186,64 @@ export function SupportAnalyticsLiveAgentWorkload({
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <SectionHeader title="Current Agent Workload" />
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Sort</Label>
-            <Select value={cardSort} onValueChange={(v) => setCardSort(v as AgentCardSort)}>
-              <SelectTrigger className="h-8 w-[10.5rem] text-sm" aria-label="Sort agents">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="name">Name</SelectItem>
-                <SelectItem value="overdue">Overdue (high first)</SelectItem>
-                <SelectItem value="backlog">Backlog (high first)</SelectItem>
-                <SelectItem value="status">Status</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Filter</Label>
-            <Select value={cardFilter} onValueChange={(v) => setCardFilter(v as AgentCardFilter)}>
-              <SelectTrigger className="h-8 w-[9.5rem] text-sm" aria-label="Filter agents">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All agents</SelectItem>
-                <SelectItem value="overdue">Has overdue</SelectItem>
-                <SelectItem value="late_login">Late login</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="presence-date" className="text-xs text-muted-foreground">
-              Presence date (IST)
-            </Label>
-            <Input
-              id="presence-date"
-              type="date"
-              className="h-8 w-[11.5rem] text-sm"
-              value={dateIst}
-              onChange={(e) => setDateIst(e.target.value || calendarDateIst())}
-            />
-          </div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="text-base font-semibold tracking-tight text-foreground">Current Agent Workload</h3>
+          {data?.note ? (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="shrink-0 text-muted-foreground"
+                  aria-label="Workload coverage note"
+                >
+                  <Info className="size-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="max-w-md text-xs leading-relaxed">
+                {data.note}
+              </PopoverContent>
+            </Popover>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor="agent-sort" className="sr-only">
+            Sort
+          </Label>
+          <Select value={cardSort} onValueChange={(v) => setCardSort(v as AgentCardSort)}>
+            <SelectTrigger id="agent-sort" className="h-9 w-[10.5rem] text-sm" aria-label="Sort agents">
+              <SelectValue placeholder="Sort" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="name">Name</SelectItem>
+              <SelectItem value="overdue">Overdue (high first)</SelectItem>
+              <SelectItem value="backlog">Backlog (high first)</SelectItem>
+              <SelectItem value="status">Status</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={cardFilter} onValueChange={(v) => setCardFilter(v as AgentCardFilter)}>
+            <SelectTrigger className="h-9 w-[9.5rem] text-sm" aria-label="Filter agents">
+              <SelectValue placeholder="Filter" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All agents</SelectItem>
+              <SelectItem value="overdue">Has overdue</SelectItem>
+              <SelectItem value="late_login">Late login</SelectItem>
+            </SelectContent>
+          </Select>
+          <Label htmlFor="presence-date" className="sr-only">
+            Presence date (IST)
+          </Label>
+          <Input
+            id="presence-date"
+            type="date"
+            className="h-9 w-[11.5rem] text-sm"
+            value={dateIst}
+            onChange={(e) => setDateIst(e.target.value || calendarDateIst())}
+            aria-label="Presence date IST"
+          />
         </div>
       </div>
 
@@ -253,17 +270,14 @@ export function SupportAnalyticsLiveAgentWorkload({
                     key={String(a.agentFreshdeskId)}
                     agent={a}
                     summary={detailAllowed ? summary : null}
-                    onOpenAttendance={() => {
-                      if (detailAllowed && summary) setDetailAgent(a);
-                      else openAgentExplorer(a);
-                    }}
+                    attendanceAllowed={detailAllowed && Boolean(summary)}
+                    onOpenAttendance={() => setDetailAgent(a)}
                     onOpenMetric={(metric) => openAgentExplorer(a, metric)}
                   />
                 );
               })}
             </AgentCardGrid>
           )}
-          {data.note ? <CoverageNote note={data.note} /> : null}
         </>
       ) : null}
 
@@ -288,105 +302,100 @@ export function SupportAnalyticsLiveAgentWorkload({
 }
 
 function AgentCardGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
-}
-
-function statusDurationLines(summary: AgentPresenceDailySummary): Array<{ label: string; minutes: number }> {
-  const order = ["Online", "Lunch", "Break", "Meeting", "Training", "Unavailable"];
-  const lines: Array<{ label: string; minutes: number }> = [];
-  for (const label of order) {
-    const m = summary.totalsMinutes[label];
-    if (m != null && m > 0) lines.push({ label, minutes: m });
-  }
-  for (const [label, minutes] of Object.entries(summary.totalsMinutes)) {
-    if (minutes > 0 && !lines.some((l) => l.label === label)) {
-      lines.push({ label, minutes });
-    }
-  }
-  if ((summary.totalUnverifiedMinutes ?? 0) > 0) {
-    lines.push({ label: "Unverified", minutes: summary.totalUnverifiedMinutes! });
-  }
-  return lines;
+  return (
+    <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
+  );
 }
 
 function AgentWorkloadCard({
   agent,
   summary,
+  attendanceAllowed,
   onOpenAttendance,
   onOpenMetric,
 }: {
   agent: LiveAgentRow;
   summary: AgentPresenceDailySummary | null;
+  attendanceAllowed: boolean;
   onOpenAttendance: () => void;
   onOpenMetric: (metric: AgentMetricTab) => void;
 }) {
   const sinceLine = formatAgentPresenceCardSubtitle(agent.presence, "Asia/Kolkata");
   const stale = agent.presence?.stale ?? false;
   const statusLabel = resolvePresenceDisplayLabel(agent.presence);
-  const loggedOut = summary
+  const loginLabel = summary?.loginAt ? formatIstClock(summary.loginAt) : "—";
+  const logoutLabel = summary
     ? (summary.stillLoggedIn ?? summary.stillOnline)
-      ? "Not logged out"
-      : formatIstTimeShort(summary.logoutAt)
-    : null;
+      ? "Still online"
+      : summary.logoutAt
+        ? formatIstClock(summary.logoutAt)
+        : "—"
+    : "—";
   const overdueHot = agent.overdueResolution > 0;
-  const breakLimitPills: ReactNode[] = [];
-  for (const s of summary?.flags.breakOverLimit ?? []) {
-    breakLimitPills.push(
-      <Badge key={s} variant="outline" className="border-amber-500/50 px-1.5 py-0 text-[10px] font-medium">
-        {s} over limit
-      </Badge>,
-    );
-  }
+  const durationChips = summary ? topStatusChips(summary, 3) : [];
+  const hasDurations = durationChips.length > 0;
+
+  const headerInner = (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-base font-semibold leading-tight tracking-tight">{agent.agentName}</p>
+        <span className={cn(presenceBadgeClassName(statusLabel, stale), "shrink-0")}>{statusLabel}</span>
+      </div>
+      {(summary?.flags.lateLogin || (summary?.flags.breakOverLimit.length ?? 0) > 0) && summary ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {summary.flags.lateLogin ? (
+            <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium">
+              Late login
+            </Badge>
+          ) : null}
+          {summary.flags.breakOverLimit.map((s) => (
+            <Badge key={s} variant="outline" className="border-amber-500/50 px-1.5 py-0 text-[10px] font-medium">
+              {s === "Training" ? "Management Task" : s} over limit
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {sinceLine ? (
+        <p className={cn("mt-1.5 text-xs leading-snug text-muted-foreground", presenceCardSubtitleClassName(agent.presence))}>
+          {sinceLine}
+        </p>
+      ) : null}
+      {summary ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {summary.shiftDisplay && summary.shiftDisplay !== "No shift scheduled"
+            ? `Shift ${summary.shiftDisplay}`
+            : "No shift scheduled"}
+        </p>
+      ) : null}
+    </>
+  );
 
   return (
     <div
       className={cn(
-        "flex h-full flex-col overflow-hidden rounded-xl border shadow-sm transition",
+        "flex h-full min-h-[15rem] flex-col overflow-hidden rounded-xl border shadow-sm transition-shadow",
         presenceCardClassName(agent.presence),
         stale && "ring-1 ring-dashed ring-muted-foreground/35",
+        attendanceAllowed && "hover:shadow-md",
       )}
     >
-      <button
-        type="button"
-        onClick={onOpenAttendance}
-        title={stale ? presenceStaleTitle(true) : undefined}
-        className={cn(
-          "flex w-full flex-col px-3 pt-3 pb-2 text-left",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-        )}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-base font-semibold leading-tight tracking-tight">{agent.agentName}</p>
-          <div className="flex max-w-[55%] flex-wrap items-center justify-end gap-1">
-            {summary?.flags.lateLogin ? (
-              <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium">
-                Late login
-              </Badge>
-            ) : null}
-            <span className={cn(presenceBadgeClassName(statusLabel, stale), "shrink-0")}>{statusLabel}</span>
-          </div>
-        </div>
-        {sinceLine ? (
-          <p
-            className={cn(
-              "mt-1 text-xs leading-snug capitalize",
-              presenceCardSubtitleClassName(agent.presence),
-            )}
-          >
-            {sinceLine}
-          </p>
-        ) : null}
-        {summary ? (
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Shift:{" "}
-            <span className="font-medium text-foreground">{summary.shiftDisplay ?? "No shift scheduled"}</span>
-          </p>
-        ) : null}
+      {attendanceAllowed ? (
+        <button
+          type="button"
+          onClick={onOpenAttendance}
+          title={stale ? presenceStaleTitle(true) : "Open daily attendance"}
+          className={cn(
+            "flex w-full cursor-pointer flex-col px-4 pt-4 pb-3 text-left",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          )}
+        >
+          {headerInner}
+        </button>
+      ) : (
+        <div className="flex flex-col px-4 pt-4 pb-3">{headerInner}</div>
+      )}
 
-        {breakLimitPills.length > 0 ? <div className="mt-2 flex flex-wrap gap-1">{breakLimitPills}</div> : null}
-      </button>
-
-      <div className="grid grid-cols-3 gap-1.5 px-3 pb-2.5">
+      <div className="grid grid-cols-3 gap-2 px-4 pb-3">
         <WorkloadMetric
           icon={<Inbox className="size-3 text-sky-600 dark:text-sky-400" aria-hidden />}
           dotClass="bg-sky-500"
@@ -416,28 +425,35 @@ function AgentWorkloadCard({
         />
       </div>
 
-      {summary ? (
-        <div
-          className="border-t border-border/45 bg-background/20 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground"
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/90">
-            Login &amp; durations
-          </p>
-          <p>
-            Login: <span className="tabular-nums text-foreground">{formatIstTimeShort(summary.loginAt)}</span>
-            <span className="mx-1.5 text-border">·</span>
-            Logout: <span className="text-foreground">{loggedOut ?? "—"}</span>
-          </p>
-          <p className="mt-0.5 text-foreground">
-            {statusDurationLines(summary).map(({ label, minutes }, idx) => (
-              <span key={label}>
-                {idx > 0 ? <span className="text-muted-foreground"> · </span> : null}
-                {label}: <span className="tabular-nums">{formatDurationChip(minutes)}</span>
-              </span>
-            ))}
-          </p>
+      {summary && attendanceAllowed ? (
+        <div className="mt-auto border-t border-border/45 bg-background/25 px-4 py-3">
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Login</p>
+              <p className={cn("mt-0.5 tabular-nums whitespace-nowrap", loginLabel === "—" ? "text-muted-foreground" : "font-medium")}>
+                {loginLabel}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Logout</p>
+              <p className="mt-0.5 tabular-nums whitespace-nowrap font-medium">{logoutLabel}</p>
+            </div>
+          </div>
+          <div className="mt-3">
+            <AttendanceTimelineBar summary={summary} heightClass="h-1.5" showTicks={false} />
+          </div>
+          {hasDurations ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {durationChips.map(({ label, minutes }) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center rounded-full border border-border/50 bg-background/60 px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground"
+                >
+                  {label} {formatDurationHm(minutes)}
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -466,7 +482,7 @@ function WorkloadMetric({
         e.stopPropagation();
         onClick();
       }}
-      className="flex flex-col items-center rounded-lg border border-border/35 bg-background/35 px-1.5 py-1.5 transition hover:border-primary/45 hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex flex-col items-center rounded-lg border border-border/35 bg-background/35 px-2 py-2 transition hover:border-primary/45 hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`${label}: ${value} tickets. Open filtered ticket list.`}
     >
       <div className="mb-0.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -476,23 +492,12 @@ function WorkloadMetric({
       </div>
       <span
         className={cn(
-          "text-lg font-semibold leading-none tabular-nums",
+          "text-xl font-semibold leading-none tabular-nums",
           emphasize ? "text-destructive" : "text-foreground",
         )}
       >
         {value}
       </span>
     </button>
-  );
-}
-
-function CoverageNote({ note }: { note: string }) {
-  return (
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer list-none underline-offset-2 hover:underline [&::-webkit-details-marker]:hidden">
-        Coverage note
-      </summary>
-      <p className="mt-1 leading-relaxed">{note}</p>
-    </details>
   );
 }

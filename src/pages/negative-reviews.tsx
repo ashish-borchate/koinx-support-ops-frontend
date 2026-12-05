@@ -24,6 +24,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { moduleIndexSegment } from "@/lib/module-nav";
 import { canAccessDailyDsat, canCorrectDailyDsat } from "@/lib/dsat-daily-access";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 
 const ROOT_CAUSES = [
   "Agent Issue",
@@ -658,7 +659,7 @@ export function NrTrackerPage() {
                     className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                     onClick={() => setDetailId(row.id)}
                   >
-                    {row.ticketNumber}
+                    <FreshdeskTicketLink ticketRef={row.ticketNumber} />
                   </button>
                 </td>
                 <td className="max-w-[10rem] truncate px-3 py-3 whitespace-nowrap">{row.agentName}</td>
@@ -987,7 +988,9 @@ function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
             <>
               <div className="border-b border-border px-6 py-5">
                 <DialogHeader className="text-left">
-                  <DialogTitle className="text-xl tracking-tight">Ticket #{item.ticketNumber}</DialogTitle>
+                  <DialogTitle className="text-xl tracking-tight">
+                    Ticket <FreshdeskTicketLink ticketRef={item.ticketNumber} className="text-xl" />
+                  </DialogTitle>
                   <DialogDescription className="mt-1 text-sm">
                     {item.agentName} · Review {item.reviewDate}
                   </DialogDescription>

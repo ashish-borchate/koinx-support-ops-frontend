@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { cn } from "@/lib/utils";
 import {
   scoreChecklist,
@@ -216,7 +217,9 @@ export function QaChecklistEvaluationPage() {
                 <CardTitle className="text-base">Evaluation overview</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
-                <p>Ticket: <strong>#{evidence.ticketNumber}</strong></p>
+                <p>
+                  Ticket: <FreshdeskTicketLink ticketRef={evidence.ticketNumber} />
+                </p>
                 <p>
                   Agent:{" "}
                   <strong>{evidence.assignedAgentName || "Unmapped"}</strong>
@@ -429,7 +432,8 @@ export function QaChecklistEvaluationPage() {
             <DialogTitle>Confirm submission</DialogTitle>
             <DialogDescription>
               This evaluation will be stored and cannot be silently edited. Overall score:{" "}
-              <strong>{scores.overallOutOf10 ?? "—"}/10</strong> on ticket #{evidence?.ticketNumber}.
+              <strong>{scores.overallOutOf10 ?? "—"}/10</strong> on ticket{" "}
+              <FreshdeskTicketLink ticketRef={evidence?.ticketNumber ?? ""} className="inline" />.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -253,10 +253,11 @@ export function SupportAnalyticsLiveAgentWorkload({
                     key={String(a.agentFreshdeskId)}
                     agent={a}
                     summary={detailAllowed ? summary : null}
-                    onOpen={() => {
+                    onOpenAttendance={() => {
                       if (detailAllowed && summary) setDetailAgent(a);
                       else openAgentExplorer(a);
                     }}
+                    onOpenMetric={(metric) => openAgentExplorer(a, metric)}
                   />
                 );
               })}
@@ -311,11 +312,13 @@ function statusDurationLines(summary: AgentPresenceDailySummary): Array<{ label:
 function AgentWorkloadCard({
   agent,
   summary,
-  onOpen,
+  onOpenAttendance,
+  onOpenMetric,
 }: {
   agent: LiveAgentRow;
   summary: AgentPresenceDailySummary | null;
-  onOpen: () => void;
+  onOpenAttendance: () => void;
+  onOpenMetric: (metric: AgentMetricTab) => void;
 }) {
   const sinceLine = formatAgentPresenceCardSubtitle(agent.presence, "Asia/Kolkata");
   const stale = agent.presence?.stale ?? false;
@@ -352,10 +355,10 @@ function AgentWorkloadCard({
     >
       <button
         type="button"
-        onClick={onOpen}
+        onClick={onOpenAttendance}
         title={stale ? presenceStaleTitle(true) : undefined}
         className={cn(
-          "flex w-full flex-col p-3 text-left",
+          "flex w-full flex-col px-3 pt-3 pb-2 text-left",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         )}
       >
@@ -373,36 +376,45 @@ function AgentWorkloadCard({
             {sinceLine}
           </p>
         ) : null}
-
-        <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-          <WorkloadMetric
-            icon={<Inbox className="size-3 text-sky-600 dark:text-sky-400" aria-hidden />}
-            dotClass="bg-sky-500"
-            label="Backlog"
-            value={formatNumber(agent.backlog)}
-          />
-          <WorkloadMetric
-            icon={<Clock className="size-3 text-amber-600 dark:text-amber-400" aria-hidden />}
-            dotClass="bg-amber-500"
-            label="Waiting"
-            value={formatNumber(agent.waitingOnCustomer)}
-          />
-          <WorkloadMetric
-            icon={
-              <AlertTriangle
-                className={cn("size-3", overdueHot ? "text-destructive" : "text-muted-foreground/70")}
-                aria-hidden
-              />
-            }
-            dotClass={overdueHot ? "bg-destructive" : "bg-muted-foreground/40"}
-            label="Overdue"
-            value={formatNumber(agent.overdueResolution)}
-            emphasize={overdueHot}
-          />
-        </div>
+        {summary ? (
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Shift:{" "}
+            <span className="font-medium text-foreground">{summary.shiftDisplay ?? "No shift scheduled"}</span>
+          </p>
+        ) : null}
 
         {alertPills.length > 0 ? <div className="mt-2 flex flex-wrap gap-1">{alertPills}</div> : null}
       </button>
+
+      <div className="grid grid-cols-3 gap-1.5 px-3 pb-2.5">
+        <WorkloadMetric
+          icon={<Inbox className="size-3 text-sky-600 dark:text-sky-400" aria-hidden />}
+          dotClass="bg-sky-500"
+          label="Backlog"
+          value={formatNumber(agent.backlog)}
+          onClick={() => onOpenMetric("backlog")}
+        />
+        <WorkloadMetric
+          icon={<Clock className="size-3 text-amber-600 dark:text-amber-400" aria-hidden />}
+          dotClass="bg-amber-500"
+          label="Waiting"
+          value={formatNumber(agent.waitingOnCustomer)}
+          onClick={() => onOpenMetric("waiting")}
+        />
+        <WorkloadMetric
+          icon={
+            <AlertTriangle
+              className={cn("size-3", overdueHot ? "text-destructive" : "text-muted-foreground/70")}
+              aria-hidden
+            />
+          }
+          dotClass={overdueHot ? "bg-destructive" : "bg-muted-foreground/40"}
+          label="Overdue"
+          value={formatNumber(agent.overdueResolution)}
+          emphasize={overdueHot}
+          onClick={() => onOpenMetric("overdue")}
+        />
+      </div>
 
       {summary ? (
         <details
@@ -411,13 +423,10 @@ function AgentWorkloadCard({
           onKeyDown={(e) => e.stopPropagation()}
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <span>Shift &amp; attendance</span>
+            <span>Login &amp; durations</span>
             <ChevronDown className="size-3.5 shrink-0 transition group-open:rotate-180" aria-hidden />
           </summary>
           <div className="space-y-1 px-3 pb-2.5 text-[11px] leading-relaxed text-muted-foreground">
-            <p>
-              Shift: <span className="text-foreground">{summary.shiftDisplay ?? "No shift scheduled"}</span>
-            </p>
             <p>
               Login: <span className="tabular-nums text-foreground">{formatIstTimeShort(summary.loginAt)}</span>
               <span className="mx-1.5 text-border">·</span>
@@ -443,15 +452,25 @@ function WorkloadMetric({
   label,
   value,
   emphasize,
+  onClick,
 }: {
   icon: ReactNode;
   dotClass: string;
   label: string;
   value: string;
   emphasize?: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-lg border border-border/35 bg-background/35 px-1.5 py-1.5">
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="flex flex-col items-center rounded-lg border border-border/35 bg-background/35 px-1.5 py-1.5 transition hover:border-primary/45 hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`${label}: ${value} tickets. Open filtered ticket list.`}
+    >
       <div className="mb-0.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
         <span className={cn("size-1.5 rounded-full", dotClass)} aria-hidden />
         {icon}
@@ -465,7 +484,7 @@ function WorkloadMetric({
       >
         {value}
       </span>
-    </div>
+    </button>
   );
 }
 

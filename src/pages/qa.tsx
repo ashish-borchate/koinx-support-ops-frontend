@@ -25,6 +25,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { currentWeekStart, formatMonth, formatNumber, formatWeek, formatWhen, monthKey, recentMonths, recentWeeks } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { teamQaAverageFromAgentReviews } from "@/lib/qa-team-aggregate";
 import { qaRatingValidationMessage } from "@/lib/qa-rating-validation";
 import { QaCriterionScoreGrid } from "@/components/qa-criterion-score-card";
@@ -439,8 +440,8 @@ export function QaListPage() {
                       className="cursor-pointer border-t border-border/50 hover:bg-muted/30"
                       onClick={() => setDrawerId(review.id)}
                     >
-                      <td className="px-3 py-2.5">
-                        <p className="font-medium text-foreground">#{review.ticketRef}</p>
+                      <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                        <FreshdeskTicketLink ticketRef={review.ticketRef} />
                         <p className="max-w-[14rem] truncate text-xs text-muted-foreground">{review.ticketSubject}</p>
                       </td>
                       <td className="px-3 py-2.5 text-muted-foreground">{review.ticketDate ? formatReviewDate(review.ticketDate) : "N/A"}</td>
@@ -484,7 +485,9 @@ export function QaListPage() {
                   onClick={() => setDrawerId(review.id)}
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">#{review.ticketRef} · {review.agentName}</p>
+                    <p className="font-medium">
+                      <FreshdeskTicketLink ticketRef={review.ticketRef} /> · {review.agentName}
+                    </p>
                     <p className="truncate text-xs text-muted-foreground">{review.ticketSubject}</p>
                   </div>
                   <span className="inline-flex flex-col items-end gap-0.5 text-sm font-semibold tabular-nums">
@@ -611,7 +614,9 @@ function QaReviewDialog({
           className="grid max-h-[90vh] w-full max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl"
         >
           <DialogHeader className="border-b border-border/50 px-5 py-4 pr-12">
-            <DialogTitle className="text-base">QA review · #{displayReview.ticketRef}</DialogTitle>
+            <DialogTitle className="text-base">
+              QA review · <FreshdeskTicketLink ticketRef={displayReview.ticketRef} className="text-base" />
+            </DialogTitle>
             <DialogDescription className="line-clamp-2 text-left">{displayReview.ticketSubject}</DialogDescription>
           </DialogHeader>
 
@@ -835,7 +840,7 @@ export function QaDetailPage() {
       <QaModuleNav />
       <QaWorkflowSummaryCards counters={workflowSummary.data?.counters} />
       <PageHeader
-        eyebrow={review.ticketRef}
+        eyebrow={<FreshdeskTicketLink ticketRef={review.ticketRef} className="normal-case tracking-normal" />}
         title={review.ticketSubject?.trim() ? review.ticketSubject : `Ticket ${review.ticketRef}`}
         action={
           canMutate("qa.edit") || canMutate("qa.delete") ? (

@@ -16,6 +16,7 @@ import {
   recentWeeks,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import type { QaRandomAuditDetail, QaRandomAuditOutcome } from "@/pages/qa-types";
 import { formatQaRandomAuditDate } from "@/pages/qa-random-audit-ui";
 
@@ -135,7 +136,9 @@ export function QaRandomAuditsPage() {
                     className="cursor-pointer border-t border-border/50 hover:bg-muted/30"
                     onClick={() => navigate(`/qa/${row.qaReviewId}`)}
                   >
-                    <td className="px-3 py-2.5 font-medium">#{row.ticketRef}</td>
+                    <td className="px-3 py-2.5 font-medium">
+                      <FreshdeskTicketLink ticketRef={row.ticketRef} />
+                    </td>
                     <td className="px-3 py-2.5">{row.agentName}</td>
                     <td className="px-3 py-2.5">{row.qaReviewerName}</td>
                     <td className="px-3 py-2.5 tabular-nums">{row.originalQaScore}</td>

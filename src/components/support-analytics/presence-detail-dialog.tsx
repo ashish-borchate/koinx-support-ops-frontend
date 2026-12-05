@@ -66,19 +66,17 @@ export function PresenceDetailDialog({
     ? "Not logged out"
     : formatIstTime(summary.logoutAt);
 
-  const heroStats = [
-    { label: "Login", value: formatIstTime(summary.loginAt) },
-    { label: "Total login duration", value: formatDurationMinutes(summary.loginDurationMinutes ?? 0) },
-    { label: "Online", value: formatDurationMinutes(summary.totalsMinutes.Online ?? 0) },
-    { label: "Lunch", value: formatDurationMinutes(summary.totalsMinutes.Lunch ?? 0) },
+  const statRows: Array<{ label: string; value: string; emphasize?: boolean; highlight?: boolean }> = [
+    { label: "Login", value: formatIstTime(summary.loginAt), emphasize: true },
+    { label: "Total login duration", value: formatDurationMinutes(summary.loginDurationMinutes ?? 0), emphasize: true },
+    { label: "Online", value: formatDurationMinutes(summary.totalsMinutes.Online ?? 0), emphasize: true },
+    { label: "Lunch", value: formatDurationMinutes(summary.totalsMinutes.Lunch ?? 0), emphasize: true },
     {
       label: "Unverified (excluded)",
       value: formatDurationMinutes(summary.totalUnverifiedMinutes ?? 0),
+      emphasize: true,
       highlight: (summary.totalUnverifiedMinutes ?? 0) > 0,
     },
-  ];
-
-  const secondaryStats = [
     { label: "Logout", value: logoutLabel },
     { label: "Break", value: formatDurationMinutes(summary.totalsMinutes.Break ?? 0) },
     { label: "Meeting", value: formatDurationMinutes(summary.totalsMinutes.Meeting ?? 0) },
@@ -88,56 +86,60 @@ export function PresenceDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[88vh] max-w-4xl flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-border/60 px-6 py-4">
           <DialogTitle>{agentName} — daily attendance</DialogTitle>
           <DialogDescription>
             {summary.dateIst} IST · Shift {summary.shiftDisplay ?? "not scheduled"}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {heroStats.map((stat) => (
-            <div
-              key={stat.label}
-              className={cn(
-                "rounded-lg border border-border/60 bg-muted/25 px-3 py-2.5",
-                stat.highlight && "border-amber-500/45 bg-amber-500/10",
-              )}
-            >
-              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{stat.label}</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums leading-tight text-foreground">{stat.value}</p>
+        <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[minmax(0,13.5rem)_1fr]">
+          <aside className="shrink-0 space-y-2 border-b border-border/50 px-4 py-3 lg:border-b-0 lg:border-r lg:py-4">
+            <dl className="space-y-1.5">
+              {statRows.map((row) => (
+                <div
+                  key={row.label}
+                  className={cn(
+                    "flex items-baseline justify-between gap-2 rounded-md px-1 py-0.5",
+                    row.highlight && "bg-amber-500/10",
+                  )}
+                >
+                  <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">{row.label}</dt>
+                  <dd
+                    className={cn(
+                      "tabular-nums text-foreground",
+                      row.emphasize ? "text-base font-semibold leading-tight" : "text-xs font-medium",
+                    )}
+                  >
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {summary.flags.lateLogin ? <Badge variant="destructive">Late login</Badge> : null}
+              {summary.flags.breakOverLimit.map((s) => (
+                <Badge key={s} variant="outline">
+                  {s} over limit
+                </Badge>
+              ))}
             </div>
-          ))}
+          </aside>
+
+          <div className="flex min-h-0 min-w-0 flex-col px-4 py-3 lg:py-4">
+            <PresenceTimeline summary={summary} />
+          </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-border/50 bg-muted/15 px-3 py-2 text-xs sm:grid-cols-3 lg:grid-cols-5">
-          {secondaryStats.map((row) => (
-            <div key={row.label}>
-              <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">{row.label}</dt>
-              <dd className="font-medium tabular-nums text-foreground">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <div className="flex flex-wrap gap-2">
-          {summary.flags.lateLogin ? <Badge variant="destructive">Late login</Badge> : null}
-          {summary.flags.breakOverLimit.map((s) => (
-            <Badge key={s} variant="outline">
-              {s} over limit
-            </Badge>
-          ))}
+        <div className="shrink-0 space-y-2 border-t border-border/60 px-6 py-3">
+          <p className="text-[11px] leading-relaxed text-muted-foreground">{summary.pollAccuracyNote}</p>
+          {onViewTickets ? (
+            <Button type="button" variant="outline" size="sm" onClick={onViewTickets}>
+              View tickets in explorer
+            </Button>
+          ) : null}
         </div>
-
-        <PresenceTimeline summary={summary} />
-
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{summary.pollAccuracyNote}</p>
-
-        {onViewTickets ? (
-          <Button type="button" variant="outline" size="sm" onClick={onViewTickets}>
-            View tickets in explorer
-          </Button>
-        ) : null}
       </DialogContent>
     </Dialog>
   );
@@ -153,78 +155,52 @@ function PresenceTimeline({ summary }: { summary: AgentPresenceDailySummary }) {
   }
 
   return (
-    <div className="rounded-md border border-border/70 bg-card/40 p-3">
-      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status timeline</p>
-      <ol className="relative space-y-0">
+    <div className="flex min-h-0 flex-1 flex-col rounded-md border border-border/70 bg-card/30">
+      <p className="shrink-0 border-b border-border/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Status timeline
+      </p>
+      <ol className="min-h-0 flex-1 overflow-y-auto">
         {summary.timeline.map((seg, i) => {
           const unverified = seg.segmentConfidence === "unverified" || seg.durationExcludedFromCompliance;
           const display = seg.displayStatus ?? seg.status;
           const isCurrent = !seg.end;
-          const isLast = i === summary.timeline.length - 1;
           const meta = segmentMeta(seg);
+          const timeRange = seg.end
+            ? `${formatIstTime(seg.start)} – ${formatIstTime(seg.end)}`
+            : `${formatIstTime(seg.start)} – now`;
 
           return (
             <li
               key={`${seg.start}-${i}`}
               className={cn(
-                "relative grid grid-cols-[4.5rem_1rem_1fr] gap-x-2 gap-y-0.5 py-2 sm:grid-cols-[5.5rem_1rem_1fr]",
-                !isLast && "border-b border-border/40",
-                unverified && "rounded-md bg-amber-500/12 px-2 -mx-2 border border-amber-500/25",
+                "grid grid-cols-1 gap-1 border-b border-border/40 px-3 py-2 last:border-b-0 sm:grid-cols-[11rem_minmax(0,6.5rem)_4.5rem_minmax(0,1fr)] sm:items-center sm:gap-2",
+                unverified && "bg-amber-500/12",
               )}
+              title={meta}
             >
-              <div className="pt-0.5 text-right">
-                <p className="text-xs font-medium tabular-nums text-foreground">{formatIstTime(seg.start)}</p>
-                {seg.end ? (
-                  <p className="text-[10px] tabular-nums text-muted-foreground">→ {formatIstTime(seg.end)}</p>
-                ) : (
-                  <p className="text-[10px] text-primary">Now</p>
+              <p className="text-xs font-medium tabular-nums text-foreground sm:text-[11px]">{timeRange}</p>
+              <span
+                className={cn(
+                  "inline-flex w-fit rounded-md border px-2 py-0.5 text-xs font-medium",
+                  PRESENCE_TONE_SURFACE[presenceBadgeTone(display)],
                 )}
-              </div>
-
-              <div className="relative flex justify-center">
-                {!isLast ? (
-                  <span
-                    className="absolute top-3 bottom-0 w-px bg-border"
-                    aria-hidden
-                  />
-                ) : null}
-                <span
-                  className={cn(
-                    "relative z-[1] mt-1.5 size-2.5 rounded-full ring-2 ring-background",
-                    unverified ? "bg-amber-500" : "bg-primary/80",
-                  )}
-                  aria-hidden
-                />
-              </div>
-
-              <div className="min-w-0 pb-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={cn(
-                      "inline-flex rounded-md border px-2 py-0.5 text-xs font-medium",
-                      PRESENCE_TONE_SURFACE[presenceBadgeTone(display)],
-                    )}
-                  >
-                    {display}
-                  </span>
-                  <span className="text-sm font-semibold tabular-nums text-foreground">
-                    {unverified ? (
-                      <span className="text-amber-800 dark:text-amber-200">Excluded</span>
-                    ) : isCurrent ? (
-                      <span className="text-muted-foreground">In progress</span>
-                    ) : (
-                      formatDurationMinutes(seg.durationMinutes)
-                    )}
-                  </span>
-                </div>
+              >
+                {display}
+              </span>
+              <span className="text-sm font-semibold tabular-nums text-foreground sm:text-xs">
+                {unverified ? (
+                  <span className="text-amber-800 dark:text-amber-200">Excluded</span>
+                ) : isCurrent ? (
+                  <span className="text-muted-foreground">In progress</span>
+                ) : (
+                  formatDurationMinutes(seg.durationMinutes)
+                )}
+              </span>
+              <div className="min-w-0 text-[10px] leading-snug text-muted-foreground">
+                <p className="truncate">{meta}</p>
                 {unverified && seg.unverifiedReason ? (
-                  <p className="mt-1 text-[11px] leading-snug text-amber-900/90 dark:text-amber-100/90">
-                    {seg.unverifiedReason}
-                  </p>
+                  <p className="mt-0.5 text-amber-900/90 dark:text-amber-100/90">{seg.unverifiedReason}</p>
                 ) : null}
-                <p className="mt-1 text-[10px] leading-snug text-muted-foreground" title={meta}>
-                  {meta}
-                </p>
               </div>
             </li>
           );

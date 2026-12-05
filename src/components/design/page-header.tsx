@@ -9,7 +9,7 @@ export function PageHeader({
   secondaryAction,
   className,
 }: {
-  eyebrow?: string;
+  eyebrow?: ReactNode;
   title: string;
   description?: string;
   action?: ReactNode;

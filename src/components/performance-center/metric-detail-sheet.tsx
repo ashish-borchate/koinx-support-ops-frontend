@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/bits";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatCalendarDate, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import type { AgentDashboard, MetricDrillDown } from "./types";
 import { fmtNum, fmtPercent } from "./types";
 
@@ -162,7 +164,11 @@ function Body({ metric, data }: { metric: MetricDrillDown; data: AgentDashboard 
             emptyBody="No QA reviews in this period."
             rows={data.qa.reviews.map((r) => ({
               key: r.id,
-              title: `Ticket ${r.ticketRef}`,
+              title: (
+                <span className="inline-flex items-center gap-1">
+                  Ticket <FreshdeskTicketLink ticketRef={r.ticketRef} prefixHash={false} />
+                </span>
+              ),
               meta: [
                 formatWhen(r.reviewedAt),
                 r.reviewerName ? `Reviewer: ${r.reviewerName}` : null,
@@ -249,7 +255,7 @@ function RecordList({
   emptyTitle,
   emptyBody,
 }: {
-  rows: { key: string; title: string; meta: string; href?: string }[];
+  rows: { key: string; title: ReactNode; meta: string; href?: string }[];
   emptyTitle?: string;
   emptyBody?: string;
 }) {

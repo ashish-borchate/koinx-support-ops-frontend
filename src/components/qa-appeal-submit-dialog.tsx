@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { QaRatingInput } from "@/components/qa-rating-input";
 import { ApiError, api } from "@/lib/api";
 import { formatWhen } from "@/lib/format";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { formatQaTotal, ratingFromCriterion, weightedPointsFromRating } from "@/lib/qa-rubric";
 import { cn } from "@/lib/utils";
 import type { Review } from "@/pages/qa-types";
@@ -106,7 +107,8 @@ export function QaAppealSubmitDialog({ review, appealDeadline, open, onOpenChang
         <DialogHeader>
           <DialogTitle>Request QA appeal</DialogTitle>
           <DialogDescription>
-            Ticket {review.ticketRef} · Original {formatQaTotal(review.overallScore)}/100 · Effective{" "}
+            Ticket <FreshdeskTicketLink ticketRef={review.ticketRef} prefixHash={false} className="inline" /> · Original{" "}
+            {formatQaTotal(review.overallScore)}/100 · Effective{" "}
             {formatQaTotal(displayScore)}/100
           </DialogDescription>
         </DialogHeader>

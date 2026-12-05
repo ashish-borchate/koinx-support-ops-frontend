@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Search } from "lucide-react";
+import { freshdeskTicketUrl } from "@/lib/freshdesk-ticket";
 import { sortLiveGroupRows } from "@/components/support-analytics/live-group-display";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -135,13 +136,15 @@ function matchesSearch(t: SupportAnalyticsTicketRow, needle: string) {
 
 function TicketNoCell({ ticket }: { ticket: SupportAnalyticsTicketRow }) {
   const label = ticketLabel(ticket);
-  if (ticket.url) {
+  const href = ticket.url || freshdeskTicketUrl(label);
+  if (href) {
     return (
       <a
-        href={ticket.url}
+        href={href}
         target="_blank"
         rel="noreferrer"
         className="font-medium tabular-nums text-primary hover:underline"
+        onClick={(e) => e.stopPropagation()}
       >
         {label}
       </a>

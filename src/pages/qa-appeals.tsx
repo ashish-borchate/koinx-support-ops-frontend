@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { useAuth } from "@/lib/auth";
 import { formatWhen } from "@/lib/format";
 import { formatQaTotal, ratingFromCriterion, weightedPointsFromRating } from "@/lib/qa-rubric";
@@ -164,7 +165,9 @@ export function QaAppealsPage() {
                 <tr key={row.id} className="hover:bg-muted/30">
                   <td className="px-4 py-3 text-muted-foreground">{formatWhen(row.submittedAt)}</td>
                   <td className="px-4 py-3">{row.agentName || "—"}</td>
-                  <td className="px-4 py-3 font-medium">{row.ticketRef}</td>
+                  <td className="px-4 py-3 font-medium">
+                    <FreshdeskTicketLink ticketRef={row.ticketRef} prefixHash={false} />
+                  </td>
                   <td className="px-4 py-3">{statusBadge(row.status)}</td>
                   <td className="px-4 py-3">{row.challengedCount}</td>
                   <td className="px-4 py-3 text-right">
@@ -388,7 +391,7 @@ export function QaAppealDetailPage() {
       <div className="rounded-lg border border-border/50 bg-muted/20 px-4 py-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <h2 className="font-heading text-xl font-semibold tracking-tight text-foreground">
-            Appeal · {appeal.ticketRef}
+            Appeal · <FreshdeskTicketLink ticketRef={appeal.ticketRef} prefixHash={false} className="inline" />
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             {statusBadge(appeal.status)}

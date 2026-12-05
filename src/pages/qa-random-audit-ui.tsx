@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import type { QaRandomAuditDetail, QaRandomAuditOutcome } from "@/pages/qa-types";
 
 export function formatQaRandomAuditDate(iso: string | Date) {
@@ -398,7 +399,8 @@ export function RandomAuditFormDialog({
         <DialogHeader>
           <DialogTitle>Audit this QA</DialogTitle>
           <DialogDescription>
-            Spot-check the Senior Agent&apos;s evaluation for ticket #{ticketRef}. Random audits are feedback for reviewer
+            Spot-check the Senior Agent&apos;s evaluation for ticket{" "}
+            <FreshdeskTicketLink ticketRef={ticketRef} className="inline" />. Random audits are feedback for reviewer
             quality—they do not change the Agent&apos;s QA score. Score changes go through the QA appeal process.
           </DialogDescription>
         </DialogHeader>

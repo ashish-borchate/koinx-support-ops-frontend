@@ -26,6 +26,8 @@ export type SupportAnalyticsTicketRow = {
   dueBy?: string | null;
   firstRespondedAt?: string | null;
   resolvedAt?: string | null;
+  isDeletedInFreshdesk?: boolean;
+  deletedInFreshdeskAt?: string | null;
 };
 
 export type TicketExplorerFilterTab = {
@@ -526,7 +528,19 @@ export function SupportAnalyticsTicketExplorerModal({
                               </td>
                             ) : null}
                             <td className="whitespace-nowrap px-2 py-2 text-xs" title={t.statusLabel}>
-                              {t.statusLabel}
+                              <span>{t.statusLabel}</span>
+                              {t.isDeletedInFreshdesk ? (
+                                <span
+                                  className="ml-1.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                  title={
+                                    t.deletedInFreshdeskAt
+                                      ? `Removed in Freshdesk (detected ${formatWhen(t.deletedInFreshdeskAt)})`
+                                      : "Removed in Freshdesk"
+                                  }
+                                >
+                                  Deleted in Freshdesk
+                                </span>
+                              ) : null}
                             </td>
                             <td className="whitespace-nowrap px-2 py-2 text-xs">{formatWhen(t.createdAt)}</td>
                             {showResolvedColumn ? (

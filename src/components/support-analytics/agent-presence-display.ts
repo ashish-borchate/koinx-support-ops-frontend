@@ -29,6 +29,13 @@ export function managerFacingStatusName(status: string): string {
   return status;
 }
 
+/** Attendance modal — Training is shown as Management Task. */
+export function presenceModalStatusLabel(status: string): string {
+  const base = managerFacingStatusName(status);
+  if (base === "Training") return "Management Task";
+  return base;
+}
+
 export function resolvePresenceDisplayLabel(presence: AgentPresencePublic | undefined): string {
   if (!presence) return "Unknown";
   if (presence.displayLabel) return presence.displayLabel;
@@ -164,7 +171,7 @@ export function presenceBadgeTone(label: string): PresenceBadgeTone {
   if (normalized === "unknown") return "unknown";
   if (normalized === "online" || normalized === "idle" || normalized === "all channels") return "idle";
   if (normalized === "unavailable") return "unavailable";
-  if (normalized === "meeting" || normalized === "training") return "busy";
+  if (normalized === "meeting" || normalized === "training" || normalized === "management task") return "busy";
   if (normalized === "lunch" || normalized === "break") return "away";
   return "unknown";
 }

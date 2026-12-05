@@ -66,7 +66,7 @@ export const QA_CRITERION_EXAMPLES: Record<string, string[]> = {
 };
 
 export function isKoinxRubric(version?: string) {
-  return version === QA_RUBRIC_KOINX_V1;
+  return version === QA_RUBRIC_KOINX_V1 || version === QA_RUBRIC_CHECKLIST_V1;
 }
 
 export function isChecklistRubric(version?: string) {
@@ -79,16 +79,11 @@ export function displayQaScoreValue(review: {
   overallOutOf10?: number | null;
   effectiveOverallScore?: number | null;
 }) {
-  if (isChecklistRubric(review.rubricVersion)) {
-    if (review.overallOutOf10 != null) return formatQaTotal(review.overallOutOf10);
-    const raw = review.effectiveOverallScore ?? review.overallScore;
-    return formatQaTotal(raw / 10);
-  }
   return formatQaTotal(effectiveQaScore(review));
 }
 
-export function displayQaScoreUnit(review: { rubricVersion?: string }) {
-  return isChecklistRubric(review.rubricVersion) ? "/10" : "/100";
+export function displayQaScoreUnit(_review: { rubricVersion?: string }) {
+  return "/100";
 }
 
 export function weightedPointsFromRating(rating: number, maxScore: number) {

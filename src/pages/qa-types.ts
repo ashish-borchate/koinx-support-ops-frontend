@@ -65,6 +65,7 @@ export type Review = {
   overallOutOf10?: number | null;
   checklistEvaluation?: {
     checklistVersion: string;
+    status?: "submitted" | "draft";
     overallOutOf10?: number;
     checkpoints?: Array<{ key: string; answer: string; comment?: string; naReason?: string }>;
     additionalDeductions?: Array<{ categoryKey: string; amount: number; explanation: string }>;

@@ -33,7 +33,7 @@ export function scoreChecklist(
   categories: Array<{ key: string; label: string; checkpoints: Array<{ key: string }> }>,
   answers: Map<string, CheckpointAnswer>,
   deductions: AdditionalDeduction[],
-): { categories: CategoryScore[]; overallOutOf10: number | null } {
+): { categories: CategoryScore[]; overallOutOf10: number | null; overallOutOf100: number | null } {
   const extraByCat = new Map<string, number>();
   for (const d of deductions) {
     const amt = Number(d.amount);
@@ -90,7 +90,30 @@ export function scoreChecklist(
   const scored = out.filter((c) => !c.na && c.scoreOutOf10 != null);
   const overallOutOf10 =
     scored.length === 0 ? null : round2(scored.reduce((s, c) => s + (c.scoreOutOf10 as number), 0) / scored.length);
-  return { categories: out, overallOutOf10 };
+  const overallOutOf100 = koinxOverallOutOf100FromChecklist(out);
+  return { categories: out, overallOutOf10, overallOutOf100 };
+}
+
+const KOINX_WEIGHTS: Record<string, number> = {
+  solution_accuracy: 40,
+  investigation_sop: 30,
+  communication: 10,
+  case_management: 20,
+};
+
+function weightedPoints(rating: number, maxScore: number) {
+  return round2((rating / 10) * maxScore);
+}
+
+/** KOINX weighted overall (40/30/10/20) — all four categories required. */
+export function koinxOverallOutOf100FromChecklist(categories: CategoryScore[]): number | null {
+  let sum = 0;
+  for (const [key, max] of Object.entries(KOINX_WEIGHTS)) {
+    const cat = categories.find((c) => c.categoryKey === key);
+    if (!cat || cat.na || cat.scoreOutOf10 == null) return null;
+    sum += weightedPoints(cat.scoreOutOf10, max);
+  }
+  return round2(sum);
 }
 
 export function validationBlockingSubmit(

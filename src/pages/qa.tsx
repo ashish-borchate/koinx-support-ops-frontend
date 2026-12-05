@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Loader2, Plus, Trash2 } from "lucide-react";
 import { QaModuleNav } from "@/components/qa-module-nav";
 import { QaPerformanceHeader } from "@/components/qa-section-shell";
 import type { QaMode, Review } from "@/pages/qa-types";
@@ -30,12 +30,19 @@ import { qaRatingValidationMessage } from "@/lib/qa-rating-validation";
 import { QaCriterionScoreGrid } from "@/components/qa-criterion-score-card";
 import { QaOverallScoreTrigger } from "@/components/qa-overall-score-breakdown";
 import { QaKoinxCriterionCard, QaLegacyCriterionField } from "@/components/qa-koinx-criterion-card";
+import { QaChecklistCriterionSection } from "@/components/qa-checklist-criterion-section";
+import {
+  koinxOverallOutOf100FromChecklist,
+  scoreChecklist,
+  validationBlockingSubmit,
+  type AdditionalDeduction,
+  type CheckpointAnswer,
+} from "@/lib/qa-checklist-scoring";
 import {
   displayQaScoreUnit,
   displayQaScoreValue,
   effectiveQaScore,
   formatQaTotal,
-  isChecklistRubric,
   isKoinxRubric,
   QA_RUBRIC_KOINX_V1,
   qaScoreAdjusted,
@@ -833,7 +840,7 @@ export function QaDetailPage() {
         action={
           canMutate("qa.edit") || canMutate("qa.delete") ? (
             <div className="flex flex-wrap items-center gap-2">
-              {canMutate("qa.edit") && !isChecklistRubric(review.rubricVersion) ? (
+              {canMutate("qa.edit") && review.checklistEvaluation?.status !== "submitted" ? (
                 <Button size="sm" variant="outline" asChild>
                   <Link to={`/qa/${review.id}/edit`}>Edit review</Link>
                 </Button>
@@ -1046,6 +1053,40 @@ export function QaFormPage() {
   const [criticalErrorDescription, setCriticalErrorDescription] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [criterionCommentErrors, setCriterionCommentErrors] = useState<Record<string, string>>({});
+  const [checklistAnswers, setChecklistAnswers] = useState<Map<string, CheckpointAnswer>>(new Map());
+  const [checklistDeductions, setChecklistDeductions] = useState<AdditionalDeduction[]>([]);
+  const [ticketEvidence, setTicketEvidence] = useState<{
+    ticketNumber: string;
+    ticketCreatedAtUtc: string;
+    firstMeaningfulAgentResponseAtUtc: string | null;
+    firstResponseTimeMinutes: number | null;
+    frtTargetMinutes: number;
+    resolutionAtUtc: string | null;
+    assignedHubAgentId: string | null;
+    assignedAgentName: string | null;
+    messages: Array<{
+      id: number;
+      senderType: string;
+      timestampUtc: string;
+      body: string;
+      isMeaningfulAgentReply: boolean;
+    }>;
+  } | null>(null);
+  const [ticketLoadError, setTicketLoadError] = useState<string | null>(null);
+  const [loadingTicket, setLoadingTicket] = useState(false);
+  const [conversationOpen, setConversationOpen] = useState(false);
+
+  function formatIst(iso: string | null | undefined) {
+    if (!iso) return "—";
+    return new Date(iso).toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  }
 
   useEffect(() => {
     if (id && !review) return;
@@ -1076,11 +1117,42 @@ export function QaFormPage() {
       setRatings(nextRatings);
       setScores(nextScores);
       setComments(nextComments);
+      if (review.checklistEvaluation?.checkpoints?.length) {
+        const map = new Map<string, CheckpointAnswer>();
+        for (const row of review.checklistEvaluation.checkpoints) {
+          const answer = row.answer;
+          if (answer !== "yes" && answer !== "no" && answer !== "na") continue;
+          map.set(row.key, {
+            key: row.key,
+            answer,
+            comment: row.comment || "",
+            naReason: row.naReason || "",
+          });
+        }
+        setChecklistAnswers(map);
+        setChecklistDeductions(
+          (review.checklistEvaluation.additionalDeductions || []).map((d) => ({
+            categoryKey: d.categoryKey,
+            amount: String(d.amount),
+            explanation: d.explanation,
+          })),
+        );
+      }
     }
     setHydrated(true);
   }, [hydrated, id, review]);
 
   const formMode = review?.qaMode ?? qaMode;
+  const useChecklist = formMode === "agent_qa" && (!id || Boolean(review?.checklistEvaluation));
+  const checklistDef = useQuery({
+    queryKey: ["qa", "checklist", "definition"],
+    queryFn: () =>
+      api<{ categories: Array<{ key: string; label: string; checkpoints: Array<{ key: string; title: string; guidance: string }> }> }>(
+        "/api/qa/checklist/v1/definition",
+      ),
+    enabled: useChecklist,
+  });
+  const checklistCategories = checklistDef.data?.categories ?? [];
   const rubricVersion = review?.rubricVersion ?? meta.data?.defaultRubricVersion ?? QA_RUBRIC_KOINX_V1;
   const useKoinx = isKoinxRubric(rubricVersion);
   const criteria: QaCriterionMeta[] =
@@ -1104,7 +1176,62 @@ export function QaFormPage() {
   };
   const commentFor = (key: string) => comments[key] ?? review?.criteria.find((item) => item.key === key)?.comment ?? "";
 
+  const checklistScores = useMemo(
+    () => scoreChecklist(checklistCategories, checklistAnswers, checklistDeductions),
+    [checklistCategories, checklistAnswers, checklistDeductions],
+  );
+
+  useEffect(() => {
+    if (!useChecklist) return;
+    const nextRatings: Record<string, string> = {};
+    for (const cat of checklistScores.categories) {
+      if (!cat.na && cat.scoreOutOf10 != null) {
+        nextRatings[cat.categoryKey] = String(cat.scoreOutOf10);
+      }
+    }
+    setRatings((current) => ({ ...current, ...nextRatings }));
+  }, [useChecklist, checklistScores]);
+
+  async function loadTicketEvidence() {
+    const ref = ticketRef.trim();
+    if (!ref) return;
+    setTicketLoadError(null);
+    setLoadingTicket(true);
+    try {
+      const res = await api<{ evidence: typeof ticketEvidence & { ticketId: number; fetchedAtUtc: string } }>(
+        `/api/qa/checklist/v1/ticket-evidence/${encodeURIComponent(ref)}`,
+      );
+      setTicketEvidence(res.evidence);
+      if (!agentId && res.evidence.assignedHubAgentId) {
+        setAgentId(res.evidence.assignedHubAgentId);
+      }
+      if (!ticketDate && res.evidence.ticketCreatedAtUtc) {
+        setTicketDate(
+          new Date(res.evidence.ticketCreatedAtUtc).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+        );
+      }
+      setConversationOpen(true);
+    } catch (err) {
+      setTicketEvidence(null);
+      setTicketLoadError(err instanceof Error ? err.message : "Could not load ticket");
+    } finally {
+      setLoadingTicket(false);
+    }
+  }
+
+  function setChecklistAnswer(key: string, patch: Partial<CheckpointAnswer>) {
+    setChecklistAnswers((prev) => {
+      const next = new Map(prev);
+      const cur = next.get(key) ?? { key, answer: "" as const, comment: "", naReason: "" };
+      next.set(key, { ...cur, ...patch });
+      return next;
+    });
+  }
+
   const total = useMemo(() => {
+    if (useChecklist) {
+      return checklistScores.overallOutOf100 ?? koinxOverallOutOf100FromChecklist(checklistScores.categories);
+    }
     if (useKoinx) {
       let sum = 0;
       let complete = true;
@@ -1119,10 +1246,81 @@ export function QaFormPage() {
       return complete ? Math.round(sum * 100) / 100 : null;
     }
     return criteria.reduce((sum, item) => sum + (Number(scoreFor(item.key)) || 0), 0);
-  }, [criteria, useKoinx, ratings, scores, review]);
+  }, [criteria, useChecklist, useKoinx, checklistScores, ratings, scores, review]);
 
   const save = useMutation({
     mutationFn: () => {
+      if (useChecklist) {
+        const block = validationBlockingSubmit(checklistCategories, checklistAnswers);
+        if (block) throw new Error(block);
+        if (checklistScores.overallOutOf100 == null) {
+          throw new Error("All four evaluation categories must be scored.");
+        }
+        for (const d of checklistDeductions) {
+          const amt = Number(d.amount);
+          if (d.categoryKey && Number.isFinite(amt) && amt > 0 && d.explanation.trim().length < 3) {
+            throw new Error("Additional deduction requires an explanation.");
+          }
+        }
+        if (criticalErrorFlagged) {
+          if (!criticalErrorCategory) throw new Error("Select a critical-error category");
+          if (criticalErrorDescription.trim().length < 3) throw new Error("Critical-error description is required");
+        }
+        const checkpointPayload = checklistCategories.flatMap((cat) =>
+          cat.checkpoints.map((cp) => {
+            const row = checklistAnswers.get(cp.key)!;
+            return {
+              key: cp.key,
+              answer: row.answer,
+              comment: row.comment,
+              naReason: row.naReason,
+            };
+          }),
+        );
+        return api<{ review: Review }>(id ? `/api/qa/${id}` : "/api/qa", {
+          method: id ? "PUT" : "POST",
+          body: JSON.stringify({
+            qaMode: review?.qaMode ?? qaMode,
+            agentId: agentId || review?.agentId,
+            ticketRef,
+            queryCategory,
+            ticketDate: ticketDate || "",
+            reviewedAt: `${evaluationDate}T12:00:00+05:30`,
+            summary,
+            coachingRequired,
+            criticalError: {
+              flagged: criticalErrorFlagged,
+              category: criticalErrorCategory,
+              description: criticalErrorDescription,
+            },
+            criteria: criteria.map((item) => ({
+              key: item.key,
+              rating: Number(ratingFor(item.key)),
+              comment: commentFor(item.key),
+            })),
+            coachingItems:
+              coachingRequired && coachingNote.trim()
+                ? coachingNote
+                    .split("\n")
+                    .map((text) => text.trim())
+                    .filter(Boolean)
+                    .map((text) => ({ text, status: "open" as const }))
+                : [],
+            checklist: {
+              confirmSubmission: true as const,
+              checkpoints: checkpointPayload,
+              additionalDeductions: checklistDeductions
+                .filter((d) => d.categoryKey && Number(d.amount) > 0)
+                .map((d) => ({
+                  categoryKey: d.categoryKey,
+                  amount: Number(d.amount),
+                  explanation: d.explanation.trim(),
+                })),
+              timestampEvidence: ticketEvidence ?? undefined,
+            },
+          }),
+        });
+      }
       if (useKoinx) {
         const errors: Record<string, string> = {};
         for (const item of criteria) {
@@ -1191,7 +1389,7 @@ export function QaFormPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  if (existing.isLoading || meta.isLoading) return <LoadingBlock />;
+  if (existing.isLoading || meta.isLoading || (useChecklist && checklistDef.isLoading)) return <LoadingBlock />;
   if (existing.isError || meta.isError) return <ErrorBlock message="Could not load the review form." />;
   const agents = formMode === "senior_agent_qa" ? meta.data?.seniorAgents ?? [] : meta.data?.agents ?? [];
   const queryCategories = meta.data?.queryCategories || [];
@@ -1213,7 +1411,7 @@ export function QaFormPage() {
         <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Review details</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>{formMode === "senior_agent_qa" ? "Senior Agent" : "Agent"}</Label>
+            <Label>{formMode === "senior_agent_qa" ? "Senior Agent" : "Evaluated agent"}</Label>
             <Select value={agentId || review?.agentId || ""} onValueChange={setAgentId}>
               <SelectTrigger className="h-9 w-full">
                 <SelectValue placeholder={formMode === "senior_agent_qa" ? "Choose a senior agent" : "Choose an agent"} />
@@ -1223,9 +1421,73 @@ export function QaFormPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
-            <Label>Ticket ID</Label>
-            <Input className="h-9" value={ticketRef} onChange={(event) => setTicketRef(event.target.value)} placeholder="e.g. 18244" />
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Ticket number</Label>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                className="h-9 max-w-xs"
+                value={ticketRef}
+                onChange={(event) => setTicketRef(event.target.value)}
+                placeholder="Freshdesk ticket #"
+              />
+              {useChecklist ? (
+                <Button type="button" size="sm" variant="secondary" className="h-9" disabled={loadingTicket} onClick={() => void loadTicketEvidence()}>
+                  {loadingTicket ? <Loader2 className="size-4 animate-spin" /> : "Load ticket"}
+                </Button>
+              ) : null}
+            </div>
+            {ticketLoadError ? <p className="text-xs text-destructive">{ticketLoadError}</p> : null}
+            {useChecklist && ticketEvidence ? (
+              <div className="mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
+                <p>
+                  <span className="font-medium text-foreground">Ticket created:</span> {formatIst(ticketEvidence.ticketCreatedAtUtc)}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">First meaningful response:</span>{" "}
+                  {formatIst(ticketEvidence.firstMeaningfulAgentResponseAtUtc)}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">FRT:</span>{" "}
+                  {ticketEvidence.firstResponseTimeMinutes == null
+                    ? "—"
+                    : `${ticketEvidence.firstResponseTimeMinutes} min (target ${ticketEvidence.frtTargetMinutes} min)`}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">Resolution:</span> {formatIst(ticketEvidence.resolutionAtUtc)}
+                </p>
+                {ticketEvidence.assignedAgentName ? (
+                  <p className="sm:col-span-2">
+                    <span className="font-medium text-foreground">Evaluated agent (from ticket):</span> {ticketEvidence.assignedAgentName}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {useChecklist && ticketEvidence && ticketEvidence.messages.length > 0 ? (
+              <div className="mt-2">
+                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setConversationOpen((v) => !v)}>
+                  {conversationOpen ? "Hide conversation" : "Show conversation"}
+                </Button>
+                {conversationOpen ? (
+                  <div className="mt-2 max-h-56 space-y-2 overflow-y-auto rounded-md border border-border/50 bg-muted/20 p-2 text-xs">
+                    {ticketEvidence.messages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={cn(
+                          "rounded p-2",
+                          msg.senderType === "agent" && msg.isMeaningfulAgentReply && "border border-primary/30 bg-primary/5",
+                        )}
+                      >
+                        <p className="text-[10px] text-muted-foreground">
+                          {msg.senderType} · {formatIst(msg.timestampUtc)}
+                          {msg.isMeaningfulAgentReply ? " · meaningful first response" : ""}
+                        </p>
+                        <p className="mt-0.5 whitespace-pre-wrap text-foreground">{msg.body || "—"}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             <Label>Ticket date</Label>
@@ -1253,50 +1515,76 @@ export function QaFormPage() {
 
       <section className="mt-5 space-y-3">
         <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Evaluation criteria</p>
-        {useKoinx ? (
+        {useChecklist ? (
+          <p className="text-xs text-muted-foreground">
+            Complete each checkpoint (Yes / No / N/A). Category scores out of 10 and the overall score out of 100 update automatically.
+          </p>
+        ) : useKoinx ? (
           <p className="text-xs text-muted-foreground">
             Rate each criterion 0–10 (0.5 steps). Weighted points update automatically. One issue belongs in one criterion only.
           </p>
         ) : null}
-        <div className="grid gap-3 md:grid-cols-2">
-          {criteria.map((item) =>
-            useKoinx ? (
-              <QaKoinxCriterionCard
-                key={item.key}
-                criterion={item}
-                rating={ratingFor(item.key)}
-                comment={commentFor(item.key)}
-                commentError={criterionCommentErrors[item.key]}
-                onRating={(value) => {
-                  setRatings((current) => ({ ...current, [item.key]: value }));
-                  setCriterionCommentErrors((current) => {
-                    const next = { ...current };
-                    delete next[item.key];
-                    return next;
-                  });
-                }}
-                onComment={(value) => {
-                  setComments((current) => ({ ...current, [item.key]: value }));
-                  setCriterionCommentErrors((current) => {
-                    const next = { ...current };
-                    delete next[item.key];
-                    return next;
-                  });
-                }}
-              />
-            ) : (
-              <QaLegacyCriterionField
-                key={item.key}
-                label={item.label}
-                maxScore={item.maxScore}
-                score={scoreFor(item.key)}
-                comment={commentFor(item.key)}
-                onScore={(value) => setScores((current) => ({ ...current, [item.key]: value }))}
-                onComment={(value) => setComments((current) => ({ ...current, [item.key]: value }))}
-              />
-            ),
-          )}
-        </div>
+        {useChecklist ? (
+          <div className="space-y-2">
+            {criteria.map((item) => {
+              const catDef = checklistCategories.find((c) => c.key === item.key);
+              if (!catDef) return null;
+              return (
+                <QaChecklistCriterionSection
+                  key={item.key}
+                  criterion={item}
+                  categoryDef={catDef}
+                  score={checklistScores.categories.find((c) => c.categoryKey === item.key)}
+                  answers={checklistAnswers}
+                  onAnswer={setChecklistAnswer}
+                  deductions={checklistDeductions}
+                  onDeductionsChange={setChecklistDeductions}
+                  defaultOpen
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {criteria.map((item) =>
+              useKoinx ? (
+                <QaKoinxCriterionCard
+                  key={item.key}
+                  criterion={item}
+                  rating={ratingFor(item.key)}
+                  comment={commentFor(item.key)}
+                  commentError={criterionCommentErrors[item.key]}
+                  onRating={(value) => {
+                    setRatings((current) => ({ ...current, [item.key]: value }));
+                    setCriterionCommentErrors((current) => {
+                      const next = { ...current };
+                      delete next[item.key];
+                      return next;
+                    });
+                  }}
+                  onComment={(value) => {
+                    setComments((current) => ({ ...current, [item.key]: value }));
+                    setCriterionCommentErrors((current) => {
+                      const next = { ...current };
+                      delete next[item.key];
+                      return next;
+                    });
+                  }}
+                />
+              ) : (
+                <QaLegacyCriterionField
+                  key={item.key}
+                  label={item.label}
+                  maxScore={item.maxScore}
+                  score={scoreFor(item.key)}
+                  comment={commentFor(item.key)}
+                  onScore={(value) => setScores((current) => ({ ...current, [item.key]: value }))}
+                  onComment={(value) => setComments((current) => ({ ...current, [item.key]: value }))}
+                />
+              ),
+            )}
+          </div>
+        )}
       </section>
 
       <div className="mt-5 grid gap-3 md:grid-cols-2 md:items-stretch">

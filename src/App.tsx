@@ -21,7 +21,6 @@ import { ForgotPasswordPage } from "@/pages/forgot-password";
 import { ResetPasswordPage } from "@/pages/reset-password";
 import { PrivacyPolicyPage } from "@/pages/privacy";
 import { QaDetailPage, QaFormPage, QaListPage } from "@/pages/qa";
-import { QaChecklistEvaluationPage } from "@/pages/qa-checklist-evaluation";
 import { QaRandomAuditsPage } from "@/pages/qa-random-audits";
 import { QaAppealDetailPage, QaAppealsPage } from "@/pages/qa-appeals";
 import { CoachingPage } from "@/pages/coaching";
@@ -77,10 +76,8 @@ function QaNewRoute() {
   const { can } = useAuth();
   const [params] = useSearchParams();
   const senior = params.get("qaMode") === "senior_agent_qa";
-  const legacy = params.get("legacy") === "1";
   if (senior && !can("qa.senior_agent_qa")) return <Navigate to="/qa" replace />;
   if (!senior && !can("qa.create")) return <Navigate to="/qa" replace />;
-  if (!senior && !legacy) return <QaChecklistEvaluationPage />;
   return <QaFormPage />;
 }
 

@@ -30,28 +30,6 @@ type CsatPreset =
   | "this_year"
   | "custom";
 
-type SyncStatusPayload = {
-  enabled: boolean;
-  configured: boolean;
-  totalResponsesStored: number;
-  state: {
-    lastSuccessfulSyncAt: string | null;
-    lastError: string;
-    hasContinuation: boolean;
-  } | null;
-  lastRun: {
-    status: string;
-    message: string;
-    imported: number;
-    duplicates: number;
-    unmappedAgents: number;
-    partial: boolean;
-    error?: string;
-  } | null;
-  lastSuccessAt: string | null;
-  budget: { maxRequestsPerRun: number };
-};
-
 type AnalysisMeta = {
   source: string;
   limitation?: string;
@@ -135,7 +113,6 @@ function formatIstShort(iso: string | null) {
 export function SupportAnalyticsCsatPanel() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [section, setSection] = useState<"live" | "analysis">("analysis");
   const [preset, setPreset] = useState<CsatPreset>("this_month");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -153,12 +130,6 @@ export function SupportAnalyticsCsatPanel() {
     staleTime: STALE.reference,
   });
 
-  const syncStatus = useQuery({
-    queryKey: ["support-analytics", "csat", "sync-status"],
-    queryFn: () => api<SyncStatusPayload>("/api/support-analytics/csat/sync/status"),
-    staleTime: STALE.operational,
-  });
-
   const analysisQs = useMemo(() => {
     const params = new URLSearchParams({ preset });
     if (preset === "custom" && customFrom && customTo) {
@@ -171,14 +142,14 @@ export function SupportAnalyticsCsatPanel() {
   const analysis = useQuery({
     queryKey: ["support-analytics", "csat", "analysis", analysisQs],
     queryFn: () => api<AnalysisPayload>(`/api/support-analytics/csat/analysis?${analysisQs}`),
-    enabled: section === "analysis" && (preset !== "custom" || Boolean(customFrom && customTo)),
+    enabled: preset !== "custom" || Boolean(customFrom && customTo),
     staleTime: STALE.operational,
   });
 
   const dsat = useQuery({
     queryKey: ["support-analytics", "csat", "dsat", analysisQs],
     queryFn: () => api<{ rows: DsatRow[]; meta?: AnalysisMeta }>(`/api/support-analytics/csat/dsat?${analysisQs}`),
-    enabled: section === "analysis" && (preset !== "custom" || Boolean(customFrom && customTo)),
+    enabled: preset !== "custom" || Boolean(customFrom && customTo),
     staleTime: STALE.operational,
   });
 
@@ -255,64 +226,11 @@ export function SupportAnalyticsCsatPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
-        {(
-          [
-            { id: "live" as const, label: "Live sync" },
-            { id: "analysis" as const, label: "CSAT analysis" },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setSection(tab.id)}
-            className={cn(
-              "rounded-lg border px-3 py-1.5 text-sm font-medium",
-              section === tab.id ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {section === "live" ? (
-        <div className="space-y-3">
-          <SectionHeader
-            title="CSAT sync status"
-            description="Freshdesk CSAT responses are imported automatically on the scheduler (separate budget from ticket sync). Manual sync is not required."
-          />
-          {syncStatus.isLoading ? <LoadingBlock label="Loading sync status…" /> : null}
-          {syncStatus.isError ? <ErrorBlock message="Could not load CSAT sync status." /> : null}
-          {syncStatus.data ? (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Responses stored" value={String(syncStatus.data.totalResponsesStored)} />
-              <StatCard label="Last success" value={formatIstShort(syncStatus.data.lastSuccessAt)} />
-              <StatCard
-                label="Latest run"
-                value={syncStatus.data.lastRun ? `${syncStatus.data.lastRun.status} · +${syncStatus.data.lastRun.imported}` : "—"}
-              />
-              <StatCard
-                label="Duplicates skipped (last run)"
-                value={syncStatus.data.lastRun ? String(syncStatus.data.lastRun.duplicates) : "—"}
-              />
-              <StatCard
-                label="Unmapped agents (last run)"
-                value={syncStatus.data.lastRun ? String(syncStatus.data.lastRun.unmappedAgents) : "—"}
-              />
-              <StatCard label="Request budget / run" value={String(syncStatus.data.budget.maxRequestsPerRun)} />
-            </div>
-          ) : null}
-          {syncStatus.data?.lastRun?.error ? (
-            <p className="text-sm text-destructive">{syncStatus.data.lastRun.error}</p>
-          ) : null}
-          {syncStatus.data?.state?.lastError ? (
-            <p className="text-sm text-amber-800 dark:text-amber-200">{syncStatus.data.state.lastError}</p>
-          ) : null}
-        </div>
-      ) : (
         <div className="space-y-4">
-          <SectionHeader title="CSAT overview" description="Company and agent CSAT for the selected reporting period." />
+          <SectionHeader
+            title="CSAT overview"
+            description="Company and agent CSAT for the selected reporting period. Survey responses refresh with each Support Analytics sync (separate Freshdesk API budget)."
+          />
           <CsatPresetBar
             preset={preset}
             setPreset={setPreset}
@@ -427,7 +345,6 @@ export function SupportAnalyticsCsatPanel() {
             </>
           ) : null}
         </div>
-      )}
 
       <Dialog open={Boolean(drill)} onOpenChange={(open) => !open && setDrill(null)}>
         <DialogContent className="flex max-h-[min(88svh,40rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,52rem)]">

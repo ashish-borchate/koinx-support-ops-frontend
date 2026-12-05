@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SectionHeader, LoadingBlock, ErrorBlock } from "@/components/bits";
+import { CsatAnalysisInfoButton } from "@/components/support-analytics/csat-analysis-info";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -227,10 +228,13 @@ export function SupportAnalyticsCsatPanel() {
   return (
     <div className="space-y-4">
         <div className="space-y-4">
-          <SectionHeader
-            title="CSAT overview"
-            description="Company and agent CSAT for the selected reporting period. Survey responses refresh with each Support Analytics sync (separate Freshdesk API budget)."
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold tracking-tight">CSAT overview</h2>
+            <CsatAnalysisInfoButton
+              classificationNote={analysis.data?.classificationNote}
+              meta={analysis.data?.meta ?? null}
+            />
+          </div>
           <CsatPresetBar
             preset={preset}
             setPreset={setPreset}
@@ -239,8 +243,6 @@ export function SupportAnalyticsCsatPanel() {
             setCustomFrom={setCustomFrom}
             setCustomTo={setCustomTo}
           />
-
-          {analysis.data?.meta ? <CsatSourceBanner meta={analysis.data.meta} /> : null}
 
           {analysis.isLoading ? <LoadingBlock label="Loading CSAT analysis…" /> : null}
           {analysis.isError ? <ErrorBlock message="Could not load CSAT analysis." /> : null}
@@ -291,8 +293,6 @@ export function SupportAnalyticsCsatPanel() {
                   }
                 />
               </div>
-              <p className="text-xs text-muted-foreground">{analysis.data?.classificationNote}</p>
-
               {trendData.length > 0 ? (
                 <ChartCard title="Sentiment trend (daily, IST)">
                   <ResponsiveContainer width="100%" height={240}>
@@ -310,10 +310,7 @@ export function SupportAnalyticsCsatPanel() {
                 </ChartCard>
               ) : null}
 
-              <SectionHeader
-                title="Agent CSAT"
-                description="Performance-eligible counts per agent (excludes management-approved exclusions). Company totals above include all ratings."
-              />
+              <SectionHeader title="Agent CSAT" />
               {analysis.data?.agents && analysis.data.agents.length > 0 ? (
                 <CsatAgentsTable
                   agents={analysis.data.agents}
@@ -474,50 +471,6 @@ function StatCard({ label, value, onClick }: { label: string; value: string; onC
       <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
     </button>
-  );
-}
-
-function CsatSourceBanner({ meta }: { meta: AnalysisMeta }) {
-  const label =
-    meta.source === "sa_csat_live_store"
-      ? "Data source: live CSAT sync"
-      : meta.source === "account_export_tickets"
-        ? "Data source: account export (ticket satisfaction)"
-        : "Data source: live CSAT sync (full selected range) + export ratings where present";
-  const composite = meta.source === "composite_live_and_export";
-  const exportOnly = meta.source === "account_export_tickets";
-  return (
-    <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-      <p className="font-medium text-foreground">{label}</p>
-      {composite && meta.liveSegment ? (
-        <p className="mt-1">
-          Live survey responses:{" "}
-          <span className="font-medium">
-            {meta.liveSegment.from} → {meta.liveSegment.to} (IST)
-          </span>
-          . Export-backed ratings are merged for the same range only when imported tickets include satisfaction scores.
-        </p>
-      ) : null}
-      {exportOnly ? (
-        <p className="mt-1">
-          <span className="font-medium text-foreground">Rating dates: </span>
-          Export uses each ticket&apos;s <span className="font-medium">resolution/closed day (IST)</span>.
-        </p>
-      ) : composite ? (
-        <p className="mt-1">
-          <span className="font-medium text-foreground">Rating dates: </span>
-          Live rows use <span className="font-medium">survey response created time (IST)</span>; export rows use{" "}
-          <span className="font-medium">resolution/closed day (IST)</span> when available.
-        </p>
-      ) : (
-        <p className="mt-1">
-          Rating dates use <span className="font-medium">Freshdesk survey response created time (IST)</span>.
-        </p>
-      )}
-      {meta.exportCoverageNote ? <p className="mt-1">{meta.exportCoverageNote}</p> : null}
-      {meta.limitation ? <p className="mt-1">{meta.limitation}</p> : null}
-      {meta.ratingDatePolicy ? <p className="mt-1 text-muted-foreground/90">{meta.ratingDatePolicy}</p> : null}
-    </div>
   );
 }
 

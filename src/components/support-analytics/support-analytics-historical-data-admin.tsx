@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database } from "lucide-react";
-import { SectionHeader } from "@/components/bits";
+import { ChevronDown, Database } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api, apiFormData } from "@/lib/api";
 import { toast } from "sonner";
 import { STALE } from "@/lib/query-client";
@@ -148,26 +148,34 @@ export function SupportAnalyticsHistoricalDataAdmin() {
   const importCount = imports.data?.imports?.length;
 
   return (
-    <section className="space-y-2 rounded-lg border border-border/70 bg-muted/20 px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <SectionHeader
-          title="Account export data"
-          description="Freshdesk account exports power historical CSAT analysis (ticket satisfaction_rating) and ticket-level historical APIs. Scheduled daily import continues automatically."
-          className="mb-0"
-        />
-        <Button type="button" variant="outline" size="sm" onClick={() => setManageDataOpen(true)}>
-          <Database className="mr-2 h-4 w-4" />
-          Manage historical data
-          {activeExportJob ? (
-            <span className="ml-2 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">
-              Import running
-            </span>
+    <>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 px-4">
+            <Database className="h-4 w-4" />
+            Manage historical data
+            {activeExportJob ? (
+              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">
+                Running
+              </span>
+            ) : null}
+            <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="z-[200] w-[min(22rem,calc(100vw-2rem))] space-y-2 p-4 text-xs leading-relaxed">
+          <p className="font-medium text-sm text-foreground">Account export data</p>
+          <p className="text-muted-foreground">
+            Freshdesk account exports power historical CSAT analysis (ticket satisfaction_rating) and ticket-level
+            historical APIs. Scheduled daily import continues automatically.
+          </p>
+          {typeof importCount === "number" ? (
+            <p className="text-muted-foreground">{importCount} import record(s) on file.</p>
           ) : null}
-        </Button>
-      </div>
-      {typeof importCount === "number" ? (
-        <p className="text-xs text-muted-foreground">{importCount} import record(s) on file.</p>
-      ) : null}
+          <Button type="button" size="sm" className="mt-1 w-full" onClick={() => setManageDataOpen(true)}>
+            Open import &amp; export tools
+          </Button>
+        </PopoverContent>
+      </Popover>
 
       <ManageHistoricalDataSheet
         open={manageDataOpen}
@@ -198,7 +206,7 @@ export function SupportAnalyticsHistoricalDataAdmin() {
           }
         }}
       />
-    </section>
+    </>
   );
 }
 

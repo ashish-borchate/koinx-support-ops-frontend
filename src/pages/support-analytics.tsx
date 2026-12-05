@@ -16,7 +16,7 @@ import { incrementalPhaseProgressLabel } from "@/lib/support-analytics-increment
 import { useAuth } from "@/lib/auth";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { SupportAnalyticsLiveAgentWorkload } from "@/components/support-analytics/live-agent-workload";
-import { PresenceSettingsPanel } from "@/components/support-analytics/presence-settings-panel";
+import { PresencePolicyHeaderButton } from "@/components/support-analytics/presence-settings-panel";
 import { SupportAnalyticsLiveGroupWorkload } from "@/components/support-analytics/live-group-workload";
 import { LIVE_WORKLOAD_EXPLORER_NOTES } from "@/components/support-analytics/live-workload-shared";
 import { SupportAnalyticsSchedulerStatusPanel } from "@/components/support-analytics/scheduler-status-panel";
@@ -204,6 +204,8 @@ export function SupportAnalyticsPage() {
   }
 
   const canSync = canMutate("support_analytics.sync");
+  const canPresencePolicy = can("support_analytics.presence.manage_settings");
+  const canHistoricalImport = can("support_analytics.import") && !readOnly;
   const syncPreviewInViewAs = readOnly && can("support_analytics.sync") && mainTab === "live";
   const freshness = data?.freshness;
   const definitions = data?.definitions ?? [];
@@ -228,7 +230,7 @@ export function SupportAnalyticsPage() {
         title="Support Analytics"
         description="Freshdesk ticket operations — separate from official KPI Performance scoring."
         action={
-          canSync || syncPreviewInViewAs || showSyncHistory ? (
+          canSync || syncPreviewInViewAs || showSyncHistory || canPresencePolicy || canHistoricalImport ? (
             <div className="flex flex-wrap items-center justify-end gap-2">
               {canSync ? (
                 <Button
@@ -281,6 +283,8 @@ export function SupportAnalyticsPage() {
                   </PopoverContent>
                 </Popover>
               ) : null}
+              {canPresencePolicy ? <PresencePolicyHeaderButton /> : null}
+              {canHistoricalImport ? <SupportAnalyticsHistoricalDataAdmin /> : null}
             </div>
           ) : null
         }
@@ -321,7 +325,6 @@ export function SupportAnalyticsPage() {
               Refreshing workload data…
             </p>
           ) : null}
-          <PresenceSettingsPanel />
           <SupportAnalyticsLiveAgentWorkload onExplore={setExplorerRequest} showSectionTitle={false} />
           <SupportAnalyticsTicketExplorerModal request={explorerRequest} onClose={() => setExplorerRequest(null)} />
         </TabsContent>
@@ -436,8 +439,6 @@ export function SupportAnalyticsPage() {
               <SupportAnalyticsLiveGroupWorkload onExplore={setExplorerRequest} />
             </>
           ) : null}
-
-          <SupportAnalyticsHistoricalDataAdmin />
 
           <SupportAnalyticsTicketExplorerModal request={explorerRequest} onClose={() => setExplorerRequest(null)} />
 

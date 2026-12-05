@@ -392,12 +392,21 @@ export function SupportAnalyticsCsatPanel() {
                 </ChartCard>
               ) : null}
 
+              <SectionHeader
+                title="Agent CSAT"
+                description="Performance-eligible counts per agent (excludes management-approved exclusions). Company totals above include all ratings."
+              />
               {analysis.data?.agents && analysis.data.agents.length > 0 ? (
                 <CsatAgentsTable
                   agents={analysis.data.agents}
                   onDrill={(filter) => setDrill(filter)}
                 />
-              ) : null}
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No mapped agent ratings in this period for the agent table. Historical export rows need a Freshdesk
+                  responder mapped via Support Analytics agents; live-synced tickets can also supply agent mapping.
+                </p>
+              )}
 
               <SectionHeader title="DSAT inbox" description="Negative ratings — open review in Negative Reviews tracker." />
               {dsat.isLoading ? <LoadingBlock label="Loading DSAT list…" /> : null}

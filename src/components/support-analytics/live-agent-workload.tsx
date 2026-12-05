@@ -100,8 +100,11 @@ function agentFilterTabs(agent: LiveAgentRow): TicketExplorerFilterTab[] {
 
 export function SupportAnalyticsLiveAgentWorkload({
   onExplore,
+  showSectionTitle = true,
 }: {
   onExplore: (req: SupportAnalyticsTicketExplorerRequest) => void;
+  /** When false, omit duplicate heading (e.g. dedicated workload tab). */
+  showSectionTitle?: boolean;
 }) {
   const [dateIst, setDateIst] = useState(() => calendarDateIst());
   const [detailAgent, setDetailAgent] = useState<LiveAgentRow | null>(null);
@@ -188,7 +191,9 @@ export function SupportAnalyticsLiveAgentWorkload({
     <section className="space-y-3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-2">
-          <h3 className="text-base font-semibold tracking-tight text-foreground">Current Agent Workload</h3>
+          {showSectionTitle ? (
+            <h3 className="text-base font-semibold tracking-tight text-foreground">Current Agent Workload</h3>
+          ) : null}
           {data?.note ? (
             <Popover>
               <PopoverTrigger asChild>

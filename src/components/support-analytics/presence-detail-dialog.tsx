@@ -2,7 +2,6 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -64,12 +63,19 @@ export function PresenceDetailDialog({
         className="flex w-full flex-col gap-0 p-0 sm:max-w-none sm:w-[min(960px,92vw)] sm:min-w-[720px] max-sm:h-full max-sm:max-h-[100dvh]"
         aria-describedby="presence-detail-desc"
       >
-        <SheetHeader className="shrink-0 space-y-0 border-b border-border/60 px-5 py-4 pr-14">
-          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <SheetHeader className="relative shrink-0 space-y-0 border-b border-border/60 px-5 py-4 pr-14">
+          {onViewTickets ? (
+            <div className="absolute right-12 top-4 z-10">
+              <Button type="button" variant="secondary" size="sm" onClick={onViewTickets}>
+                View tickets
+              </Button>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2 pr-[7.5rem] sm:pr-[8.5rem]">
             <div className="flex min-w-0 flex-1 items-start gap-2">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <SheetTitle className="text-left text-lg font-semibold">{agentName}</SheetTitle>
+                  <SheetTitle className="text-left text-lg font-semibold text-primary">{agentName}</SheetTitle>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
@@ -118,13 +124,6 @@ export function PresenceDetailDialog({
           <SegmentTable timeline={summary.timeline} />
         </div>
 
-        {onViewTickets ? (
-          <SheetFooter className="shrink-0 border-t border-border/60 px-5 py-3 sm:flex-row sm:justify-end">
-            <Button type="button" variant="secondary" size="sm" onClick={onViewTickets}>
-              View tickets
-            </Button>
-          </SheetFooter>
-        ) : null}
       </SheetContent>
     </Sheet>
   );

@@ -20,6 +20,7 @@ export function PresenceSettingsPanel() {
   });
 
   const [draft, setDraft] = useState<PresencePolicy | null>(null);
+  const [editingPolicy, setEditingPolicy] = useState(false);
 
   const save = useMutation({
     mutationFn: (policy: PresencePolicy) =>
@@ -29,6 +30,8 @@ export function PresenceSettingsPanel() {
       }),
     onSuccess: () => {
       toast.success("Presence settings saved");
+      setEditingPolicy(false);
+      setDraft(null);
       queryClient.invalidateQueries({ queryKey: ["support-analytics", "presence-settings"] });
       queryClient.invalidateQueries({ queryKey: ["support-analytics", "presence-daily"] });
     },
@@ -48,74 +51,105 @@ export function PresenceSettingsPanel() {
 
   return (
     <div className="rounded-lg border bg-card p-4 text-sm">
-      <p className="font-medium">Presence policy (Admin)</p>
-      <p className="mt-1 text-xs text-muted-foreground">Grace and daily limits for shift presence flags.</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <div className="space-y-1">
-          <Label htmlFor="login-grace">Login grace (minutes)</Label>
-          <Input
-            id="login-grace"
-            type="number"
-            min={0}
-            max={240}
-            disabled={readOnly}
-            value={policy.loginGraceMinutes}
-            onChange={(e) =>
-              setDraft({
-                ...policy,
-                loginGraceMinutes: Number(e.target.value),
-              })
-            }
-          />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-medium">Presence policy (Admin)</p>
+          <p className="mt-1 text-xs text-muted-foreground">Grace and daily limits for shift presence flags.</p>
         </div>
-        <div className="space-y-1">
-          <Label htmlFor="break-limit">Break limit (minutes / day)</Label>
-          <Input
-            id="break-limit"
-            type="number"
-            min={0}
-            disabled={readOnly}
-            value={breakLimit}
-            onChange={(e) =>
-              setDraft({
-                ...policy,
-                statusLimitMinutes: {
-                  ...policy.statusLimitMinutes,
-                  Break: Number(e.target.value),
-                },
-              })
-            }
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="lunch-limit">Lunch limit (minutes / day)</Label>
-          <Input
-            id="lunch-limit"
-            type="number"
-            min={0}
-            disabled={readOnly}
-            value={lunchLimit}
-            onChange={(e) =>
-              setDraft({
-                ...policy,
-                statusLimitMinutes: {
-                  ...policy.statusLimitMinutes,
-                  Lunch: Number(e.target.value),
-                },
-              })
-            }
-          />
-        </div>
+        {!editingPolicy && !readOnly ? (
+          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setEditingPolicy(true)}>
+            Edit Presence Policy
+          </Button>
+        ) : null}
       </div>
-      <Button
-        type="button"
-        size="sm"
-        className="mt-3"
-        disabled={readOnly || save.isPending}
-        onClick={() => save.mutate(policy)}
-      >
-        Save presence settings
-      </Button>
+      {!editingPolicy ? (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Login grace {policy.loginGraceMinutes} min · Break limit {breakLimit} min/day · Lunch limit {lunchLimit}{" "}
+          min/day
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="login-grace">Login grace (minutes)</Label>
+              <Input
+                id="login-grace"
+                type="number"
+                min={0}
+                max={240}
+                disabled={readOnly}
+                value={policy.loginGraceMinutes}
+                onChange={(e) =>
+                  setDraft({
+                    ...policy,
+                    loginGraceMinutes: Number(e.target.value),
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="break-limit">Break limit (minutes / day)</Label>
+              <Input
+                id="break-limit"
+                type="number"
+                min={0}
+                disabled={readOnly}
+                value={breakLimit}
+                onChange={(e) =>
+                  setDraft({
+                    ...policy,
+                    statusLimitMinutes: {
+                      ...policy.statusLimitMinutes,
+                      Break: Number(e.target.value),
+                    },
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="lunch-limit">Lunch limit (minutes / day)</Label>
+              <Input
+                id="lunch-limit"
+                type="number"
+                min={0}
+                disabled={readOnly}
+                value={lunchLimit}
+                onChange={(e) =>
+                  setDraft({
+                    ...policy,
+                    statusLimitMinutes: {
+                      ...policy.statusLimitMinutes,
+                      Lunch: Number(e.target.value),
+                    },
+                  })
+                }
+              />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={readOnly || save.isPending}
+              onClick={() => save.mutate(policy)}
+            >
+              Save presence settings
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={save.isPending}
+              onClick={() => {
+                setDraft(null);
+                setEditingPolicy(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

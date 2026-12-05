@@ -12,6 +12,7 @@ export function isSupportAnalyticsLivePollQuery(query: Query): boolean {
   if (!Array.isArray(key) || key[0] !== "support-analytics") return false;
   const segment = key[1];
   if (segment === "live-agents" && key[2] === "list") return true;
+  if (segment === "presence-daily") return true;
   return typeof segment === "string" && LIVE_POLL_SEGMENTS.has(segment);
 }
 

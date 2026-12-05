@@ -21,6 +21,7 @@ import { PresenceSettingsPanel } from "@/components/support-analytics/presence-s
 import { SupportAnalyticsLiveGroupWorkload } from "@/components/support-analytics/live-group-workload";
 import { LIVE_WORKLOAD_EXPLORER_NOTES } from "@/components/support-analytics/live-workload-shared";
 import { SupportAnalyticsSchedulerStatusPanel } from "@/components/support-analytics/scheduler-status-panel";
+import { SupportAnalyticsCsatPanel } from "@/components/support-analytics/support-analytics-csat-panel";
 import { LiveBacklogMetricCard } from "@/components/support-analytics/live-metric-card";
 import type { LiveMetricDefinition } from "@/components/support-analytics/live-metric-info";
 import {
@@ -143,14 +144,14 @@ export function SupportAnalyticsPage() {
   const { can, canMutate, readOnly } = useAuth();
   const qc = useQueryClient();
   const [explorerRequest, setExplorerRequest] = useState<SupportAnalyticsTicketExplorerRequest | null>(null);
-  const [mainTab, setMainTab] = useState<"live" | "historical">("live");
+  const [mainTab, setMainTab] = useState<"live" | "workload" | "historical" | "csat">("live");
   const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
 
-  const livePollingActive = mainTab === "live";
+  const livePollingActive = mainTab === "live" || mainTab === "workload";
   const { refreshLiveQueries } = useSupportAnalyticsLivePolling(livePollingActive);
   const prevMainTab = useRef(mainTab);
   useEffect(() => {
-    if (mainTab === "live" && prevMainTab.current !== "live") {
+    if ((mainTab === "live" || mainTab === "workload") && prevMainTab.current !== mainTab) {
       void refreshLiveQueries();
     }
     prevMainTab.current = mainTab;
@@ -285,12 +286,18 @@ export function SupportAnalyticsPage() {
         }
       />
 
-      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "live" | "historical")} className="gap-4">
+      <Tabs
+        value={mainTab}
+        onValueChange={(v) => setMainTab(v as "live" | "workload" | "historical" | "csat")}
+        className="gap-4"
+      >
         <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Analytics mode">
           {(
             [
               { id: "live" as const, label: "Live Sync" },
+              { id: "workload" as const, label: "Current Agent Workload" },
               { id: "historical" as const, label: "Historical Analysis" },
+              { id: "csat" as const, label: "CSAT" },
             ] as const
           ).map((mode) => (
             <button
@@ -309,8 +316,21 @@ export function SupportAnalyticsPage() {
             </button>
           ))}
         </nav>
+        <TabsContent value="workload" className="mt-4 space-y-4">
+          {liveBackgroundFetching > 0 ? (
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              Refreshing workload data…
+            </p>
+          ) : null}
+          <PresenceSettingsPanel />
+          <SupportAnalyticsLiveAgentWorkload onExplore={setExplorerRequest} showSectionTitle={false} />
+          <SupportAnalyticsTicketExplorerModal request={explorerRequest} onClose={() => setExplorerRequest(null)} />
+        </TabsContent>
         <TabsContent value="historical" className="mt-4">
           <SupportAnalyticsHistoricalPanel />
+        </TabsContent>
+        <TabsContent value="csat" className="mt-4">
+          <SupportAnalyticsCsatPanel />
         </TabsContent>
         <TabsContent value="live" className="mt-0 space-y-4">
           {liveBackgroundFetching > 0 && overview.data ? (
@@ -418,9 +438,6 @@ export function SupportAnalyticsPage() {
               </section>
 
               <SupportAnalyticsLiveGroupWorkload onExplore={setExplorerRequest} />
-
-              <PresenceSettingsPanel />
-              <SupportAnalyticsLiveAgentWorkload onExplore={setExplorerRequest} />
             </>
           ) : null}
 

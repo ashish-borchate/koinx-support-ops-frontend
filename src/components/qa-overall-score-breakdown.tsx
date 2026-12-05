@@ -61,7 +61,7 @@ export function QaOverallScoreBreakdownDialog({
             </p>
             {originalScore != null && originalScore !== displayScore ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                Original overall before appeal adjustment: {formatQaTotal(originalScore)}/100
+                Stored evaluation total: {formatQaTotal(originalScore)}/100 (differs from effective score when adjusted after submission)
               </p>
             ) : null}
           </div>
@@ -108,7 +108,7 @@ export function QaOverallScoreTrigger({
         <span className={cn("text-muted-foreground", large ? "text-2xl" : "text-sm font-normal")}>/100</span>
         {originalScore != null && originalScore !== displayScore ? (
           <span className={cn("font-normal text-muted-foreground", large ? "ml-2 text-sm" : "ml-1 text-xs")}>
-            (original {formatQaTotal(originalScore)})
+            (stored {formatQaTotal(originalScore)})
           </span>
         ) : null}
         <span

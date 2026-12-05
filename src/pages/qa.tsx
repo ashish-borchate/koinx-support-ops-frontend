@@ -31,8 +31,11 @@ import { QaCriterionScoreGrid } from "@/components/qa-criterion-score-card";
 import { QaOverallScoreTrigger } from "@/components/qa-overall-score-breakdown";
 import { QaKoinxCriterionCard, QaLegacyCriterionField } from "@/components/qa-koinx-criterion-card";
 import {
+  displayQaScoreUnit,
+  displayQaScoreValue,
   effectiveQaScore,
   formatQaTotal,
+  isChecklistRubric,
   isKoinxRubric,
   QA_RUBRIC_KOINX_V1,
   qaScoreAdjusted,
@@ -440,7 +443,10 @@ export function QaListPage() {
                       </td>
                       <td className="px-3 py-2.5 tabular-nums font-medium">
                         <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5">
-                          <span>{formatQaTotal(effectiveQaScore(review))}</span>
+                          <span>
+                            {displayQaScoreValue(review)}
+                            {displayQaScoreUnit(review)}
+                          </span>
                           {qaScoreAdjusted(review) ? (
                             <span className="text-xs font-normal text-muted-foreground">
                               (was {formatQaTotal(review.overallScore)})
@@ -476,7 +482,8 @@ export function QaListPage() {
                   </div>
                   <span className="inline-flex flex-col items-end gap-0.5 text-sm font-semibold tabular-nums">
                     <span className="inline-flex items-center gap-1">
-                      {formatQaTotal(effectiveQaScore(review))}
+                      {displayQaScoreValue(review)}
+                      {displayQaScoreUnit(review)}
                       {review.randomAudit ? <QaRandomAuditIndicator outcome={review.randomAudit.outcome} /> : null}
                     </span>
                     {qaScoreAdjusted(review) ? (
@@ -826,7 +833,7 @@ export function QaDetailPage() {
         action={
           canMutate("qa.edit") || canMutate("qa.delete") ? (
             <div className="flex flex-wrap items-center gap-2">
-              {canMutate("qa.edit") ? (
+              {canMutate("qa.edit") && !isChecklistRubric(review.rubricVersion) ? (
                 <Button size="sm" variant="outline" asChild>
                   <Link to={`/qa/${review.id}/edit`}>Edit review</Link>
                 </Button>

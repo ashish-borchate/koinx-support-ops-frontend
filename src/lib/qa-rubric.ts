@@ -1,5 +1,6 @@
 export const QA_RUBRIC_LEGACY = "LEGACY_FIVE_20";
 export const QA_RUBRIC_KOINX_V1 = "KOINX_QA_V1";
+export const QA_RUBRIC_CHECKLIST_V1 = "KOINX_QA_CHECKLIST_V1";
 
 export type QaCriterionMeta = {
   key: string;
@@ -66,6 +67,28 @@ export const QA_CRITERION_EXAMPLES: Record<string, string[]> = {
 
 export function isKoinxRubric(version?: string) {
   return version === QA_RUBRIC_KOINX_V1;
+}
+
+export function isChecklistRubric(version?: string) {
+  return version === QA_RUBRIC_CHECKLIST_V1;
+}
+
+export function displayQaScoreValue(review: {
+  rubricVersion?: string;
+  overallScore: number;
+  overallOutOf10?: number | null;
+  effectiveOverallScore?: number | null;
+}) {
+  if (isChecklistRubric(review.rubricVersion)) {
+    if (review.overallOutOf10 != null) return formatQaTotal(review.overallOutOf10);
+    const raw = review.effectiveOverallScore ?? review.overallScore;
+    return formatQaTotal(raw / 10);
+  }
+  return formatQaTotal(effectiveQaScore(review));
+}
+
+export function displayQaScoreUnit(review: { rubricVersion?: string }) {
+  return isChecklistRubric(review.rubricVersion) ? "/10" : "/100";
 }
 
 export function weightedPointsFromRating(rating: number, maxScore: number) {

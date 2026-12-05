@@ -62,6 +62,21 @@ export type Review = {
   coachingRequired?: boolean;
   rubricVersion?: string;
   overallScore: number;
+  overallOutOf10?: number | null;
+  checklistEvaluation?: {
+    checklistVersion: string;
+    overallOutOf10?: number;
+    checkpoints?: Array<{ key: string; answer: string; comment?: string; naReason?: string }>;
+    additionalDeductions?: Array<{ categoryKey: string; amount: number; explanation: string }>;
+    categoryScores?: Array<{
+      categoryKey: string;
+      scoreOutOf10: number | null;
+      standardDeductionPoints: number;
+      additionalDeductionPoints: number;
+      na: boolean;
+    }>;
+    timestampEvidence?: Record<string, unknown>;
+  } | null;
   effectiveOverallScore?: number;
   acknowledgementStatus?: "not_required" | "pending" | "acknowledged";
   acknowledgedAt?: string | null;

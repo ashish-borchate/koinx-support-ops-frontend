@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, Clock, Inbox } from "lucide-react";
+import { AlertTriangle, Clock, Inbox } from "lucide-react";
 import { SectionHeader, LoadingBlock, ErrorBlock } from "@/components/bits";
 import { formatNumber } from "@/lib/format";
 import { api } from "@/lib/api";
@@ -329,16 +329,9 @@ function AgentWorkloadCard({
       : formatIstTimeShort(summary.logoutAt)
     : null;
   const overdueHot = agent.overdueResolution > 0;
-  const alertPills: ReactNode[] = [];
-  if (summary?.flags.lateLogin) {
-    alertPills.push(
-      <Badge key="late" variant="destructive" className="px-1.5 py-0 text-[10px] font-medium">
-        Late login
-      </Badge>,
-    );
-  }
+  const breakLimitPills: ReactNode[] = [];
   for (const s of summary?.flags.breakOverLimit ?? []) {
-    alertPills.push(
+    breakLimitPills.push(
       <Badge key={s} variant="outline" className="border-amber-500/50 px-1.5 py-0 text-[10px] font-medium">
         {s} over limit
       </Badge>,
@@ -364,7 +357,14 @@ function AgentWorkloadCard({
       >
         <div className="flex items-start justify-between gap-2">
           <p className="text-base font-semibold leading-tight tracking-tight">{agent.agentName}</p>
-          <span className={cn(presenceBadgeClassName(statusLabel, stale), "shrink-0")}>{statusLabel}</span>
+          <div className="flex max-w-[55%] flex-wrap items-center justify-end gap-1">
+            {summary?.flags.lateLogin ? (
+              <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium">
+                Late login
+              </Badge>
+            ) : null}
+            <span className={cn(presenceBadgeClassName(statusLabel, stale), "shrink-0")}>{statusLabel}</span>
+          </div>
         </div>
         {sinceLine ? (
           <p
@@ -383,7 +383,7 @@ function AgentWorkloadCard({
           </p>
         ) : null}
 
-        {alertPills.length > 0 ? <div className="mt-2 flex flex-wrap gap-1">{alertPills}</div> : null}
+        {breakLimitPills.length > 0 ? <div className="mt-2 flex flex-wrap gap-1">{breakLimitPills}</div> : null}
       </button>
 
       <div className="grid grid-cols-3 gap-1.5 px-3 pb-2.5">
@@ -417,30 +417,28 @@ function AgentWorkloadCard({
       </div>
 
       {summary ? (
-        <details
-          className="group border-t border-border/45 bg-background/20"
+        <div
+          className="border-t border-border/45 bg-background/20 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground"
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <span>Login &amp; durations</span>
-            <ChevronDown className="size-3.5 shrink-0 transition group-open:rotate-180" aria-hidden />
-          </summary>
-          <div className="space-y-1 px-3 pb-2.5 text-[11px] leading-relaxed text-muted-foreground">
-            <p>
-              Login: <span className="tabular-nums text-foreground">{formatIstTimeShort(summary.loginAt)}</span>
-              <span className="mx-1.5 text-border">·</span>
-              Logout: <span className="text-foreground">{loggedOut ?? "—"}</span>
-            </p>
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-foreground">
-              {statusDurationLines(summary).map(({ label, minutes }) => (
-                <span key={label}>
-                  {label}: <span className="tabular-nums">{formatDurationChip(minutes)}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        </details>
+          <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/90">
+            Login &amp; durations
+          </p>
+          <p>
+            Login: <span className="tabular-nums text-foreground">{formatIstTimeShort(summary.loginAt)}</span>
+            <span className="mx-1.5 text-border">·</span>
+            Logout: <span className="text-foreground">{loggedOut ?? "—"}</span>
+          </p>
+          <p className="mt-0.5 text-foreground">
+            {statusDurationLines(summary).map(({ label, minutes }, idx) => (
+              <span key={label}>
+                {idx > 0 ? <span className="text-muted-foreground"> · </span> : null}
+                {label}: <span className="tabular-nums">{formatDurationChip(minutes)}</span>
+              </span>
+            ))}
+          </p>
+        </div>
       ) : null}
     </div>
   );

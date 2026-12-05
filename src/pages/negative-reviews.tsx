@@ -1,6 +1,6 @@
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -88,11 +88,33 @@ export function useNrDashboardToolbar() {
 function NrLayout() {
   const { can, canMutate } = useAuth();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isDashboard = location.pathname.includes("/negative-reviews/dashboard");
   const isTracker = location.pathname.includes("/negative-reviews/tracker");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [addPrefill, setAddPrefill] = useState<Partial<ReviewRow> | undefined>();
+
+  useEffect(() => {
+    if (!isDashboard && !isTracker) return;
+    const ticket = searchParams.get("ticket");
+    const agentId = searchParams.get("agentId");
+    const summary = searchParams.get("summary");
+    if (!ticket && !agentId && !summary) return;
+    setAddPrefill({
+      ticketNumber: ticket ?? "",
+      agentId: agentId ?? "",
+      summaryOfIssue: summary ?? "",
+    });
+    setAddOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("ticket");
+    next.delete("agentId");
+    next.delete("summary");
+    next.delete("csatResponseId");
+    setSearchParams(next, { replace: true });
+  }, [isDashboard, isTracker, searchParams, setSearchParams]);
   const links = [
     { to: "/negative-reviews/dashboard", label: "Dashboard", any: ["negative_reviews.dashboard"] },
     { to: "/negative-reviews/tracker", label: "Tracker", any: ["negative_reviews.tracker"] },
@@ -138,7 +160,16 @@ function NrLayout() {
           </div>
         </div>
         <Outlet />
-        {isDashboard || isTracker ? <ReviewFormDialog open={addOpen} onOpenChange={setAddOpen} /> : null}
+        {isDashboard || isTracker ? (
+          <ReviewFormDialog
+            open={addOpen}
+            onOpenChange={(open) => {
+              setAddOpen(open);
+              if (!open) setAddPrefill(undefined);
+            }}
+            initial={addPrefill}
+          />
+        ) : null}
       </div>
     </NrLayoutContext.Provider>
   );
@@ -534,6 +565,15 @@ export function NrTrackerPage() {
   const [q, setQ] = useState(searchParams.get("q") || "");
   const [detailId, setDetailId] = useState<string | null>(searchParams.get("id"));
   const [page, setPage] = useState(Number(searchParams.get("page") || 1));
+
+  useEffect(() => {
+    const reviewId = searchParams.get("review");
+    if (!reviewId) return;
+    setDetailId(reviewId);
+    const next = new URLSearchParams(searchParams);
+    next.delete("review");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const setFilter = (key: string, value: string) => {
     const p = new URLSearchParams(searchParams);

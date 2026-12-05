@@ -566,18 +566,31 @@ function CsatSourceBanner({ meta }: { meta: AnalysisMeta }) {
       ? "Data source: live CSAT sync"
       : meta.source === "account_export_tickets"
         ? "Data source: account export (ticket satisfaction)"
-        : "Data source: export (through yesterday) + live sync (today)";
-  const includesExport =
-    meta.source === "account_export_tickets" || meta.source === "composite_live_and_export";
+        : "Data source: live CSAT sync (full selected range) + export ratings where present";
+  const composite = meta.source === "composite_live_and_export";
+  const exportOnly = meta.source === "account_export_tickets";
   return (
     <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
       <p className="font-medium text-foreground">{label}</p>
-      {includesExport ? (
+      {composite && meta.liveSegment ? (
+        <p className="mt-1">
+          Live survey responses:{" "}
+          <span className="font-medium">
+            {meta.liveSegment.from} → {meta.liveSegment.to} (IST)
+          </span>
+          . Export-backed ratings are merged for the same range only when imported tickets include satisfaction scores.
+        </p>
+      ) : null}
+      {exportOnly ? (
         <p className="mt-1">
           <span className="font-medium text-foreground">Rating dates: </span>
-          Export segment uses each ticket&apos;s <span className="font-medium">resolution/closed day (IST)</span> — not
-          the survey response timestamp. Live segment uses{" "}
-          <span className="font-medium">Freshdesk survey response created time (IST)</span>.
+          Export uses each ticket&apos;s <span className="font-medium">resolution/closed day (IST)</span>.
+        </p>
+      ) : composite ? (
+        <p className="mt-1">
+          <span className="font-medium text-foreground">Rating dates: </span>
+          Live rows use <span className="font-medium">survey response created time (IST)</span>; export rows use{" "}
+          <span className="font-medium">resolution/closed day (IST)</span> when available.
         </p>
       ) : (
         <p className="mt-1">

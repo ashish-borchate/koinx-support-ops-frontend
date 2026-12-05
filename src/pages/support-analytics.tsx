@@ -15,13 +15,13 @@ import {
 import { incrementalPhaseProgressLabel } from "@/lib/support-analytics-incremental-phase";
 import { useAuth } from "@/lib/auth";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { SupportAnalyticsHistoricalPanel } from "@/pages/support-analytics-historical-panel";
 import { SupportAnalyticsLiveAgentWorkload } from "@/components/support-analytics/live-agent-workload";
 import { PresenceSettingsPanel } from "@/components/support-analytics/presence-settings-panel";
 import { SupportAnalyticsLiveGroupWorkload } from "@/components/support-analytics/live-group-workload";
 import { LIVE_WORKLOAD_EXPLORER_NOTES } from "@/components/support-analytics/live-workload-shared";
 import { SupportAnalyticsSchedulerStatusPanel } from "@/components/support-analytics/scheduler-status-panel";
 import { SupportAnalyticsCsatPanel } from "@/components/support-analytics/support-analytics-csat-panel";
+import { SupportAnalyticsHistoricalDataAdmin } from "@/components/support-analytics/support-analytics-historical-data-admin";
 import { LiveBacklogMetricCard } from "@/components/support-analytics/live-metric-card";
 import type { LiveMetricDefinition } from "@/components/support-analytics/live-metric-info";
 import {
@@ -144,7 +144,7 @@ export function SupportAnalyticsPage() {
   const { can, canMutate, readOnly } = useAuth();
   const qc = useQueryClient();
   const [explorerRequest, setExplorerRequest] = useState<SupportAnalyticsTicketExplorerRequest | null>(null);
-  const [mainTab, setMainTab] = useState<"live" | "workload" | "historical" | "csat">("live");
+  const [mainTab, setMainTab] = useState<"live" | "workload" | "csat">("live");
   const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
 
   const livePollingActive = mainTab === "live" || mainTab === "workload";
@@ -288,15 +288,14 @@ export function SupportAnalyticsPage() {
 
       <Tabs
         value={mainTab}
-        onValueChange={(v) => setMainTab(v as "live" | "workload" | "historical" | "csat")}
+        onValueChange={(v) => setMainTab(v as "live" | "workload" | "csat")}
         className="gap-4"
       >
         <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Analytics mode">
           {(
             [
               { id: "live" as const, label: "Live Sync" },
-              { id: "workload" as const, label: "Current Agent Workload" },
-              { id: "historical" as const, label: "Historical Analysis" },
+              { id: "workload" as const, label: "Agent Workload" },
               { id: "csat" as const, label: "CSAT" },
             ] as const
           ).map((mode) => (
@@ -325,9 +324,6 @@ export function SupportAnalyticsPage() {
           <PresenceSettingsPanel />
           <SupportAnalyticsLiveAgentWorkload onExplore={setExplorerRequest} showSectionTitle={false} />
           <SupportAnalyticsTicketExplorerModal request={explorerRequest} onClose={() => setExplorerRequest(null)} />
-        </TabsContent>
-        <TabsContent value="historical" className="mt-4">
-          <SupportAnalyticsHistoricalPanel />
         </TabsContent>
         <TabsContent value="csat" className="mt-4">
           <SupportAnalyticsCsatPanel />
@@ -440,6 +436,8 @@ export function SupportAnalyticsPage() {
               <SupportAnalyticsLiveGroupWorkload onExplore={setExplorerRequest} />
             </>
           ) : null}
+
+          <SupportAnalyticsHistoricalDataAdmin />
 
           <SupportAnalyticsTicketExplorerModal request={explorerRequest} onClose={() => setExplorerRequest(null)} />
 

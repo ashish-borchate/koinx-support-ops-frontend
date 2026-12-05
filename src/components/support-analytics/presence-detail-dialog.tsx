@@ -92,23 +92,20 @@ export function PresenceDetailDialog({
                 </SheetDescription>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {summary.flags.lateLogin ? (
-                <Badge variant="destructive" className="whitespace-nowrap">
-                  Late login
-                </Badge>
-              ) : null}
-              {summary.flags.breakOverLimit.map((s) => (
-                <Badge key={s} variant="outline" className="whitespace-nowrap">
-                  {s === "Training" ? "Management Task" : s} over limit
-                </Badge>
-              ))}
-            </div>
+            {summary.flags.breakOverLimit.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {summary.flags.breakOverLimit.map((s) => (
+                  <Badge key={s} variant="outline" className="whitespace-nowrap">
+                    {s === "Training" ? "Management Task" : s} over limit
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
           </div>
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-          <AttendanceStatsStrip stats={stats} />
+          <AttendanceStatsStrip stats={stats} lateLogin={summary.flags.lateLogin} />
 
           <p className="mb-2 mt-6 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             Status breakdown
@@ -133,16 +130,29 @@ export function PresenceDetailDialog({
   );
 }
 
-function AttendanceStatsStrip({ stats }: { stats: Array<{ label: string; value: string }> }) {
+function AttendanceStatsStrip({
+  stats,
+  lateLogin,
+}: {
+  stats: Array<{ label: string; value: string }>;
+  lateLogin?: boolean;
+}) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-3 gap-2">
       {stats.map((stat) => (
         <div
           key={stat.label}
-          className="rounded-lg border border-border/55 bg-card/50 px-3 py-2.5 text-center sm:text-left"
+          className="min-w-0 rounded-lg border border-border/55 bg-card/50 px-3 py-2.5 text-center sm:text-left"
         >
-          <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{stat.label}</p>
-          <p className="mt-0.5 truncate text-lg font-semibold tabular-nums whitespace-nowrap text-foreground">
+          <div className="flex flex-wrap items-center justify-center gap-1 sm:justify-start">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{stat.label}</p>
+            {stat.label === "Online" && lateLogin ? (
+              <Badge variant="destructive" className="h-4 px-1.5 py-0 text-[9px] font-medium">
+                Late login
+              </Badge>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-base font-semibold tabular-nums whitespace-nowrap text-foreground sm:text-lg">
             {stat.value}
           </p>
         </div>

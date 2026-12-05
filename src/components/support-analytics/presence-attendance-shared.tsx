@@ -39,6 +39,12 @@ export function attendanceStatusLabel(key: string): string {
   return key;
 }
 
+/** Short labels for compact workload card chips (e.g. Task = Management Task). */
+export function attendanceStatusLabelShort(key: string): string {
+  if (key === "Training") return "Task";
+  return key;
+}
+
 type StatusVisual = {
   dot: string;
   bar: string;
@@ -273,6 +279,19 @@ export function AttendanceTimelineBar({
       ) : null}
     </div>
   );
+}
+
+/** Cumulative durations in fixed order for workload cards (non-zero only). */
+export function cardStatusDurationChips(summary: AgentPresenceDailySummary): Array<{ label: string; minutes: number }> {
+  const rows: Array<{ label: string; minutes: number }> = [];
+  for (const key of ATTENDANCE_STATUS_ORDER) {
+    const minutes = summary.totalsMinutes[key] ?? 0;
+    if (minutes <= 0) continue;
+    rows.push({ label: attendanceStatusLabelShort(key), minutes });
+  }
+  const unverified = summary.totalUnverifiedMinutes ?? 0;
+  if (unverified > 0) rows.push({ label: "Unverified", minutes: unverified });
+  return rows;
 }
 
 export function topStatusChips(summary: AgentPresenceDailySummary, max = 3): Array<{ label: string; minutes: number }> {

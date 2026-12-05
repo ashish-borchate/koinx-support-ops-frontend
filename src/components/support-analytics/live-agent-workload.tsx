@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Clock, Inbox, Info } from "lucide-react";
 import { LoadingBlock, ErrorBlock } from "@/components/bits";
@@ -33,7 +33,7 @@ import {
   AttendanceTimelineBar,
   formatDurationHm,
   formatIstClock,
-  topStatusChips,
+  cardStatusDurationChips,
 } from "@/components/support-analytics/presence-attendance-shared";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -332,22 +332,24 @@ function AgentWorkloadCard({
         : "—"
     : "—";
   const overdueHot = agent.overdueResolution > 0;
-  const durationChips = summary ? topStatusChips(summary, 3) : [];
+  const durationChips = summary ? cardStatusDurationChips(summary) : [];
   const hasDurations = durationChips.length > 0;
 
   const headerInner = (
     <>
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 text-base font-semibold leading-tight tracking-tight">{agent.agentName}</p>
-        <span className={cn(presenceBadgeClassName(statusLabel, stale), "shrink-0")}>{statusLabel}</span>
-      </div>
-      {(summary?.flags.lateLogin || (summary?.flags.breakOverLimit.length ?? 0) > 0) && summary ? (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {summary.flags.lateLogin ? (
-            <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium">
+        <div className="flex max-w-[58%] flex-wrap items-center justify-end gap-1">
+          {summary?.flags.lateLogin ? (
+            <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium whitespace-nowrap">
               Late login
             </Badge>
           ) : null}
+          <span className={cn(presenceBadgeClassName(statusLabel, stale), "shrink-0")}>{statusLabel}</span>
+        </div>
+      </div>
+      {summary && (summary.flags.breakOverLimit.length ?? 0) > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1">
           {summary.flags.breakOverLimit.map((s) => (
             <Badge key={s} variant="outline" className="border-amber-500/50 px-1.5 py-0 text-[10px] font-medium">
               {s === "Training" ? "Management Task" : s} over limit
@@ -443,14 +445,14 @@ function AgentWorkloadCard({
             <AttendanceTimelineBar summary={summary} heightClass="h-1.5" showTicks={false} />
           </div>
           {hasDurations ? (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {durationChips.map(({ label, minutes }) => (
-                <span
-                  key={label}
-                  className="inline-flex items-center rounded-full border border-border/50 bg-background/60 px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground"
-                >
-                  {label} {formatDurationHm(minutes)}
-                </span>
+            <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] tabular-nums text-muted-foreground">
+              {durationChips.map(({ label, minutes }, idx) => (
+                <Fragment key={label}>
+                  {idx > 0 ? <span className="text-border">·</span> : null}
+                  <span className="whitespace-nowrap">
+                    <span className="text-foreground/90">{label}</span> {formatDurationHm(minutes)}
+                  </span>
+                </Fragment>
               ))}
             </div>
           ) : null}

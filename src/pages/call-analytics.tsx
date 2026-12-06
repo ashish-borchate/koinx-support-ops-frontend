@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { Download, Info, Upload } from "lucide-react";
 import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
@@ -11,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
@@ -403,6 +402,7 @@ export function CallAnalyticsPage() {
     queryFn: () =>
       api<{ team: TeamMetrics; chart: ChartSeries; agents: AgentMetrics[] }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
+    placeholderData: keepPreviousData,
   });
 
   const callSearchTrim = callSearch.trim();
@@ -423,12 +423,14 @@ export function CallAnalyticsPage() {
   const filteredAgents = useMemo(() => {
     const q = agentSearch.trim().toLowerCase();
     if (!q) return agents;
-    return agents.filter(
-      (a) =>
-        a.agentName.toLowerCase().includes(q) ||
+    return agents.filter((a) => {
+      const name = (a.agentName ?? "").toLowerCase();
+      return (
+        name.includes(q) ||
         a.agentPhone.includes(q) ||
-        q.split(/\s+/).every((part) => a.agentName.toLowerCase().includes(part)),
-    );
+        q.split(/\s+/).every((part) => name.includes(part))
+      );
+    });
   }, [agentSearch, agents]);
 
   useEffect(() => {
@@ -442,6 +444,10 @@ export function CallAnalyticsPage() {
   }, [filteredAgents, selectedAgentPhone]);
 
   const selectedAgent = filteredAgents.find((a) => a.agentPhone === selectedAgentPhone) ?? filteredAgents[0] ?? null;
+
+  const agentSelectValue =
+    selectedAgent?.agentPhone ??
+    (filteredAgents.some((a) => a.agentPhone === selectedAgentPhone) ? selectedAgentPhone : "");
 
   const drillQs = useMemo(() => {
     if (!drill) return "";
@@ -572,7 +578,7 @@ export function CallAnalyticsPage() {
         </section>
       ) : null}
 
-      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "team" | "agent")} className="gap-4">
+      <div className="space-y-4">
         <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Call analytics view">
           {(
             [
@@ -597,10 +603,11 @@ export function CallAnalyticsPage() {
           ))}
         </nav>
 
-        {metricsQ.isLoading ? <LoadingBlock /> : null}
+        {metricsQ.isFetching && !metricsQ.data ? <LoadingBlock /> : null}
         {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
 
-        <TabsContent value="team" className="mt-4 space-y-4">
+        {mainTab === "team" ? (
+          <div className="mt-4 space-y-4">
       {team ? (
         <>
           <section className="space-y-3">
@@ -635,10 +642,14 @@ export function CallAnalyticsPage() {
             onDrill={openDrill}
           />
         </>
+      ) : !metricsQ.isFetching ? (
+        <p className="text-sm text-muted-foreground">No team metrics for this range.</p>
       ) : null}
-        </TabsContent>
+          </div>
+        ) : null}
 
-        <TabsContent value="agent" className="mt-4 space-y-4">
+        {mainTab === "agent" ? (
+          <div className="mt-4 space-y-4">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employee metrics</h4>
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -648,8 +659,8 @@ export function CallAnalyticsPage() {
               className="h-9 w-full max-w-xs bg-card"
               aria-label="Search agents"
             />
-            {filteredAgents.length > 1 ? (
-              <Select value={selectedAgentPhone} onValueChange={setSelectedAgentPhone}>
+            {filteredAgents.length > 1 && agentSelectValue ? (
+              <Select value={agentSelectValue} onValueChange={setSelectedAgentPhone}>
                 <SelectTrigger className="h-9 w-full min-w-[12rem] max-w-md bg-card">
                   <SelectValue placeholder="Select agent" />
                 </SelectTrigger>
@@ -746,8 +757,9 @@ export function CallAnalyticsPage() {
               />
             </div>
           )}
-        </TabsContent>
-      </Tabs>
+          </div>
+        ) : null}
+      </div>
 
       {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}
 

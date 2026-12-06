@@ -148,9 +148,9 @@ function TimelineBody({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 overflow-x-auto">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">All calls</h4>
-        <table className="w-full text-sm">
+        <table className="min-w-[52rem] w-full text-sm">
           <thead>
             <tr className="border-b text-left text-xs text-muted-foreground">
               <th className="px-2 py-1">When</th>
@@ -227,7 +227,10 @@ export function CustomerTimelineSheet({
   const digits = phone?.replace(/\D/g, "") ?? "";
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-[min(100vw,42rem)] max-w-[42rem] flex-col gap-0 p-0 sm:max-w-[42rem]">
+      <SheetContent
+        side="right"
+        className="flex w-[min(96vw,72rem)] max-w-[72rem] flex-col gap-0 p-0 sm:max-w-[72rem]"
+      >
         <SheetHeader className="border-b p-4">
           <SheetTitle>Customer timeline{digits.length >= 10 ? ` · ${phone}` : ""}</SheetTitle>
         </SheetHeader>

@@ -67,16 +67,22 @@ const groups: NavGroup[] = [
     label: "Overview",
     links: [
       { to: "/", label: "Dashboard", icon: LayoutDashboard, any: [] },
-      { to: "/handbook", label: "Hub Handbook", icon: GraduationCap, any: [] },
-      { to: "/management", label: "Management Overview", icon: LineChart, any: ["management.view"] },
+      {
+        to: "/call-analytics",
+        label: "Call Analytics",
+        icon: Phone,
+        any: ["call_analytics.view_team", "call_analytics.view_own"],
+      },
       {
         to: "/support-analytics",
         label: "Support Analytics",
         icon: BarChart3,
         any: ["support_analytics.view_team", "support_analytics.view_own"],
       },
+      { to: "/management", label: "Management Overview", icon: LineChart, any: ["management.view"] },
       { to: "/support-updates", label: "Support Updates", icon: Megaphone, any: ["support_updates.view"] },
       { to: "/reported-issues", label: "Reported Issues", icon: Flag, any: ["reported_issues.view_all", "reported_issues.view_own"] },
+      { to: "/handbook", label: "Hub Handbook", icon: GraduationCap, any: [] },
     ],
   },
   {
@@ -84,12 +90,6 @@ const groups: NavGroup[] = [
     label: "Quality & performance",
     links: [
       { to: "/kpi", label: "KPI Performance", icon: Gauge, any: ["kpi.view_team", "kpi.view_own"] },
-      {
-        to: "/call-analytics",
-        label: "Call Analytics",
-        icon: Phone,
-        any: ["call_analytics.view_team", "call_analytics.view_own"],
-      },
       {
         to: "/performance-center",
         label: "Performance Center",

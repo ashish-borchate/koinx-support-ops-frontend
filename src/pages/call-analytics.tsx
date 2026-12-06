@@ -15,8 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
-import { CallAnalyticsMyDay } from "@/components/call-analytics-my-day";
-import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
+import { CallAnalyticsMyDashboard } from "@/components/call-analytics-my-dashboard";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
 import { toast } from "sonner";
@@ -562,7 +561,7 @@ export function CallAnalyticsPage() {
   const [from, setFrom] = useState(yesterday);
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [mainTab, setMainTab] = useState<"team" | "agent" | "compare" | "my_logs">("team");
+  const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "compare">("my_dashboard");
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
@@ -645,7 +644,7 @@ export function CallAnalyticsPage() {
       }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
     placeholderData: keepPreviousData,
-    enabled: mainTab !== "compare" && mainTab !== "my_logs",
+    enabled: mainTab !== "compare" && mainTab !== "my_dashboard",
   });
 
   const callSearchTrim = callSearch.trim();
@@ -675,7 +674,7 @@ export function CallAnalyticsPage() {
 
   const metricsInitialLoading =
     mainTab !== "compare" &&
-    mainTab !== "my_logs" &&
+    mainTab !== "my_dashboard" &&
     (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
 
   const supervisorOpenQ = useQuery({
@@ -695,7 +694,7 @@ export function CallAnalyticsPage() {
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
     queryFn: () => api<ExotelSyncStatus>("/api/call-analytics/sync/status"),
-    enabled: mainTab !== "compare" && mainTab !== "my_logs",
+    enabled: mainTab !== "compare",
     staleTime: STALE.operational,
   });
 
@@ -891,18 +890,12 @@ export function CallAnalyticsPage() {
         ) : null}
       </p>
 
-      {mainTab !== "compare" ? (
-        <CallAnalyticsMyDay
-          onDial={startDial}
-          canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
-          dialBlockedReason={dialBlockedReason}
-          dialCooldownExotelIds={dialCooldownIds}
-          onOpenMyLogs={() => setMainTab("my_logs")}
-        />
-      ) : null}
-
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
-        {mainTab !== "compare" ? (
+        {mainTab === "compare" ? (
+          <p className="text-sm text-muted-foreground md:flex-1">Comparison uses its own date range on the Compare tab.</p>
+        ) : mainTab === "my_dashboard" ? (
+          <p className="text-sm text-muted-foreground md:flex-1">Date range filters your call log list on My Dashboard.</p>
+        ) : (
           <Input
             className="min-w-0 bg-card md:min-w-[12rem] md:flex-1"
             placeholder="Search customer phone, agent name, or number"
@@ -910,8 +903,6 @@ export function CallAnalyticsPage() {
             onChange={(e) => setCallSearch(e.target.value)}
             aria-label="Search calls"
           />
-        ) : (
-          <p className="text-sm text-muted-foreground md:flex-1">Comparison uses its own date range on the Compare tab.</p>
         )}
         {mainTab !== "compare" ? (
           <>
@@ -959,7 +950,7 @@ export function CallAnalyticsPage() {
             {dateRangeLabel}
           </div>
         )}
-            {lines.length > 0 ? (
+            {mainTab !== "my_dashboard" && lines.length > 0 ? (
               <Select value={lineFilter} onValueChange={setLineFilter}>
                 <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
                   <SelectValue placeholder="Line / app" />
@@ -1036,13 +1027,13 @@ export function CallAnalyticsPage() {
         </section>
       ) : null}
 
-      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "team" | "agent" | "compare" | "my_logs")} className="gap-4">
+      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "my_dashboard" | "team" | "agent" | "compare")} className="gap-4">
         <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Call analytics view">
           {(
             [
+              { id: "my_dashboard" as const, label: "My Dashboard" },
               { id: "team" as const, label: "Team" },
               { id: "agent" as const, label: "Agent" },
-              { id: "my_logs" as const, label: "My call logs" },
               { id: "compare" as const, label: "Compare" },
             ] as const
           ).map((mode) => (
@@ -1312,8 +1303,8 @@ export function CallAnalyticsPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="my_logs" className="mt-4">
-          <CallAnalyticsMyLogs
+        <TabsContent value="my_dashboard" className="mt-4">
+          <CallAnalyticsMyDashboard
             from={queryRange.from}
             to={queryRange.to}
             onDial={startDial}

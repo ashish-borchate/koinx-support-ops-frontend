@@ -442,7 +442,6 @@ export function QaListPage() {
                     >
                       <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                         <FreshdeskTicketLink ticketRef={review.ticketRef} />
-                        <p className="max-w-[14rem] truncate text-xs text-muted-foreground">{review.ticketSubject}</p>
                       </td>
                       <td className="px-3 py-2.5 text-muted-foreground">{review.ticketDate ? formatReviewDate(review.ticketDate) : "N/A"}</td>
                       <td className="px-3 py-2.5">{review.agentName}</td>

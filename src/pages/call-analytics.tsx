@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { Download, Info, Upload } from "lucide-react";
-import { DataTableShell, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
+import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,6 +95,46 @@ function fmtRate(v: number | null) {
   return v != null ? `${v}%` : "—";
 }
 
+const CHART_INBOUND = "#2563eb";
+const CHART_OUTBOUND = "#ea580c";
+
+const AGENT_CARD_TONES = [
+  "border-t-sky-500 bg-sky-500/5",
+  "border-t-emerald-500 bg-emerald-500/5",
+  "border-t-amber-500 bg-amber-500/5",
+  "border-t-violet-500 bg-violet-500/5",
+  "border-t-rose-500 bg-rose-500/5",
+  "border-t-cyan-500 bg-cyan-500/5",
+] as const;
+
+function AgentKpiCard({
+  label,
+  value,
+  toneIndex,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  toneIndex: number;
+  onClick?: () => void;
+}) {
+  const tone = AGENT_CARD_TONES[toneIndex % AGENT_CARD_TONES.length]!;
+  const inner = (
+    <div className={cn("rounded-lg border border-border/60 border-t-[3px] px-3 py-3 shadow-[var(--shadow-card)]", tone)}>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight">{value}</p>
+    </div>
+  );
+  if (onClick) {
+    return (
+      <button type="button" className="text-left transition hover:ring-2 hover:ring-primary/25 rounded-lg" onClick={onClick}>
+        {inner}
+      </button>
+    );
+  }
+  return inner;
+}
+
 function lastMonthRange() {
   const mk = previousMonthKey(monthKey());
   const [y, m] = mk.split("-").map(Number);
@@ -161,7 +202,7 @@ export function CallAnalyticsPage() {
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [agentSearch, setAgentSearch] = useState("");
-  const [expandedPhone, setExpandedPhone] = useState<string | null>(null);
+  const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
   const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
 
   const [chartView, setChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
@@ -232,7 +273,17 @@ export function CallAnalyticsPage() {
     );
   }, [agentSearch, agents]);
 
-  const expanded = expandedPhone ? agents.find((a) => a.agentPhone === expandedPhone) : null;
+  useEffect(() => {
+    if (!filteredAgents.length) {
+      setSelectedAgentPhone("");
+      return;
+    }
+    if (!filteredAgents.some((a) => a.agentPhone === selectedAgentPhone)) {
+      setSelectedAgentPhone(filteredAgents[0]!.agentPhone);
+    }
+  }, [filteredAgents, selectedAgentPhone]);
+
+  const selectedAgent = filteredAgents.find((a) => a.agentPhone === selectedAgentPhone) ?? filteredAgents[0] ?? null;
 
   const drillQs = useMemo(() => {
     if (!drill) return "";
@@ -280,11 +331,10 @@ export function CallAnalyticsPage() {
   );
 
   return (
-    <div className="space-y-6 p-4 sm:p-6">
+    <div className="space-y-4 p-4 sm:p-6">
       <PageHeader
         title="Call Analytics"
-        description="Exotel CDR — team and agent calling metrics (Mon–Sun IST weeks). Daily CSV uploads accumulate by call Id."
-        descriptionClassName="whitespace-nowrap text-xs sm:text-sm max-w-none overflow-x-auto"
+        className="mb-0 gap-3 sm:items-start"
         secondaryAction={dateToolbar}
         action={
           canUpload ? (
@@ -295,6 +345,9 @@ export function CallAnalyticsPage() {
           ) : null
         }
       />
+      <p className="text-xs text-muted-foreground">
+        Exotel CDR · Mon–Sun IST weeks · daily uploads accumulate by call Id.
+      </p>
 
       {metricsQ.isLoading ? <LoadingBlock /> : null}
       {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
@@ -359,7 +412,7 @@ export function CallAnalyticsPage() {
                     <Bar
                       dataKey="inbound"
                       name="Inbound"
-                      fill="hsl(var(--primary))"
+                      fill={CHART_INBOUND}
                       className="cursor-pointer"
                       onClick={(d) => {
                         const hour = (d as { payload?: { hour: number } }).payload?.hour;
@@ -373,7 +426,7 @@ export function CallAnalyticsPage() {
                     <Bar
                       dataKey="outbound"
                       name="Outbound"
-                      fill="hsl(var(--muted-foreground))"
+                      fill={CHART_OUTBOUND}
                       className="cursor-pointer"
                       onClick={(d) => {
                         const hour = (d as { payload?: { hour: number } }).payload?.hour;
@@ -395,8 +448,8 @@ export function CallAnalyticsPage() {
                     <YAxis fontSize={11} />
                     <RechartsTooltip />
                     <Legend />
-                    <Bar dataKey="inbound" name="Inbound" fill="hsl(var(--primary))" />
-                    <Bar dataKey="outbound" name="Outbound" fill="hsl(var(--muted-foreground))" />
+                    <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
+                    <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : null}
@@ -408,92 +461,109 @@ export function CallAnalyticsPage() {
                     <YAxis fontSize={11} />
                     <RechartsTooltip />
                     <Legend />
-                    <Bar dataKey="inbound" name="Inbound" fill="hsl(var(--primary))" />
-                    <Bar dataKey="outbound" name="Outbound" fill="hsl(var(--muted-foreground))" />
+                    <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
+                    <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : null}
             </div>
           </section>
 
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <SectionHeader title="Agents" className="mb-0" />
+          <section className="space-y-4">
+            <SectionHeader title="Agent performance" />
+            <div className="flex flex-wrap items-center gap-2">
               <Input
-                placeholder="Search agent name or phone…"
+                placeholder="Search name or number…"
                 value={agentSearch}
                 onChange={(e) => setAgentSearch(e.target.value)}
-                className="h-9 max-w-xs"
+                className="h-9 w-full max-w-xs bg-card"
+                aria-label="Search agents"
               />
-            </div>
-            <DataTableShell>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[1100px] text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                      <th className="px-2 py-2">Agent</th>
-                      <th className="px-2 py-2">Phone</th>
-                      <th className="px-2 py-2">Received</th>
-                      <th className="px-2 py-2">Answered</th>
-                      <th className="px-2 py-2">In ans %</th>
-                      <th className="px-2 py-2">Missed</th>
-                      <th className="px-2 py-2">Outbound</th>
-                      <th className="px-2 py-2">Out conn.</th>
-                      <th className="px-2 py-2">Out rate</th>
-                      <th className="px-2 py-2">Callbacks</th>
-                      <th className="px-2 py-2">Teammate CB</th>
-                      <th className="px-2 py-2">CB rate</th>
-                      <th className="px-2 py-2">Talk</th>
-                      <th className="px-2 py-2">Avg talk</th>
-                      <th className="px-2 py-2">Short</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              {filteredAgents.length > 1 ? (
+                <Select value={selectedAgentPhone} onValueChange={setSelectedAgentPhone}>
+                  <SelectTrigger className="h-9 w-full min-w-[12rem] max-w-md bg-card">
+                    <SelectValue placeholder="Select agent" />
+                  </SelectTrigger>
+                  <SelectContent>
                     {filteredAgents.map((a) => (
-                      <tr
-                        key={a.agentPhone}
-                        className={`border-b border-border/50 cursor-pointer hover:bg-muted/40 ${expandedPhone === a.agentPhone ? "bg-muted/30" : ""}`}
-                        onClick={() => setExpandedPhone((p) => (p === a.agentPhone ? null : a.agentPhone))}
-                      >
-                        <td className="px-2 py-2 font-medium">{a.agentName}</td>
-                        <td className="px-2 py-2 font-mono text-xs">{a.agentPhone}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.callsReceived}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.callsAnswered}</td>
-                        <td className="px-2 py-2 tabular-nums">{fmtRate(a.inboundAnswerRate)}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.missed}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.outbound}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.outboundConnected}</td>
-                        <td className="px-2 py-2 tabular-nums">{fmtRate(a.outboundConnectRate)}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.callbacksByAgent}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.missedClosedByTeammate}</td>
-                        <td className="px-2 py-2 tabular-nums">{fmtRate(a.agentCallbackRate)}</td>
-                        <td className="px-2 py-2 tabular-nums">{fmtDuration(a.totalTalkTimeSec)}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.avgTalkTimeSec != null ? fmtDuration(a.avgTalkTimeSec) : "—"}</td>
-                        <td className="px-2 py-2 tabular-nums">{a.shortCalls}</td>
-                      </tr>
+                      <SelectItem key={a.agentPhone} value={a.agentPhone}>
+                        {a.agentName}
+                      </SelectItem>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </DataTableShell>
-            {!filteredAgents.length ? <p className="text-sm text-muted-foreground">No agents match your search in this date range.</p> : null}
+                  </SelectContent>
+                </Select>
+              ) : null}
+            </div>
 
-            {expanded ? (
-              <div className="rounded-lg border bg-muted/20 p-4">
-                <p className="mb-2 text-sm font-medium">
-                  {expanded.agentName} · {expanded.agentPhone}
-                  <span className="ml-2 text-xs font-normal text-muted-foreground">
-                    First {expanded.firstCallIst ?? "—"} · Last {expanded.lastCallIst ?? "—"} · Longest {expanded.longestCallSec != null ? fmtDuration(expanded.longestCallSec) : "—"}
+            {!selectedAgent ? (
+              <p className="text-sm text-muted-foreground">No agents in this period. Widen the date range or upload CDR data.</p>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h3 className="text-lg font-semibold tracking-tight">{selectedAgent.agentName}</h3>
+                  <span className="font-mono text-xs text-muted-foreground">{selectedAgent.agentPhone}</span>
+                  <span className="text-xs text-muted-foreground">
+                    First {selectedAgent.firstCallIst ?? "—"} · Last {selectedAgent.lastCallIst ?? "—"} · Longest{" "}
+                    {selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
                   </span>
-                </p>
-                <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                  <MetricCard label="Received" value={String(expanded.callsReceived)} definition="" formula="" onDrill={() => openDrill("agent_calls_received", "Received", { agentPhone: expanded.agentPhone })} />
-                  <MetricCard label="Answered" value={String(expanded.callsAnswered)} definition="" formula="" onDrill={() => openDrill("agent_calls_answered", "Answered", { agentPhone: expanded.agentPhone })} />
-                  <MetricCard label="Missed" value={String(expanded.missed)} definition="" formula="" onDrill={() => openDrill("agent_missed", "Missed", { agentPhone: expanded.agentPhone })} />
-                  <MetricCard label="Callbacks" value={String(expanded.callbacksByAgent)} definition="" formula="" onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks", { agentPhone: expanded.agentPhone })} />
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
+                  <AgentKpiCard
+                    label="Calls received"
+                    value={formatNumber(selectedAgent.callsReceived, 0)}
+                    toneIndex={0}
+                    onClick={() => openDrill("agent_calls_received", "Calls received", { agentPhone: selectedAgent.agentPhone })}
+                  />
+                  <AgentKpiCard
+                    label="Calls answered"
+                    value={formatNumber(selectedAgent.callsAnswered, 0)}
+                    toneIndex={1}
+                    onClick={() => openDrill("agent_calls_answered", "Calls answered", { agentPhone: selectedAgent.agentPhone })}
+                  />
+                  <AgentKpiCard label="Inbound answer rate" value={fmtRate(selectedAgent.inboundAnswerRate)} toneIndex={2} />
+                  <AgentKpiCard
+                    label="Missed"
+                    value={formatNumber(selectedAgent.missed, 0)}
+                    toneIndex={3}
+                    onClick={() => openDrill("agent_missed", "Missed", { agentPhone: selectedAgent.agentPhone })}
+                  />
+                  <AgentKpiCard
+                    label="Outbound"
+                    value={formatNumber(selectedAgent.outbound, 0)}
+                    toneIndex={4}
+                    onClick={() => openDrill("agent_outbound", "Outbound", { agentPhone: selectedAgent.agentPhone })}
+                  />
+                  <AgentKpiCard label="Outbound connect rate" value={fmtRate(selectedAgent.outboundConnectRate)} toneIndex={5} />
+                  <AgentKpiCard
+                    label="Callbacks by agent"
+                    value={formatNumber(selectedAgent.callbacksByAgent, 0)}
+                    toneIndex={0}
+                    onClick={() => openDrill("agent_callbacks_by_agent", "Callbacks", { agentPhone: selectedAgent.agentPhone })}
+                  />
+                  <AgentKpiCard label="Agent callback rate" value={fmtRate(selectedAgent.agentCallbackRate)} toneIndex={1} />
+                  <AgentKpiCard
+                    label="Missed closed by teammate"
+                    value={formatNumber(selectedAgent.missedClosedByTeammate, 0)}
+                    toneIndex={2}
+                    onClick={() =>
+                      openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: selectedAgent.agentPhone })
+                    }
+                  />
+                  <AgentKpiCard label="Total talk time" value={fmtDuration(selectedAgent.totalTalkTimeSec)} toneIndex={3} />
+                  <AgentKpiCard
+                    label="Avg talk time"
+                    value={selectedAgent.avgTalkTimeSec != null ? fmtDuration(selectedAgent.avgTalkTimeSec) : "—"}
+                    toneIndex={4}
+                  />
+                  <AgentKpiCard
+                    label="Short calls"
+                    value={formatNumber(selectedAgent.shortCalls, 0)}
+                    toneIndex={5}
+                    onClick={() => openDrill("agent_short_calls", "Short calls", { agentPhone: selectedAgent.agentPhone })}
+                  />
                 </div>
               </div>
-            ) : null}
+            )}
           </section>
         </>
       ) : null}
@@ -501,7 +571,7 @@ export function CallAnalyticsPage() {
       {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}
 
       <Dialog open={Boolean(drill)} onOpenChange={(o) => !o && setDrill(null)}>
-        <DialogContent className="max-w-5xl max-h-[85vh] flex flex-col overflow-hidden">
+        <DialogContent className="flex max-h-[min(90vh,52rem)] w-[min(96vw,80rem)] max-w-[80rem] flex-col overflow-hidden sm:max-w-[80rem]">
           <DialogHeader className="flex flex-row items-center justify-between pr-8">
             <DialogTitle>{drill?.title}</DialogTitle>
             {drillQ.data?.items?.length ? (
@@ -525,26 +595,40 @@ export function CallAnalyticsPage() {
           {drillQ.data ? <p className="text-xs text-muted-foreground">{drillQ.data.total} records</p> : null}
           <div className="min-h-0 flex-1 overflow-auto">
             {drillQ.data ? (
-              <table className="w-full text-xs">
+              <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-muted-foreground">
-                    <th className="p-2 text-left">When</th>
-                    <th className="p-2 text-left">Agent</th>
-                    <th className="p-2 text-left">Customer</th>
-                    <th className="p-2 text-left">Dir</th>
-                    <th className="p-2 text-left">Status</th>
-                    <th className="p-2 text-left">Talk</th>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="px-3 py-2">Date & time (IST)</th>
+                    <th className="px-3 py-2">Agent</th>
+                    <th className="px-3 py-2">Customer</th>
+                    <th className="px-3 py-2">Direction</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Talk</th>
+                    <th className="px-3 py-2">App</th>
+                    <th className="px-3 py-2">Recording</th>
                   </tr>
                 </thead>
                 <tbody>
                   {drillQ.data.items.map((r) => (
                     <tr key={r.id} className="border-b border-border/40">
-                      <td className="p-2 whitespace-nowrap">{new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</td>
-                      <td className="p-2">{r.agentName}</td>
-                      <td className="p-2 font-mono">{r.customerPhone}</td>
-                      <td className="p-2">{r.direction}</td>
-                      <td className="p-2">{r.status || r.outcome}</td>
-                      <td className="p-2">{fmtDuration(r.talkTimeSec)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                        {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                      </td>
+                      <td className="px-3 py-2">{r.agentName ?? "—"}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{r.customerPhone}</td>
+                      <td className="px-3 py-2 capitalize">{r.direction}</td>
+                      <td className="px-3 py-2">{r.status || r.outcome}</td>
+                      <td className="px-3 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
+                      <td className="px-3 py-2 text-xs">{r.appName || "—"}</td>
+                      <td className="px-3 py-2">
+                        {r.recordingUrl ? (
+                          <a href={r.recordingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                            Listen
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

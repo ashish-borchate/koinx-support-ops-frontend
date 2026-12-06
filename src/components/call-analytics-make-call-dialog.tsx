@@ -16,12 +16,30 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 
+export type CallerIdOption = { phone: string; label: string };
+
 export type DialOptions = {
   agentPhone: string | null;
   canClickToCall: boolean;
   callerIds: string[];
+  callerIdOptions: CallerIdOption[];
   defaultCallerId: string | null;
 };
+
+function formatExoPhoneDisplay(phone: string) {
+  const d = phone.replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("0")) {
+    return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
+  }
+  if (d.length === 10) return d;
+  return phone;
+}
+
+const FALLBACK_CALLER_OPTIONS: CallerIdOption[] = [
+  { phone: "08068507873", label: "Support Number" },
+  { phone: "07314853324", label: "Sales Number - DO NOT USE" },
+  { phone: "08047285672", label: "Sales Number - use this" },
+];
 
 export function CallAnalyticsMakeCallDialog({
   open,
@@ -44,16 +62,18 @@ export function CallAnalyticsMakeCallDialog({
     staleTime: STALE.operational,
   });
 
+  const callerOptions =
+    optionsQ.data?.callerIdOptions?.length ? optionsQ.data.callerIdOptions : FALLBACK_CALLER_OPTIONS;
+
   useEffect(() => {
     if (open && initialTo) setTo(initialTo);
   }, [open, initialTo]);
 
   useEffect(() => {
     if (!open) return;
-    const def = optionsQ.data?.defaultCallerId;
-    if (def) setCallerId(def);
-    else if (optionsQ.data?.callerIds?.length) setCallerId(optionsQ.data.callerIds[0]!);
-  }, [open, optionsQ.data?.defaultCallerId, optionsQ.data?.callerIds]);
+    const def = optionsQ.data?.defaultCallerId ?? "08047285672";
+    setCallerId(def);
+  }, [open, optionsQ.data?.defaultCallerId]);
 
   const dialM = useMutation({
     mutationFn: () =>
@@ -70,6 +90,7 @@ export function CallAnalyticsMakeCallDialog({
 
   const canDial = optionsQ.data?.canClickToCall && !dialBlockedReason;
   const agentPhone = optionsQ.data?.agentPhone;
+  const selectedOption = callerOptions.find((o) => o.phone === callerId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -77,7 +98,7 @@ export function CallAnalyticsMakeCallDialog({
         <DialogHeader>
           <DialogTitle>Make a call</DialogTitle>
           <DialogDescription>
-            Like Exotel: your mapped number rings first, then the customer. Choose which company line shows as caller ID.
+            Your mapped number rings first, then the customer. Pick the caller ID line carefully — support vs sales.
           </DialogDescription>
         </DialogHeader>
 
@@ -108,17 +129,35 @@ export function CallAnalyticsMakeCallDialog({
             <div className="space-y-1.5">
               <Label htmlFor="make-call-from">From (ExoPhone / caller ID)</Label>
               <Select value={callerId || undefined} onValueChange={setCallerId}>
-                <SelectTrigger id="make-call-from" className="bg-card">
-                  <SelectValue placeholder="Choose line" />
+                <SelectTrigger id="make-call-from" className="h-auto min-h-9 bg-card py-2 text-left">
+                  <SelectValue placeholder="Choose line">
+                    {selectedOption ? (
+                      <span className="flex flex-col gap-0.5 text-left">
+                        <span className="text-sm font-medium leading-snug">{selectedOption.label}</span>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {formatExoPhoneDisplay(selectedOption.phone)}
+                        </span>
+                      </span>
+                    ) : null}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
-                  {(optionsQ.data?.callerIds ?? []).map((id) => (
-                    <SelectItem key={id} value={id}>
-                      {id}
+                <SelectContent className="z-[300] max-h-[min(16rem,70vh)]">
+                  {callerOptions.map((opt) => (
+                    <SelectItem key={opt.phone} value={opt.phone} className="items-start py-2">
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium leading-snug">{opt.label}</span>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {formatExoPhoneDisplay(opt.phone)}
+                        </span>
+                      </span>
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-[11px] text-muted-foreground">
+                For sales callbacks use <span className="font-medium text-foreground">Sales Number - use this</span>.
+                Do not use the line marked DO NOT USE unless your lead instructed you to.
+              </p>
             </div>
 
             <Button

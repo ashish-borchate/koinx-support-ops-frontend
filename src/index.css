@@ -241,10 +241,27 @@
     .motion-safe\:duration-150,
     .motion-safe\:duration-300,
     .motion-safe\:hover\:-translate-y-px,
-    .motion-safe\:animate-pulse {
+    .motion-safe\:animate-pulse,
+    .kpi-agent-edit-pulse {
       transition: none !important;
       animation: none !important;
       transform: none !important;
     }
   }
+}
+
+@keyframes kpi-agent-edit-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgb(37 99 235 / 0.42);
+    background-color: rgb(37 99 235 / 0.06);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(37 99 235 / 0.14);
+    background-color: rgb(37 99 235 / 0.11);
+  }
+}
+
+.kpi-agent-edit-pulse {
+  animation: kpi-agent-edit-pulse 2.2s ease-in-out infinite;
 }

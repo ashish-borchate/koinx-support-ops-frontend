@@ -1412,8 +1412,8 @@ function KpiDataEntryDialog({
   const [agentId, setAgentId] = useState(initialAgentId || agents[0]?.id || "");
 
   useEffect(() => {
-    if (initialAgentId) setAgentId(initialAgentId);
-  }, [initialAgentId]);
+    if (mode === "edit" && initialAgentId) setAgentId(initialAgentId);
+  }, [initialAgentId, mode]);
   useEffect(() => {
     setPeriodType(dashboardPeriodType);
     setWeek(dashboardWeek);
@@ -1448,10 +1448,7 @@ function KpiDataEntryDialog({
   );
 
   const periodLabel = periodType === "weekly" ? formatWeek(week) : formatMonth(month);
-  const selectedAgent = useMemo(
-    () => agentOptions.find((agent) => agent.id === agentId),
-    [agentId, agentOptions],
-  );
+  const agentLockedForEdit = mode === "edit";
 
   useEffect(() => {
     const setters = {
@@ -1588,29 +1585,10 @@ function KpiDataEntryDialog({
       <DialogContent className="flex max-h-[min(90svh,44rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,52rem)]">
         <DialogHeader className="shrink-0 border-b border-border/60 px-5 py-4 text-left">
           <DialogTitle>{mode === "add" ? "Add KPI data" : "Edit KPI data"}</DialogTitle>
-          {selectedAgent ? (
-            <div
-              className={cn(
-                "mt-3 rounded-lg border px-3 py-2.5",
-                mode === "edit"
-                  ? "border-primary/45 bg-primary/10 ring-1 ring-primary/25"
-                  : "border-border/60 bg-muted/25",
-              )}
-              aria-live="polite"
-            >
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {mode === "edit" ? "Editing KPI for" : "Selected agent"}
-              </p>
-              <p className={cn("text-lg font-semibold leading-tight", mode === "edit" && "text-primary")}>
-                {selectedAgent.name}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">{periodLabel}</p>
-            </div>
-          ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {mode === "add"
               ? "Create a new KPI record for an agent and reporting period. Existing records must be updated via Edit KPI Data."
-              : "Update an existing KPI record. Choose the agent and reporting period first."}
+              : "Update an existing KPI record. The agent is locked while this dialog is open — close it to edit someone else."}
             {" "}QA scores come from the QA module; CSAT and DSAT are calculated from survey counts.
           </p>
         </DialogHeader>
@@ -1651,10 +1629,23 @@ function KpiDataEntryDialog({
                     </Select>
                   )}
                 </div>
-                <div className="space-y-1.5 sm:col-span-1">
-                  <Label>Agent</Label>
-                  <Select value={agentId} onValueChange={setAgentId}>
-                    <SelectTrigger className="w-full"><SelectValue placeholder="Select agent" /></SelectTrigger>
+                <div
+                  className={cn(
+                    "space-y-1.5 sm:col-span-1 rounded-md p-1.5 -m-1.5",
+                    agentLockedForEdit && "kpi-agent-edit-pulse",
+                  )}
+                >
+                  <Label className={cn(agentLockedForEdit && "font-semibold text-primary")}>Agent</Label>
+                  <Select value={agentId} onValueChange={setAgentId} disabled={agentLockedForEdit}>
+                    <SelectTrigger
+                      className={cn(
+                        "w-full",
+                        agentLockedForEdit && "border-primary/60 bg-primary/5 font-semibold text-primary",
+                      )}
+                      aria-readonly={agentLockedForEdit}
+                    >
+                      <SelectValue placeholder="Select agent" />
+                    </SelectTrigger>
                     <SelectContent>
                       {agentOptions.map((agent) => (
                         <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>

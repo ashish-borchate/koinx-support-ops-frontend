@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
 import { DataTableShell, ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
 import { ManagementCompareDialog } from "@/components/management/management-compare-dialog";
 import {
@@ -16,7 +16,10 @@ import {
   KpiPerformanceDeepLink,
   ScorecardBreakdownPanel,
 } from "@/components/kpi/scorecard-breakdown-panel";
+import { KpiBreakdownDialog, type KpiBreakdownRequest } from "@/components/kpi-breakdown-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import {
@@ -76,32 +79,71 @@ function MetricCard({
   title,
   value,
   target,
+  targetBadge,
   earned,
   delta,
   prominent,
+  footnote,
+  onClick,
 }: {
   title: string;
   value: string;
   target: string;
+  targetBadge?: string | null;
   earned?: string;
   delta?: string | null;
   prominent?: boolean;
+  footnote?: string;
+  onClick?: () => void;
 }) {
+  const Wrapper = onClick ? "button" : "div";
+  const hasDetails = Boolean(earned || delta || (target && !targetBadge));
   return (
-    <div
+    <Wrapper
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
       className={cn(
-        "rounded-xl border bg-card p-4 shadow-[var(--shadow-card)]",
+        "w-full rounded-xl border bg-card p-4 text-left shadow-[var(--shadow-card)]",
         prominent ? "border-primary/30 ring-1 ring-primary/10" : "border-border/60",
+        onClick && "cursor-pointer transition-colors hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+        <div className="flex shrink-0 items-center gap-1">
+          {targetBadge ? (
+            <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-medium tabular-nums">
+              {targetBadge}
+            </Badge>
+          ) : null}
+          {hasDetails ? (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-6 text-muted-foreground"
+                  aria-label={`${title} details`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Info className="size-3.5" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-56 space-y-1 text-xs" onClick={(e) => e.stopPropagation()}>
+                <p className="text-muted-foreground">{target}</p>
+                {earned ? <p className="text-muted-foreground">{earned}</p> : null}
+                {delta ? <p className="font-medium text-foreground">vs prior period: {delta}</p> : null}
+              </PopoverContent>
+            </Popover>
+          ) : null}
+        </div>
+      </div>
       <p className={cn("mt-1 font-semibold tabular-nums text-foreground", prominent ? "text-2xl" : "text-xl")}>
         {value}
       </p>
-      <p className="mt-1 text-xs text-muted-foreground">{target}</p>
-      {earned ? <p className="mt-0.5 text-xs text-muted-foreground">{earned}</p> : null}
-      {delta ? <p className="mt-1 text-xs font-medium text-muted-foreground">vs prior period: {delta}</p> : null}
-    </div>
+      {footnote ? <p className="mt-1 text-xs text-muted-foreground">{footnote}</p> : null}
+    </Wrapper>
   );
 }
 
@@ -168,6 +210,8 @@ export function ManagementOverviewPage() {
   const [drillOpen, setDrillOpen] = useState(false);
   const [drillScope, setDrillScope] = useState<"live" | "completed">("live");
   const [drillTarget, setDrillTarget] = useState<DrillDownTarget | null>(null);
+  const [breakdownRequest, setBreakdownRequest] = useState<KpiBreakdownRequest | null>(null);
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
 
   const openDrillDown = (scope: "live" | "completed", module: ManagementDrillModule, category: string) => {
     setDrillScope(scope);
@@ -206,12 +250,31 @@ export function ManagementOverviewPage() {
         title: labels[id],
         value: m?.actualLabel ?? "N/A",
         target: m?.target != null ? `Target ${id === "qa" ? `≥ ${m.target}/100` : id === "sla" || id === "csat" ? `≥ ${m.target}%` : `≤ ${m.target}h`}` : "Target not configured",
+        targetBadge:
+          m?.target != null
+            ? id === "qa"
+              ? `Target ≥ ${m.target}`
+              : id === "sla" || id === "csat"
+                ? `Target ≥ ${m.target}%`
+                : `Target ≤ ${m.target}h`
+            : null,
         earned: m ? `Weight ${m.weight} · ${m.pointsDisplay}` : undefined,
         delta: deltaText(query.data?.team.delta.metrics[id] ?? null, id === "qa" || id === "sla" || id === "csat" ? " pts" : " h"),
         prominent: id === "qa" || id === "csat",
       };
     });
   }, [query.data]);
+
+  const openTeamMetricBreakdown = (metric: string) => {
+    setBreakdownRequest({
+      periodType,
+      week,
+      month,
+      scope: "team",
+      metric,
+    });
+    setBreakdownOpen(true);
+  };
 
   const filteredAgents = useMemo(() => {
     const list = query.data?.agents ?? [];
@@ -299,6 +362,15 @@ export function ManagementOverviewPage() {
         agents={data.agents.map((a) => ({ id: a.id, name: a.name }))}
       />
 
+      <KpiBreakdownDialog
+        request={breakdownRequest}
+        open={breakdownOpen}
+        onOpenChange={(open) => {
+          setBreakdownOpen(open);
+          if (!open) setBreakdownRequest(null);
+        }}
+      />
+
       <ManagementOperationalDetailsDialog
         open={drillOpen}
         onOpenChange={setDrillOpen}
@@ -326,11 +398,18 @@ export function ManagementOverviewPage() {
             title="Overall KPI Score"
             value={data.team.scorecard?.compositeDisplay ?? "N/A"}
             target="Weighted composite (same rules as KPI Performance)"
+            footnote="Weighted composite (same rules as KPI Performance)"
             delta={deltaText(data.team.delta.overall, " pts")}
             prominent
+            onClick={() => openTeamMetricBreakdown("overall")}
           />
           {teamMetrics.map((m) => (
-            <MetricCard key={m.id} {...m} />
+            <MetricCard
+              key={m.id}
+              {...m}
+              targetBadge={m.targetBadge}
+              onClick={() => openTeamMetricBreakdown(m.id === "art" ? "avgResponse" : m.id)}
+            />
           ))}
         </div>
       </section>
@@ -441,7 +520,14 @@ export function ManagementOverviewPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">Work completed — selected period</h2>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            Work completed — {data.period.label}
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Counts reflect work completed within the selected reporting period ({data.period.label}).
+          </p>
+        </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {(Object.keys(COMPLETED_WORK_CATEGORIES) as ManagementDrillModule[]).map((mod) => (
             <WorkstreamBlock
@@ -460,7 +546,12 @@ export function ManagementOverviewPage() {
       </section>
 
       <section className="space-y-3 border-t border-border/60 pt-6">
-        <h2 className="text-sm font-semibold text-foreground">Current pending &amp; overdue work</h2>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Current pending &amp; overdue tasks</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Live snapshot of open and overdue tasks across modules — not limited to the KPI period above.
+          </p>
+        </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {(Object.entries(data.live) as [ManagementDrillModule, OverviewPayload["live"][string]][]).map(
             ([mod, rows]) => (

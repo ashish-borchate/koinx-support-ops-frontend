@@ -11,7 +11,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { Info } from "lucide-react";
 import type { AgentPresenceDailySummary, PresenceTimelineSegment } from "@/components/support-analytics/presence-daily-types";
+import type { AgentPresencePublic } from "@/components/support-analytics/agent-presence-display";
 import {
+  applyPresenceLiveTotals,
   AttendanceTimelineBar,
   StatusBreakdownChips,
   formatDurationHm,
@@ -19,7 +21,9 @@ import {
   isSegmentUnverified,
   segmentStatusLabel,
   statusVisual,
+  useMinuteTicker,
 } from "@/components/support-analytics/presence-attendance-shared";
+import { useMemo } from "react";
 
 function minutesFor(summary: AgentPresenceDailySummary, key: string): number {
   return summary.totalsMinutes[key] ?? 0;
@@ -30,30 +34,37 @@ export function PresenceDetailDialog({
   onOpenChange,
   agentName,
   summary,
+  livePresence,
   onViewTickets,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   agentName: string;
   summary: AgentPresenceDailySummary | null;
+  livePresence?: AgentPresencePublic | null;
   onViewTickets?: () => void;
 }) {
-  if (!summary) return null;
+  const nowMs = useMinuteTicker();
+  const liveSummary = useMemo(
+    () => (summary ? applyPresenceLiveTotals(summary, nowMs, livePresence) : null),
+    [summary, nowMs, livePresence],
+  );
+  if (!liveSummary) return null;
 
-  const stillIn = summary.stillLoggedIn ?? summary.stillOnline;
-  const logoutValue = stillIn ? "Still online" : formatIstClock(summary.logoutAt);
+  const stillIn = liveSummary.stillLoggedIn ?? liveSummary.stillOnline;
+  const logoutValue = stillIn ? "Still online" : formatIstClock(liveSummary.logoutAt);
   const shiftSubtitle =
-    summary.shiftDisplay && summary.shiftDisplay !== "No shift scheduled"
-      ? `Shift ${summary.shiftDisplay}`
+    liveSummary.shiftDisplay && liveSummary.shiftDisplay !== "No shift scheduled"
+      ? `Shift ${liveSummary.shiftDisplay}`
       : "No shift scheduled";
 
   const stats = [
-    { label: "Login", value: formatIstClock(summary.loginAt) },
+    { label: "Login", value: formatIstClock(liveSummary.loginAt) },
     { label: "Logout", value: logoutValue },
-    { label: "Total logged in", value: formatDurationHm(summary.loginDurationMinutes ?? 0) },
-    { label: "Online", value: formatDurationHm(minutesFor(summary, "Online")) },
-    { label: "Lunch", value: formatDurationHm(minutesFor(summary, "Lunch")) },
-    { label: "Break", value: formatDurationHm(minutesFor(summary, "Break")) },
+    { label: "Total logged in", value: formatDurationHm(liveSummary.loginDurationMinutes ?? 0) },
+    { label: "Online", value: formatDurationHm(minutesFor(liveSummary, "Online")) },
+    { label: "Lunch", value: formatDurationHm(minutesFor(liveSummary, "Lunch")) },
+    { label: "Break", value: formatDurationHm(minutesFor(liveSummary, "Break")) },
   ];
 
   return (
@@ -89,18 +100,18 @@ export function PresenceDetailDialog({
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent align="start" className="max-w-sm text-xs leading-relaxed">
-                      {summary.pollAccuracyNote}
+                      {liveSummary.pollAccuracyNote}
                     </PopoverContent>
                   </Popover>
                 </div>
                 <SheetDescription id="presence-detail-desc" className="mt-0.5 text-left">
-                  {summary.dateIst} IST · {shiftSubtitle}
+                  {liveSummary.dateIst} IST · {shiftSubtitle}
                 </SheetDescription>
               </div>
             </div>
-            {summary.flags.breakOverLimit.length > 0 ? (
+            {liveSummary.flags.breakOverLimit.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                {summary.flags.breakOverLimit.map((s) => (
+                {liveSummary.flags.breakOverLimit.map((s) => (
                   <Badge key={s} variant="outline" className="whitespace-nowrap">
                     {s === "Training" ? "Management Task" : s} over limit
                   </Badge>
@@ -111,17 +122,17 @@ export function PresenceDetailDialog({
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-          <AttendanceStatsStrip stats={stats} lateLogin={summary.flags.lateLogin} />
+          <AttendanceStatsStrip stats={stats} lateLogin={liveSummary.flags.lateLogin} />
 
           <p className="mb-2 mt-6 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             Status breakdown
           </p>
-          <StatusBreakdownChips summary={summary} />
+          <StatusBreakdownChips summary={liveSummary} />
 
           <p className="mb-2 mt-6 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Timeline</p>
-          <AttendanceTimelineBar summary={summary} heightClass="h-4" className="mb-4" />
+          <AttendanceTimelineBar summary={liveSummary} heightClass="h-4" className="mb-4" />
 
-          <SegmentTable timeline={summary.timeline} />
+          <SegmentTable timeline={liveSummary.timeline} nowMs={nowMs} />
         </div>
 
       </SheetContent>
@@ -160,7 +171,7 @@ function AttendanceStatsStrip({
   );
 }
 
-function SegmentTable({ timeline }: { timeline: PresenceTimelineSegment[] }) {
+function SegmentTable({ timeline, nowMs }: { timeline: PresenceTimelineSegment[]; nowMs: number }) {
   if (timeline.length === 0) {
     return (
       <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
@@ -188,7 +199,7 @@ function SegmentTable({ timeline }: { timeline: PresenceTimelineSegment[] }) {
             const duration = unverified
               ? "Excluded"
               : !seg.end
-                ? "In progress"
+                ? formatDurationHm(Math.max(0, Math.round((nowMs - new Date(seg.start).getTime()) / 60_000)))
                 : formatDurationHm(seg.durationMinutes);
             return (
               <tr

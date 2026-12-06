@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { AgentPresenceDailySummary, PresenceTimelineSegment } from "@/components/support-analytics/presence-daily-types";
-import { presenceModalStatusLabel } from "@/components/support-analytics/agent-presence-display";
+import { presenceModalStatusLabel, resolvePresenceDisplayLabel } from "@/components/support-analytics/agent-presence-display";
+import type { AgentPresencePublic } from "@/components/support-analytics/agent-presence-display";
 
 /** IST clock: `1:59 PM` */
 export function formatIstClock(iso: string | null | undefined): string {
@@ -23,6 +25,49 @@ export function formatDurationHm(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const r = minutes % 60;
   return r ? `${h}h ${r}m` : `${h}h`;
+}
+
+/** Re-tick every minute so open status durations stay current in the UI. */
+export function useMinuteTicker(): number {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return nowMs;
+}
+
+export function applyPresenceLiveTotals(
+  summary: AgentPresenceDailySummary,
+  nowMs: number,
+  livePresence?: AgentPresencePublic | null,
+): AgentPresenceDailySummary {
+  const totalsMinutes = { ...summary.totalsMinutes };
+  let loginDurationMinutes = summary.loginDurationMinutes ?? 0;
+  const openSeg = summary.timeline.find((s) => !s.end && !isSegmentUnverified(s));
+  if (openSeg) {
+    const startMs = new Date(openSeg.start).getTime();
+    const mins = Math.max(0, Math.round((nowMs - startMs) / 60_000));
+    const key = segmentStatusLabel(openSeg);
+    totalsMinutes[key] = Math.max(totalsMinutes[key] ?? 0, mins);
+    if (key === "Online") loginDurationMinutes = Math.max(loginDurationMinutes, mins);
+    return { ...summary, totalsMinutes, loginDurationMinutes };
+  }
+  if (
+    (summary.stillLoggedIn ?? summary.stillOnline) &&
+    livePresence?.updatedAt &&
+    livePresence.label !== "Mixed" &&
+    livePresence.label !== "Unknown"
+  ) {
+    const label = resolvePresenceDisplayLabel(livePresence);
+    const startMs = new Date(livePresence.updatedAt).getTime();
+    if (!Number.isNaN(startMs)) {
+      const mins = Math.max(0, Math.round((nowMs - startMs) / 60_000));
+      totalsMinutes[label] = Math.max(totalsMinutes[label] ?? 0, mins);
+      if (label === "Online") loginDurationMinutes = Math.max(loginDurationMinutes, mins);
+    }
+  }
+  return { ...summary, totalsMinutes, loginDurationMinutes };
 }
 
 export const ATTENDANCE_STATUS_ORDER = [

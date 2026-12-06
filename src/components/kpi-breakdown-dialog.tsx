@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { ErrorBlock, LoadingBlock } from "@/components/bits";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -147,6 +149,15 @@ export function KpiBreakdownDialog({
 
   const data = query.data?.breakdown;
 
+  const qaModuleHref = useMemo(() => {
+    if (!request || request.metric !== "qa" || request.scope !== "team") return null;
+    const params = new URLSearchParams({ periodType: request.periodType });
+    if (request.periodType === "monthly") params.set("month", request.month);
+    else params.set("week", request.week);
+    if (request.agentId) params.set("agentId", request.agentId);
+    return `/qa?${params.toString()}`;
+  }, [request]);
+
   const subtitle =
     data?.kind === "team_metric"
       ? breakdownSubtitle(data.periodLabel, data.configurationLabel, data.directionLabel)
@@ -173,7 +184,9 @@ export function KpiBreakdownDialog({
               </DialogTitle>
               <p className="text-xs text-muted-foreground">{subtitle}</p>
             </DialogHeader>
-            {data.kind === "team_metric" ? <TeamBreakdownView data={data} /> : null}
+            {data.kind === "team_metric" ? (
+              <TeamBreakdownView data={data} qaModuleHref={qaModuleHref} />
+            ) : null}
             {data.kind === "agent_metric" ? <AgentMetricBreakdownView data={data} /> : null}
             {data.kind === "agent_overall" ? <AgentOverallBreakdownView data={data} /> : null}
           </>
@@ -183,20 +196,41 @@ export function KpiBreakdownDialog({
   );
 }
 
-function TeamBreakdownView({ data }: { data: TeamMetricBreakdown }) {
+function TeamBreakdownView({
+  data,
+  qaModuleHref,
+}: {
+  data: TeamMetricBreakdown;
+  qaModuleHref?: string | null;
+}) {
   const scoreColumn = TEAM_SCORE_COLUMN[data.metricKey] ?? "Score";
+  const showCsatRatings = data.metricKey === "csat" && data.survey?.mode === "survey_counts";
 
   return (
     <div className="space-y-4 text-sm">
+      {showCsatRatings ? (
+        <div className="grid grid-cols-3 gap-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+          <StatBlock label="Positive ratings" value={String(data.survey!.positive)} />
+          <StatBlock label="Negative ratings" value={String(data.survey!.negative)} className="text-center" />
+          <StatBlock label="Neutral ratings" value={String(data.survey!.neutral)} className="text-right" />
+        </div>
+      ) : null}
       <div className="grid grid-cols-3 gap-2 rounded-lg border border-border/60 bg-muted/20 p-3">
         <StatBlock label="Team actual" value={data.teamActual} />
         <StatBlock label="Target" value={data.targetLabel ?? "Not configured"} className="text-center" />
         <StatBlock label="Metric weightage" value={String(data.weight)} className="text-right" />
       </div>
+      {qaModuleHref ? (
+        <Button type="button" variant="outline" size="sm" asChild>
+          <Link to={qaModuleHref} target="_blank" rel="noopener noreferrer">
+            Open QA module for this period
+          </Link>
+        </Button>
+      ) : null}
       <Section title="How this was calculated" body={data.calculationMethod} />
       <Section title="Formula" body={data.formula} mono />
       {data.substituted ? <Section title="With your data" body={data.substituted} mono /> : null}
-      {data.survey && data.survey.mode === "survey_counts" ? (
+      {data.survey && data.survey.mode === "survey_counts" && !showCsatRatings ? (
         <div className="rounded-lg border border-border/50 p-3 text-xs">
           <p className="font-semibold text-foreground">Survey totals</p>
           <p className="mt-1 text-muted-foreground">
@@ -204,6 +238,11 @@ function TeamBreakdownView({ data }: { data: TeamMetricBreakdown }) {
             {data.survey.totalAnswered}
           </p>
         </div>
+      ) : null}
+      {showCsatRatings ? (
+        <p className="text-xs text-muted-foreground">
+          Total eligible ratings answered: {data.survey!.totalAnswered}
+        </p>
       ) : null}
       {data.qaAgentRows?.length ? (
         <AgentScoreTable

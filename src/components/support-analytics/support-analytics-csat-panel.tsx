@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 
 type CsatPreset =
   | "today"
+  | "yesterday"
   | "this_week"
   | "last_week"
   | "this_month"
@@ -94,6 +95,7 @@ type DsatRow = {
 
 const PRESETS: { id: CsatPreset; label: string }[] = [
   { id: "today", label: "Today" },
+  { id: "yesterday", label: "Yesterday" },
   { id: "this_week", label: "This week" },
   { id: "last_week", label: "Last week" },
   { id: "this_month", label: "This month" },

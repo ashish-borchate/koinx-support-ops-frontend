@@ -30,9 +30,11 @@ import {
 import type { AgentPresenceDailySummary, PresenceDailyPayload } from "@/components/support-analytics/presence-daily-types";
 import { PresenceDetailDialog } from "@/components/support-analytics/presence-detail-dialog";
 import {
+  applyPresenceLiveTotals,
   AttendanceTimelineBar,
   formatDurationHm,
   formatIstClock,
+  useMinuteTicker,
   cardStatusDurationChips,
 } from "@/components/support-analytics/presence-attendance-shared";
 import { Input } from "@/components/ui/input";
@@ -111,16 +113,20 @@ export function SupportAnalyticsLiveAgentWorkload({
   const [cardSort, setCardSort] = useState<AgentCardSort>("name");
   const [cardFilter, setCardFilter] = useState<AgentCardFilter>("all");
 
+  const nowMs = useMinuteTicker();
+
   const workload = useQuery({
     queryKey: ["support-analytics", "live-agents", "list"],
     queryFn: () => api<LiveAgentWorkload>("/api/support-analytics/live/agents"),
     staleTime: STALE.operational,
+    refetchInterval: 60_000,
   });
 
   const presenceDaily = useQuery({
     queryKey: ["support-analytics", "presence-daily", dateIst],
     queryFn: () => api<PresenceDailyPayload>(`/api/support-analytics/presence/daily?dateIst=${dateIst}`),
     staleTime: STALE.operational,
+    refetchInterval: 60_000,
   });
 
   const data = workload.data;
@@ -275,6 +281,7 @@ export function SupportAnalyticsLiveAgentWorkload({
                     key={String(a.agentFreshdeskId)}
                     agent={a}
                     summary={detailAllowed ? summary : null}
+                    nowMs={nowMs}
                     attendanceAllowed={detailAllowed && Boolean(summary)}
                     onOpenAttendance={() => setDetailAgent(a)}
                     onOpenMetric={(metric) => openAgentExplorer(a, metric)}
@@ -293,6 +300,7 @@ export function SupportAnalyticsLiveAgentWorkload({
         }}
         agentName={detailAgent?.agentName ?? ""}
         summary={detailSummary}
+        livePresence={detailAgent?.presence ?? null}
         onViewTickets={
           detailAgent
             ? () => {
@@ -315,12 +323,14 @@ function AgentCardGrid({ children }: { children: ReactNode }) {
 function AgentWorkloadCard({
   agent,
   summary,
+  nowMs,
   attendanceAllowed,
   onOpenAttendance,
   onOpenMetric,
 }: {
   agent: LiveAgentRow;
   summary: AgentPresenceDailySummary | null;
+  nowMs: number;
   attendanceAllowed: boolean;
   onOpenAttendance: () => void;
   onOpenMetric: (metric: AgentMetricTab) => void;
@@ -328,16 +338,17 @@ function AgentWorkloadCard({
   const sinceLine = formatAgentPresenceCardSubtitle(agent.presence, "Asia/Kolkata");
   const stale = agent.presence?.stale ?? false;
   const statusLabel = resolvePresenceDisplayLabel(agent.presence);
-  const loginLabel = summary?.loginAt ? formatIstClock(summary.loginAt) : "—";
-  const logoutLabel = summary
-    ? (summary.stillLoggedIn ?? summary.stillOnline)
+  const liveSummary = summary ? applyPresenceLiveTotals(summary, nowMs, agent.presence) : null;
+  const loginLabel = liveSummary?.loginAt ? formatIstClock(liveSummary.loginAt) : "—";
+  const logoutLabel = liveSummary
+    ? (liveSummary.stillLoggedIn ?? liveSummary.stillOnline)
       ? "Still online"
-      : summary.logoutAt
-        ? formatIstClock(summary.logoutAt)
+      : liveSummary.logoutAt
+        ? formatIstClock(liveSummary.logoutAt)
         : "—"
     : "—";
   const overdueHot = agent.overdueResolution > 0;
-  const durationChips = summary ? cardStatusDurationChips(summary) : [];
+  const durationChips = liveSummary ? cardStatusDurationChips(liveSummary) : [];
   const hasDurations = durationChips.length > 0;
 
   const headerInner = (
@@ -432,7 +443,7 @@ function AgentWorkloadCard({
         />
       </div>
 
-      {summary && attendanceAllowed ? (
+      {liveSummary && attendanceAllowed ? (
         <div className="mt-auto border-t border-border/45 bg-background/25 px-4 py-3">
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div>
@@ -447,7 +458,7 @@ function AgentWorkloadCard({
             </div>
           </div>
           <div className="mt-3">
-            <AttendanceTimelineBar summary={summary} heightClass="h-1.5" showTicks={false} />
+            <AttendanceTimelineBar summary={liveSummary} heightClass="h-1.5" showTicks={false} />
           </div>
           {hasDurations ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] tabular-nums text-muted-foreground">

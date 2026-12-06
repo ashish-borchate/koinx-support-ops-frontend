@@ -1,6 +1,8 @@
-export type PeriodPreset = "this_week" | "last_week" | "this_month" | "last_month" | "custom";
+export type PeriodPreset = "today" | "yesterday" | "this_week" | "last_week" | "this_month" | "last_month" | "custom";
 
 export const PERIOD_PRESETS: { value: PeriodPreset; label: string }[] = [
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
   { value: "this_week", label: "This week" },
   { value: "last_week", label: "Last week" },
   { value: "this_month", label: "This month" },

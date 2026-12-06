@@ -64,9 +64,9 @@ export const COMPLETED_WORK_CATEGORIES: Record<
     { categoryKey: "agent_ack_completed", label: "Agent ack completed", countKey: "agentAckCompleted" },
   ],
   productFeedback: [
+    { categoryKey: "agent_shared", label: "Agent shared", countKey: "agentShared" },
     { categoryKey: "supervisor_reviewed", label: "Supervisor reviewed", countKey: "reviewed" },
     { categoryKey: "approved", label: "Approved", countKey: "approved" },
-    { categoryKey: "shared_in_slack", label: "Shared in Slack", countKey: "sharedInSlack" },
   ],
   tokenMigration: [
     { categoryKey: "migrations_recorded", label: "Migrations recorded", countKey: "recorded" },

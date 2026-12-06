@@ -1074,21 +1074,28 @@ function AgentPerformanceSection({
         action={workloadLabel ? <span className="text-xs text-muted-foreground">{workloadLabel}</span> : null}
       />
       <DataTableShell className="hidden md:block overflow-x-auto">
-        <table className="w-full min-w-[44rem] table-fixed text-sm">
+        <table className="w-full min-w-[52rem] table-fixed text-sm">
           <colgroup>
-            <col className="w-[24%]" />
-            <col className="w-[14%]" />
-            <col className="w-[12%]" />
-            <col className="w-[12%]" />
-            <col className="w-[28%]" />
+            <col className="w-[16%]" />
             <col className="w-[10%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[10%]" />
+            <col className="w-[12%]" />
+            <col className="w-[12%]" />
+            <col className="w-[4%]" />
           </colgroup>
           <thead className="border-b border-border/60 bg-muted/20 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2.5 font-medium">Agent</th>
               <th className="px-3 py-2.5 font-medium text-right">Overall KPI</th>
               <th className="px-3 py-2.5 font-medium text-right">Chats</th>
-              <th className="px-3 py-2.5 font-medium text-right">SLA</th>
+              <th className="px-3 py-2.5 font-medium text-right">CSAT</th>
+              <th className="px-3 py-2.5 font-medium text-right">QA</th>
+              <th className="px-3 py-2.5 font-medium text-right">ART</th>
+              <th className="px-3 py-2.5 font-medium text-right">Avg resolution</th>
               <th className="px-3 py-2.5 font-medium">Status</th>
               <th className="w-10 px-2 py-2.5 font-medium" aria-label="Expand" />
             </tr>
@@ -1096,7 +1103,7 @@ function AgentPerformanceSection({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+                <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">
                   {periodType === "monthly" ? "No active agents to display." : "No active agents to display."}
                 </td>
               </tr>
@@ -1104,6 +1111,7 @@ function AgentPerformanceSection({
             {rows.map((row) => {
               const status = agentStatus(row, scoringConfig, periodType);
               const expanded = expandedId === row.id;
+              const qaScore = qaByAgent[row.agentId];
               return (
                 <Fragment key={row.id}>
                   <tr
@@ -1133,7 +1141,18 @@ function AgentPerformanceSection({
                       {row.hasKpiData ? formatNumber(row.ticketsHandled.value, 0) : "—"}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-foreground">
-                      {!row.hasKpiData || row.slaPercent.value == null ? "—" : `${formatNumber(row.slaPercent.value, 1)}%`}
+                      {!row.hasKpiData || row.csatPercent.value == null
+                        ? "—"
+                        : `${formatNumber(row.csatPercent.value, 1)}%`}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-foreground">
+                      {qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-foreground">
+                      {row.hasKpiData ? formatDurationHours(row.averageResponseHours?.value) : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-foreground">
+                      {row.hasKpiData ? formatDurationHours(row.resolutionHours.value) : "—"}
                     </td>
                     <td className={cn("px-3 py-2 text-xs font-medium", status.className)}>{status.label}</td>
                     <td className="px-2 py-2">
@@ -1146,7 +1165,7 @@ function AgentPerformanceSection({
                     </td>
                   </tr>
                   <tr className="border-t border-border/40 bg-muted/20">
-                    <td colSpan={6} className="p-0">
+                    <td colSpan={9} className="p-0">
                       <div
                         className={cn(
                           "grid motion-safe:transition-[grid-template-rows] motion-safe:duration-200",
@@ -1157,7 +1176,7 @@ function AgentPerformanceSection({
                           <AgentBreakdown
                             row={row}
                             scoringConfig={scoringConfig}
-                            qaScore={qaByAgent[row.agentId] ?? null}
+                            qaScore={qaScore ?? null}
                             canAddKpi={canAddKpi}
                             onAddKpi={() => onAddKpi(row.agentId)}
                             className="px-3 py-3"
@@ -1188,9 +1207,9 @@ function AgentPerformanceSection({
                   <p className="font-medium text-foreground">{row.agentName}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {row.hasKpiData
-                      ? `${formatNumber(row.ticketsHandled.value, 0)} chats · SLA ${
-                          row.slaPercent.value == null ? "N/A" : `${formatNumber(row.slaPercent.value, 1)}%`
-                        }`
+                      ? `${formatNumber(row.ticketsHandled.value, 0)} chats · CSAT ${
+                          row.csatPercent.value == null ? "N/A" : `${formatNumber(row.csatPercent.value, 1)}%`
+                        } · QA ${qaByAgent[row.agentId] != null ? formatNumber(qaByAgent[row.agentId], 1) : "N/A"}`
                       : "No KPI data entered"}
                   </p>
                 </div>

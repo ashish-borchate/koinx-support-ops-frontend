@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { Download, Info, Upload } from "lucide-react";
 import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
+import { CallAnalyticsComparePanel } from "@/components/call-analytics-compare-panel";
 import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -340,7 +341,7 @@ export function CallAnalyticsPage() {
   const [from, setFrom] = useState(yesterday);
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [mainTab, setMainTab] = useState<"team" | "agent">("team");
+  const [mainTab, setMainTab] = useState<"team" | "agent" | "compare">("team");
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
@@ -384,6 +385,7 @@ export function CallAnalyticsPage() {
 
   const metricsQs = useMemo(() => {
     const p = new URLSearchParams({ from, to });
+    if (mainTab === "compare") return p.toString();
     const chartView = mainTab === "agent" ? agentChartView : teamChartView;
     if (chartView === "day") p.set("chartDate", chartDay);
     if (chartView === "hour_across") p.set("chartHour", chartHour);
@@ -403,6 +405,7 @@ export function CallAnalyticsPage() {
       api<{ team: TeamMetrics; chart: ChartSeries; agents: AgentMetrics[] }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
     placeholderData: keepPreviousData,
+    enabled: mainTab !== "compare",
   });
 
   const callSearchTrim = callSearch.trim();
@@ -478,6 +481,7 @@ export function CallAnalyticsPage() {
       </p>
 
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+        {mainTab !== "compare" ? (
         <Input
           className="min-w-0 bg-card md:min-w-[12rem] md:flex-1"
           placeholder="Search customer phone, agent name, or number"
@@ -485,49 +489,58 @@ export function CallAnalyticsPage() {
           onChange={(e) => setCallSearch(e.target.value)}
           aria-label="Search calls"
         />
-        <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
-          <SelectTrigger className="h-9 w-full bg-card md:w-[10.5rem]">
-            <SelectValue>{PRESET_LABELS[preset]}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="yesterday">Yesterday</SelectItem>
-            <SelectItem value="this_week">This week</SelectItem>
-            <SelectItem value="last_week">Last week</SelectItem>
-            <SelectItem value="this_month">This month</SelectItem>
-            <SelectItem value="last_month">Last month</SelectItem>
-            <SelectItem value="custom">Custom range</SelectItem>
-          </SelectContent>
-        </Select>
-        {preset === "custom" ? (
-          <>
-            <IstDatePicker
-              value={from}
-              onChange={(v) => {
-                setFrom(v);
-                setPreset("custom");
-              }}
-              className="h-9 w-full bg-card md:w-[10.5rem]"
-            />
-            <span className="hidden text-muted-foreground md:inline" aria-hidden>
-              →
-            </span>
-            <IstDatePicker
-              value={to}
-              onChange={(v) => {
-                setTo(v);
-                setPreset("custom");
-              }}
-              className="h-9 w-full bg-card md:w-[10.5rem]"
-            />
-          </>
         ) : (
-          <div
-            className="flex h-9 w-full items-center rounded-md border border-input bg-card px-3 text-sm tabular-nums text-muted-foreground md:w-auto"
-            title="Date range (IST)"
-          >
-            {dateRangeLabel}
-          </div>
+          <p className="text-sm text-muted-foreground md:flex-1">
+            Comparison uses its own date range on the Compare tab.
+          </p>
         )}
+        {mainTab !== "compare" ? (
+          <>
+            <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
+              <SelectTrigger className="h-9 w-full bg-card md:w-[10.5rem]">
+                <SelectValue>{PRESET_LABELS[preset]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
+                <SelectItem value="this_week">This week</SelectItem>
+                <SelectItem value="last_week">Last week</SelectItem>
+                <SelectItem value="this_month">This month</SelectItem>
+                <SelectItem value="last_month">Last month</SelectItem>
+                <SelectItem value="custom">Custom range</SelectItem>
+              </SelectContent>
+            </Select>
+            {preset === "custom" ? (
+              <>
+                <IstDatePicker
+                  value={from}
+                  onChange={(v) => {
+                    setFrom(v);
+                    setPreset("custom");
+                  }}
+                  className="h-9 w-full bg-card md:w-[10.5rem]"
+                />
+                <span className="hidden text-muted-foreground md:inline" aria-hidden>
+                  →
+                </span>
+                <IstDatePicker
+                  value={to}
+                  onChange={(v) => {
+                    setTo(v);
+                    setPreset("custom");
+                  }}
+                  className="h-9 w-full bg-card md:w-[10.5rem]"
+                />
+              </>
+            ) : (
+              <div
+                className="flex h-9 w-full items-center rounded-md border border-input bg-card px-3 text-sm tabular-nums text-muted-foreground md:w-auto"
+                title="Date range (IST)"
+              >
+                {dateRangeLabel}
+              </div>
+            )}
+          </>
+        ) : null}
         {canUpload ? (
           <Button size="sm" className="h-9 gap-1.5 w-full md:w-auto" onClick={() => setUploadOpen(true)}>
             <Upload className="size-4" />
@@ -536,7 +549,7 @@ export function CallAnalyticsPage() {
         ) : null}
       </div>
 
-      {callSearchTrim.length >= 3 ? (
+      {mainTab !== "compare" && callSearchTrim.length >= 3 ? (
         <section className="rounded-lg border bg-card">
           {callsSearchQ.isLoading ? (
             <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>
@@ -584,6 +597,7 @@ export function CallAnalyticsPage() {
             [
               { id: "team" as const, label: "Team" },
               { id: "agent" as const, label: "Agent" },
+              { id: "compare" as const, label: "Compare" },
             ] as const
           ).map((mode) => (
             <button
@@ -757,6 +771,12 @@ export function CallAnalyticsPage() {
               />
             </div>
           )}
+          </div>
+        ) : null}
+
+        {mainTab === "compare" ? (
+          <div className="mt-4">
+            <CallAnalyticsComparePanel />
           </div>
         ) : null}
       </div>

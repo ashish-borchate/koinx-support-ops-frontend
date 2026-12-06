@@ -16,13 +16,13 @@ import { STALE } from "@/lib/query-client";
 
 type TeamMetrics = {
   inboundAnswerRate: number | null;
-  inboundMissed: number;
+  missed: number;
   openCallbacks: number;
   callbacksDone: number;
-  callbackRate: number | null;
-  avgTimeToCallbackLabel: string | null;
-  ivrDropRate: number | null;
-  outboundTotal: number;
+  teamCallbackRate: number | null;
+  avgTimeToCallbackSec: number | null;
+  ivrAbandoned: number;
+  totalOutbound: number;
   outboundConnectRate: number | null;
 };
 
@@ -30,13 +30,13 @@ type AgentMetrics = {
   agentPhone: string;
   agentName: string;
   outbound: number;
-  meaningful: number;
-  avgTalkTimeLabel: string | null;
+  meaningful?: number;
+  avgTalkTimeSec: number | null;
   inboundAnswerRate: number | null;
-  inboundMissed: number;
+  missed: number;
   agentCallbackRate: number | null;
-  avgTimeToCallbackLabel: string | null;
-  earlyHangUp: number;
+  avgTimeToCallbackSec: number | null;
+  shortCalls: number;
 };
 
 type CompareMode = "team_agent" | "agent_agent";
@@ -65,6 +65,14 @@ function lastMonthRange() {
 
 function fmtRate(v: number | null) {
   return v != null ? `${v}%` : "—";
+}
+
+function fmtDuration(sec: number | null) {
+  if (sec == null) return "—";
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}m ${s}s`;
 }
 
 function applyDatePreset(
@@ -119,36 +127,26 @@ type CompareRow = {
 const COMPARE_ROWS: CompareRow[] = [
   {
     label: "Outbound calls",
-    leftTeam: (t) => formatNumber(t.outboundTotal, 0),
+    leftTeam: (t) => formatNumber(t.totalOutbound, 0),
     leftAgent: (a) => formatNumber(a.outbound, 0),
-    rightTeam: (t) => formatNumber(t.outboundTotal, 0),
+    rightTeam: (t) => formatNumber(t.totalOutbound, 0),
     rightAgent: (a) => formatNumber(a.outbound, 0),
-    leftNumTeam: (t) => t.outboundTotal,
+    leftNumTeam: (t) => t.totalOutbound,
     leftNumAgent: (a) => a.outbound,
-    rightNumTeam: (t) => t.outboundTotal,
+    rightNumTeam: (t) => t.totalOutbound,
     rightNumAgent: (a) => a.outbound,
     delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
   {
-    label: "Meaningful conversations",
-    leftTeam: () => "—",
-    leftAgent: (a) => formatNumber(a.meaningful, 0),
-    rightTeam: () => "—",
-    rightAgent: (a) => formatNumber(a.meaningful, 0),
-    leftNumAgent: (a) => a.meaningful,
-    rightNumAgent: (a) => a.meaningful,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
-  },
-  {
     label: "Missed calls",
-    leftTeam: (t) => formatNumber(t.inboundMissed, 0),
-    leftAgent: (a) => formatNumber(a.inboundMissed, 0),
-    rightTeam: (t) => formatNumber(t.inboundMissed, 0),
-    rightAgent: (a) => formatNumber(a.inboundMissed, 0),
-    leftNumTeam: (t) => t.inboundMissed,
-    leftNumAgent: (a) => a.inboundMissed,
-    rightNumTeam: (t) => t.inboundMissed,
-    rightNumAgent: (a) => a.inboundMissed,
+    leftTeam: (t) => formatNumber(t.missed, 0),
+    leftAgent: (a) => formatNumber(a.missed, 0),
+    rightTeam: (t) => formatNumber(t.missed, 0),
+    rightAgent: (a) => formatNumber(a.missed, 0),
+    leftNumTeam: (t) => t.missed,
+    leftNumAgent: (a) => a.missed,
+    rightNumTeam: (t) => t.missed,
+    rightNumAgent: (a) => a.missed,
     delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
   {
@@ -166,10 +164,10 @@ const COMPARE_ROWS: CompareRow[] = [
     rightAgent: () => "—",
   },
   {
-    label: "IVR drop rate",
-    leftTeam: (t) => fmtRate(t.ivrDropRate),
+    label: "IVR abandoned",
+    leftTeam: (t) => formatNumber(t.ivrAbandoned, 0),
     leftAgent: () => "—",
-    rightTeam: (t) => fmtRate(t.ivrDropRate),
+    rightTeam: (t) => formatNumber(t.ivrAbandoned, 0),
     rightAgent: () => "—",
   },
   {
@@ -181,26 +179,26 @@ const COMPARE_ROWS: CompareRow[] = [
   },
   {
     label: "Callback rate",
-    leftTeam: (t) => fmtRate(t.callbackRate),
+    leftTeam: (t) => fmtRate(t.teamCallbackRate),
     leftAgent: (a) => fmtRate(a.agentCallbackRate),
-    rightTeam: (t) => fmtRate(t.callbackRate),
+    rightTeam: (t) => fmtRate(t.teamCallbackRate),
     rightAgent: (a) => fmtRate(a.agentCallbackRate),
   },
   {
     label: "Avg time to callback",
-    leftTeam: (t) => t.avgTimeToCallbackLabel ?? "—",
-    leftAgent: (a) => a.avgTimeToCallbackLabel ?? "—",
-    rightTeam: (t) => t.avgTimeToCallbackLabel ?? "—",
-    rightAgent: (a) => a.avgTimeToCallbackLabel ?? "—",
+    leftTeam: (t) => fmtDuration(t.avgTimeToCallbackSec),
+    leftAgent: (a) => fmtDuration(a.avgTimeToCallbackSec),
+    rightTeam: (t) => fmtDuration(t.avgTimeToCallbackSec),
+    rightAgent: (a) => fmtDuration(a.avgTimeToCallbackSec),
   },
   {
-    label: "Early hang-up",
+    label: "Short calls",
     leftTeam: () => "—",
-    leftAgent: (a) => formatNumber(a.earlyHangUp, 0),
+    leftAgent: (a) => formatNumber(a.shortCalls, 0),
     rightTeam: () => "—",
-    rightAgent: (a) => formatNumber(a.earlyHangUp, 0),
-    leftNumAgent: (a) => a.earlyHangUp,
-    rightNumAgent: (a) => a.earlyHangUp,
+    rightAgent: (a) => formatNumber(a.shortCalls, 0),
+    leftNumAgent: (a) => a.shortCalls,
+    rightNumAgent: (a) => a.shortCalls,
     delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
 ];
@@ -227,15 +225,14 @@ function AgentSelect({
 }) {
   const safeValue = value && agents.some((a) => a.agentPhone === value) ? value : agents[0]?.agentPhone ?? "";
   if (!agents.length) {
-    return <p className="text-sm text-muted-foreground">No agents in this date range.</p>;
+    return <span className="text-sm text-muted-foreground">No agents in range</span>;
   }
   if (agents.length === 1) {
-    return <p className="text-sm font-medium">{agents[0]!.agentName}</p>;
+    return <span className="text-sm font-medium">{agents[0]!.agentName}</span>;
   }
-  if (!safeValue) return null;
   return (
-    <Select value={safeValue} onValueChange={onChange}>
-      <SelectTrigger className={className ?? "h-9 w-full min-w-[12rem] max-w-md bg-card"}>
+    <Select value={safeValue || undefined} onValueChange={onChange}>
+      <SelectTrigger className={className ?? "h-9 w-full min-w-[10rem] max-w-md bg-card"}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -288,39 +285,22 @@ export function CallAnalyticsComparePanel() {
   const agentA = agents.find((a) => a.agentPhone === agentLeft) ?? null;
   const agentB = agents.find((a) => a.agentPhone === agentRight) ?? null;
 
-  const leftLabel = useMemo(() => {
-    if (mode === "team_agent") return "Team (all)";
-    return agentA?.agentName ?? "Agent A";
-  }, [agentA?.agentName, mode]);
-
-  const rightLabel = useMemo(() => {
-    if (mode === "team_agent") return agentB?.agentName ?? "Agent";
-    return agentB?.agentName ?? "Agent B";
-  }, [agentB?.agentName, mode]);
+  const leftHeader = mode === "team_agent" ? "Team (all calls)" : agentA?.agentName ?? "Agent A";
+  const rightHeader = agentB?.agentName ?? "Agent";
 
   const tableRows = useMemo(() => {
     if (!team) return [];
     const leftIsTeam = mode === "team_agent";
-    const rightIsTeam = false;
     return COMPARE_ROWS.map((row) => {
-      const leftText = leftIsTeam
-        ? row.leftTeam(team)
-        : agentA
-          ? row.leftAgent(agentA)
-          : "—";
-      const rightText = rightIsTeam
-        ? row.rightTeam(team)
-        : agentB
-          ? row.rightAgent(agentB)
-          : "—";
+      const leftText = leftIsTeam ? row.leftTeam(team) : agentA ? row.leftAgent(agentA) : "—";
+      const rightText = agentB ? row.rightAgent(agentB) : "—";
 
       let leftNum: number | null = null;
       let rightNum: number | null = null;
       if (row.delta) {
         if (leftIsTeam && row.leftNumTeam) leftNum = row.leftNumTeam(team);
         else if (!leftIsTeam && agentA && row.leftNumAgent) leftNum = row.leftNumAgent(agentA);
-        if (rightIsTeam && row.rightNumTeam) rightNum = row.rightNumTeam(team);
-        else if (!rightIsTeam && agentB && row.rightNumAgent) rightNum = row.rightNumAgent(agentB);
+        if (agentB && row.rightNumAgent) rightNum = row.rightNumAgent(agentB);
       }
 
       const deltaText = row.delta && leftNum != null && rightNum != null ? row.delta(leftNum, rightNum) : "—";
@@ -329,15 +309,17 @@ export function CallAnalyticsComparePanel() {
     });
   }, [agentA, agentB, mode, team]);
 
+  const metricsLoading = metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data);
+
   return (
     <div className="space-y-4">
       <SectionHeader title="Compare" />
       <p className="text-sm text-muted-foreground">
-        Side-by-side metrics for the comparison period below (independent of Team / Agent tab dates).
+        Side-by-side metrics for the period below (independent of Team / Agent tab dates).
       </p>
 
-      <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 md:flex-row md:flex-wrap md:items-center">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Period</span>
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 md:flex-row md:flex-wrap md:items-center">
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground shrink-0">Period</span>
         <Select value={preset} onValueChange={(v) => applyDatePreset(v as DatePreset, setPreset, setFrom, setTo)}>
           <SelectTrigger className="h-9 w-full bg-background md:w-[10.5rem]">
             <SelectValue>{PRESET_LABELS[preset]}</SelectValue>
@@ -361,9 +343,7 @@ export function CallAnalyticsComparePanel() {
               }}
               className="h-9 w-full bg-background md:w-[10.5rem]"
             />
-            <span className="hidden text-muted-foreground md:inline" aria-hidden>
-              →
-            </span>
+            <span className="hidden text-muted-foreground md:inline">→</span>
             <IstDatePicker
               value={to}
               onChange={(v) => {
@@ -378,49 +358,49 @@ export function CallAnalyticsComparePanel() {
             {dateLabel}
           </div>
         )}
-      </div>
 
-      <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3 md:flex-row md:flex-wrap md:items-end">
-        <div className="space-y-1.5">
-          <span className="text-xs text-muted-foreground">Comparison type</span>
-          <Select value={mode} onValueChange={(v) => setMode(v as CompareMode)}>
-            <SelectTrigger className="h-9 w-full bg-card md:w-[14rem]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="team_agent">Team vs agent</SelectItem>
-              <SelectItem value="agent_agent">Agent vs agent</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <span className="hidden h-6 w-px bg-border md:block" aria-hidden />
+
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground shrink-0">Comparison</span>
+        <Select value={mode} onValueChange={(v) => setMode(v as CompareMode)}>
+          <SelectTrigger className="h-9 w-full bg-background md:w-[14rem]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="team_agent">Team vs agent</SelectItem>
+            <SelectItem value="agent_agent">Agent vs agent</SelectItem>
+          </SelectContent>
+        </Select>
+
         {mode === "agent_agent" ? (
-          <div className="space-y-1.5">
-            <span className="text-xs text-muted-foreground">Left column</span>
-            <AgentSelect agents={agents} value={agentLeft} onChange={setAgentLeft} placeholder="First agent" />
-          </div>
-        ) : (
-          <div className="space-y-1.5">
-            <span className="text-xs text-muted-foreground">Left column</span>
-            <p className="flex h-9 items-center text-sm font-medium">Team (all calls)</p>
-          </div>
-        )}
-        <div className="space-y-1.5">
-          <span className="text-xs text-muted-foreground">Right column</span>
-          <AgentSelect agents={agents} value={agentRight} onChange={setAgentRight} placeholder="Compare agent" />
-        </div>
+          <AgentSelect
+            agents={agents}
+            value={agentLeft}
+            onChange={setAgentLeft}
+            placeholder="First agent"
+            className="h-9 w-full md:w-[12rem]"
+          />
+        ) : null}
+        <AgentSelect
+          agents={agents}
+          value={agentRight}
+          onChange={setAgentRight}
+          placeholder="Compare agent"
+          className="h-9 w-full md:w-[12rem]"
+        />
       </div>
 
-      {metricsQ.isLoading ? <LoadingBlock /> : null}
+      {metricsLoading ? <LoadingBlock label="Loading comparison…" /> : null}
       {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
 
-      {team && tableRows.length ? (
+      {team && tableRows.length && !metricsLoading ? (
         <div className="overflow-auto rounded-lg border bg-card">
           <table className="w-full min-w-[32rem] text-sm">
             <thead>
               <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
                 <th className="px-4 py-2.5 font-medium">Metric</th>
-                <th className="px-4 py-2.5 font-medium">{leftLabel}</th>
-                <th className="px-4 py-2.5 font-medium">{rightLabel}</th>
+                <th className="px-4 py-2.5 font-medium">{leftHeader}</th>
+                <th className="px-4 py-2.5 font-medium">{rightHeader}</th>
                 <th className="px-4 py-2.5 font-medium">Δ (right − left)</th>
               </tr>
             </thead>
@@ -436,7 +416,7 @@ export function CallAnalyticsComparePanel() {
             </tbody>
           </table>
         </div>
-      ) : !metricsQ.isLoading && !metricsQ.isError ? (
+      ) : !metricsLoading && !metricsQ.isError ? (
         <p className="text-sm text-muted-foreground">No data for this period. Adjust the date range or upload CDR.</p>
       ) : null}
     </div>

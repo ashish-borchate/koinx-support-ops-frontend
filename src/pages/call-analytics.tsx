@@ -27,6 +27,7 @@ import {
   CallAnalyticsAgentMappingsDialog,
   CallAnalyticsUnmappedMappingsBanner,
 } from "@/components/call-analytics-agent-mappings-dialog";
+import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -614,7 +615,17 @@ export function CallAnalyticsPage() {
 
   const mappedPhoneQ = useQuery({
     queryKey: ["call-analytics-mapped-phone"],
-    queryFn: () => api<{ phone: string | null; canClickToCall: boolean }>("/api/call-analytics/me/mapped-phone"),
+    queryFn: () =>
+      api<{
+        agentPhone: string | null;
+        phone: string | null;
+        canClickToCall: boolean;
+        callerIds?: string[];
+        defaultCallerId?: string | null;
+      }>("/api/call-analytics/me/mapped-phone").then((d) => ({
+        ...d,
+        phone: d.agentPhone ?? d.phone ?? null,
+      })),
     staleTime: STALE.operational,
     enabled: mainTab !== "compare",
   });
@@ -874,6 +885,9 @@ export function CallAnalyticsPage() {
                 <CallAnalyticsExotelSyncPanel status={exotelSyncQ.data} />
               </PopoverContent>
             </Popover>
+            {mappedPhoneQ.data?.canClickToCall && !readOnly ? (
+              <CallAnalyticsMakeCallButton dialBlockedReason={dialBlockedReason} />
+            ) : null}
             {canManageMappings ? (
               <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => openAgentMappings()}>
                 Exotel mappings

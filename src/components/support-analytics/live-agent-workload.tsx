@@ -60,7 +60,7 @@ type LiveAgentWorkload = {
 
 type AgentMetricTab = LiveWorkloadMetricKey;
 
-type AgentCardSort = "name" | "overdue" | "backlog" | "status";
+type AgentCardSort = "name" | "overdue" | "open" | "status";
 type AgentCardFilter = "all" | "overdue" | "late_login";
 
 const STATUS_SORT_RANK: Record<string, number> = {
@@ -157,7 +157,7 @@ export function SupportAnalyticsLiveAgentWorkload({
     const sorted = [...rows];
     sorted.sort((a, b) => {
       if (cardSort === "overdue") return b.overdueResolution - a.overdueResolution || a.agentName.localeCompare(b.agentName);
-      if (cardSort === "backlog") return b.backlog - a.backlog || a.agentName.localeCompare(b.agentName);
+      if (cardSort === "open") return b.statusOpen - a.statusOpen || a.agentName.localeCompare(b.agentName);
       if (cardSort === "status") {
         const ra = statusSortRank(resolvePresenceDisplayLabel(a.presence));
         const rb = statusSortRank(resolvePresenceDisplayLabel(b.presence));
@@ -168,21 +168,24 @@ export function SupportAnalyticsLiveAgentWorkload({
     return sorted;
   }, [data?.agents, cardFilter, cardSort, presenceDaily.data]);
 
-  function openAgentExplorer(agent: LiveAgentRow, initialMetric: AgentMetricTab = "backlog") {
+  function openAgentExplorer(agent: LiveAgentRow, initialMetric: AgentMetricTab = "open") {
     const tabs = agentFilterTabs(agent);
     const initialTabKey = workloadMetricTabKey(initialMetric);
     const tab = tabs.find((t) => t.key === initialTabKey) ?? tabs[0];
+    const baseQuery = {
+      responderFreshdeskId: agentFreshdeskIdParam(agent.agentFreshdeskId),
+      limit: "500",
+    };
     onExplore({
       source: "live",
       title: agent.agentName,
       exportFileName: `live-agent-${agentFreshdeskIdParam(agent.agentFreshdeskId)}.csv`,
       filterTabs: tabs,
-      initialTabKey: tab?.key ?? "backlog",
+      initialTabKey: tab?.key ?? "open",
       queryParams:
         tab?.queryParams ?? {
-          kind: "backlog",
-          responderFreshdeskId: agentFreshdeskIdParam(agent.agentFreshdeskId),
-          limit: "500",
+          kind: "open",
+          ...baseQuery,
         },
       initialGroupFreshdeskId: "all",
     });
@@ -230,7 +233,7 @@ export function SupportAnalyticsLiveAgentWorkload({
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
               <SelectItem value="overdue">Overdue (high first)</SelectItem>
-              <SelectItem value="backlog">Open (high first)</SelectItem>
+              <SelectItem value="open">Open (high first)</SelectItem>
               <SelectItem value="status">Status</SelectItem>
             </SelectContent>
           </Select>
@@ -418,8 +421,8 @@ function AgentWorkloadCard({
           icon={<Inbox className="size-3 text-sky-600 dark:text-sky-400" aria-hidden />}
           dotClass="bg-sky-500"
           label="Open"
-          value={formatNumber(agent.backlog)}
-          onClick={() => onOpenMetric("backlog")}
+          value={formatNumber(agent.statusOpen)}
+          onClick={() => onOpenMetric("open")}
         />
         <WorkloadMetric
           icon={<Clock className="size-3 text-amber-600 dark:text-amber-400" aria-hidden />}

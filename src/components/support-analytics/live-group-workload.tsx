@@ -43,8 +43,8 @@ function openGroupExplorer(
     title: group.groupName,
     exportFileName: `live-group-${groupParam}.csv`,
     filterTabs: tabs,
-    initialTabKey: tab?.key ?? "backlog",
-    queryParams: tab?.queryParams ?? { kind: "backlog", ...base },
+    initialTabKey: tab?.key ?? "open",
+    queryParams: tab?.queryParams ?? { kind: "open", ...base },
     initialGroupFreshdeskId: groupParam,
   });
 }
@@ -87,16 +87,14 @@ export function SupportAnalyticsLiveGroupWorkload({
             <div className="overflow-x-auto rounded-xl border border-border bg-card">
               <table className="w-full table-fixed text-sm">
                 <colgroup>
-                  <col className="w-[28%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[18%]" />
+                  <col className="w-[34%]" />
+                  <col className="w-[22%]" />
+                  <col className="w-[22%]" />
+                  <col className="w-[22%]" />
                 </colgroup>
                 <thead>
                   <tr className="border-b border-border bg-muted/30 text-left text-[11px] text-muted-foreground">
                     <th className="px-3 py-2 font-medium">Group</th>
-                    <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Open</th>
                     <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Open</th>
                     <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Waiting on Customer</th>
                     <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Overdue</th>
@@ -113,7 +111,7 @@ export function SupportAnalyticsLiveGroupWorkload({
                               type="button"
                               className="min-w-0 truncate text-left font-medium hover:underline"
                               title={g.groupName}
-                              onClick={() => openGroupExplorer(onExplore, g, "backlog")}
+                              onClick={() => openGroupExplorer(onExplore, g, "open")}
                             >
                               {g.groupName}
                             </button>
@@ -166,7 +164,6 @@ function MetricCells({
 }) {
   return (
     <>
-      <MetricCell value={counts.backlog} onClick={() => onMetric("backlog")} />
       <MetricCell value={counts.statusOpen} onClick={() => onMetric("open")} />
       <MetricCell value={counts.waitingOnCustomer} onClick={() => onMetric("waiting")} />
       <MetricCell value={counts.overdueResolution} onClick={() => onMetric("overdue")} tone="warn" />

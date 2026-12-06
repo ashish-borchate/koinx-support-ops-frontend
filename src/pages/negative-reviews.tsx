@@ -64,6 +64,7 @@ type ReviewRow = {
   coachingNotes: string;
   acknowledgedByAgent: boolean;
   reviewDate: string;
+  supervisorReviewPending?: boolean;
   linkedCoaching?: { id: string; status: string; href: string } | null;
   actions?: { edit: boolean; markCoachingDone: boolean; acknowledge: boolean };
 };
@@ -716,7 +717,11 @@ export function NrTrackerPage() {
                 <td className="px-3 py-3 whitespace-nowrap">{row.softSkillsMissing ? "Yes" : "No"}</td>
                 <td className="px-3 py-3 whitespace-nowrap">{row.coachingNeeded ? "Yes" : "No"}</td>
                 <td className="px-3 py-3 whitespace-nowrap">
-                  <StatusPill value={row.coachingStatus} />
+                  {row.supervisorReviewPending ? (
+                    <StatusBadge value="Supervisor pending" className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100" />
+                  ) : (
+                    <StatusPill value={row.coachingStatus} />
+                  )}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap">{row.acknowledgedByAgent ? "Yes" : "No"}</td>
                 <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{row.reviewDate}</td>
@@ -805,8 +810,16 @@ function ReviewFormDialog({
     setReviewDate("");
   }, [open, initial]);
 
+  const pendingSupervisorReview = Boolean(editId && initial?.supervisorReviewPending);
+  const rootCauseBlocksPendingCompletion = pendingSupervisorReview && rootCause === "Other";
+
   const save = useMutation({
     mutationFn: () => {
+      if (rootCauseBlocksPendingCompletion) {
+        throw new Error(
+          "Select a root cause other than Other to complete supervisor review of this DSAT record.",
+        );
+      }
       const body = {
         ticketDate,
         ticketNumber,
@@ -900,6 +913,11 @@ function ReviewFormDialog({
                 ))}
               </SelectContent>
             </Select>
+            {rootCauseBlocksPendingCompletion ? (
+              <p className="text-xs text-amber-800 dark:text-amber-200">
+                This DSAT was auto-created from CSAT. Choose a specific root cause (not Other) before saving.
+              </p>
+            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -969,7 +987,11 @@ function ReviewFormDialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="button" onClick={() => save.mutate()} disabled={save.isPending}>
+          <Button
+            type="button"
+            onClick={() => save.mutate()}
+            disabled={save.isPending || rootCauseBlocksPendingCompletion}
+          >
             Save
           </Button>
         </DialogFooter>
@@ -1077,7 +1099,9 @@ function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
                     <div className="flex items-center justify-between gap-4 px-4 py-3">
                       <dt className="shrink-0 text-sm text-muted-foreground">Coaching status</dt>
                       <dd className="m-0 shrink-0 text-right">
-                        {item.linkedCoaching ? (
+                        {item.supervisorReviewPending ? (
+                          <StatusBadge value="Supervisor pending" className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100" />
+                        ) : item.linkedCoaching ? (
                           <Link className="text-sm font-medium text-primary hover:underline" to={item.linkedCoaching.href}>
                             {item.linkedCoaching.status} →
                           </Link>

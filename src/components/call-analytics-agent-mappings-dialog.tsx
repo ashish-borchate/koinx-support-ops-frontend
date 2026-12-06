@@ -313,8 +313,10 @@ export function CallAnalyticsUnmappedMappingsBanner({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm">
       <p>
-        <span className="font-medium">{formatNumber(n, 0)} Exotel numbers</span> not mapped to Hub users. My
-        Dashboard, click-to-call, and QA Review need these links.
+        <button type="button" className="font-medium underline underline-offset-2" onClick={onOpenMappings}>
+          {formatNumber(n, 0)} Exotel numbers not mapped
+        </button>
+        <span className="text-muted-foreground"> — link Hub users for My Dashboard, click-to-call, and QA Review.</span>
       </p>
       <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" onClick={onOpenMappings}>
         Open mappings

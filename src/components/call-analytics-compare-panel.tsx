@@ -1,11 +1,84 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, GitCompare, Users, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ErrorBlock, LoadingBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
+import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { formatNumber } from "@/lib/format";
+import { api } from "@/lib/api";
+import {
+  addDays,
+  currentWeekStart,
+  formatNumber,
+  lastCompletedWeekStart,
+  monthKey,
+  previousMonthKey,
+} from "@/lib/format";
+import { STALE } from "@/lib/query-client";
+
+type DatePreset = "yesterday" | "this_week" | "last_week" | "this_month" | "last_month" | "custom";
+
+const PRESET_LABELS: Record<DatePreset, string> = {
+  yesterday: "Yesterday",
+  this_week: "This week",
+  last_week: "Last week",
+  this_month: "This month",
+  last_month: "Last month",
+  custom: "Custom range",
+};
+
+function calendarDateIst(d = new Date()) {
+  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function lastMonthRange() {
+  const mk = previousMonthKey(monthKey());
+  const [y, m] = mk.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y!, m!, 0)).getUTCDate();
+  return { from: `${mk}-01`, to: `${mk}-${String(lastDay).padStart(2, "0")}` };
+}
+
+function applyDatePreset(
+  p: DatePreset,
+  setPreset: (v: DatePreset) => void,
+  setFrom: (v: string) => void,
+  setTo: (v: string) => void,
+) {
+  setPreset(p);
+  const y = addDays(calendarDateIst(), -1);
+  if (p === "yesterday") {
+    setFrom(y);
+    setTo(y);
+    return;
+  }
+  if (p === "this_week") {
+    const weekStart = currentWeekStart();
+    const today = calendarDateIst();
+    setFrom(weekStart);
+    setTo(today < weekStart ? weekStart : today);
+    return;
+  }
+  if (p === "last_week") {
+    const w = lastCompletedWeekStart();
+    setFrom(w);
+    setTo(addDays(w, 6));
+    return;
+  }
+  if (p === "this_month") {
+    const monthStart = `${monthKey()}-01`;
+    const today = calendarDateIst();
+    setFrom(monthStart);
+    setTo(today < monthStart ? monthStart : today);
+    return;
+  }
+  if (p === "last_month") {
+    const r = lastMonthRange();
+    setFrom(r.from);
+    setTo(r.to);
+  }
+}
 
 type TeamMetrics = {
   inboundAnswerRate: number | null;
@@ -253,26 +326,36 @@ export function CallAnalyticsCompareSheet({
   open,
   onOpenChange,
   context,
-  rangeLabel,
-  team,
-  agents,
   initialAgentPhone,
-  loading,
-  errorMessage,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   context: "team" | "agent";
-  rangeLabel: string;
-  team?: TeamMetrics;
-  agents: AgentMetrics[];
   initialAgentPhone?: string;
-  loading?: boolean;
-  errorMessage?: string | null;
 }) {
+  const [preset, setPreset] = useState<DatePreset>("last_month");
+  const [from, setFrom] = useState(() => lastMonthRange().from);
+  const [to, setTo] = useState(() => lastMonthRange().to);
   const [mode, setMode] = useState<CompareMode>(context === "team" ? "team_agent" : "agent_agent");
   const [agentLeft, setAgentLeft] = useState("");
   const [agentRight, setAgentRight] = useState("");
+
+  const rangeLabel = from === to ? from : `${from} → ${to}`;
+
+  const metricsQ = useQuery({
+    queryKey: ["call-analytics-metrics-compare", from, to],
+    queryFn: () =>
+      api<{ team: TeamMetrics; agents: AgentMetrics[] }>(
+        `/api/call-analytics/metrics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      ),
+    enabled: open && from <= to,
+    staleTime: STALE.operational,
+  });
+
+  const team = metricsQ.data?.team;
+  const agents = metricsQ.data?.agents ?? [];
+  const loading = metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data);
+  const errorMessage = metricsQ.isError ? (metricsQ.error as Error).message : null;
 
   useEffect(() => {
     if (!open) return;
@@ -332,12 +415,52 @@ export function CallAnalyticsCompareSheet({
             <GitCompare className="size-5 text-primary" />
             Compare records
           </SheetTitle>
-          <p className="text-left text-sm text-muted-foreground">
-            Period: <span className="font-medium text-foreground">{rangeLabel}</span> (same as Team / Agent filters)
-          </p>
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          <div className="flex flex-col gap-3 rounded-xl border bg-card/60 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Period</p>
+            <div className="flex flex-col gap-2">
+              <Select value={preset} onValueChange={(v) => applyDatePreset(v as DatePreset, setPreset, setFrom, setTo)}>
+                <SelectTrigger className="h-9 w-full bg-card">
+                  <SelectValue>{PRESET_LABELS[preset]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="z-[320]">
+                  <SelectItem value="yesterday">Yesterday</SelectItem>
+                  <SelectItem value="this_week">This week</SelectItem>
+                  <SelectItem value="last_week">Last week</SelectItem>
+                  <SelectItem value="this_month">This month</SelectItem>
+                  <SelectItem value="last_month">Last month</SelectItem>
+                  <SelectItem value="custom">Custom range</SelectItem>
+                </SelectContent>
+              </Select>
+              {preset === "custom" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <IstDatePicker
+                    value={from}
+                    onChange={(v) => {
+                      setFrom(v);
+                      setPreset("custom");
+                    }}
+                    className="h-9 w-full bg-card"
+                  />
+                  <IstDatePicker
+                    value={to}
+                    onChange={(v) => {
+                      setTo(v);
+                      setPreset("custom");
+                    }}
+                    className="h-9 w-full bg-card"
+                  />
+                </div>
+              ) : (
+                <p className="rounded-md border bg-background px-3 py-2 text-sm tabular-nums text-muted-foreground">
+                  {rangeLabel}
+                </p>
+              )}
+            </div>
+          </div>
+
           <div className="flex flex-col gap-3 rounded-xl border bg-card/60 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Comparison type</p>
             <div className="grid grid-cols-2 gap-2">
@@ -465,7 +588,7 @@ export function CallAnalyticsCompareSheet({
             </>
           ) : !loading && !errorMessage ? (
             <p className="text-sm text-muted-foreground">
-              No metrics for this period. Change the date range on the main page or upload CDR.
+              No metrics for this period. Pick another range above or upload CDR.
             </p>
           ) : null}
         </div>

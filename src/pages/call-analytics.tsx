@@ -1303,12 +1303,7 @@ export function CallAnalyticsPage() {
         open={compareOpen}
         onOpenChange={setCompareOpen}
         context={compareContext}
-        rangeLabel={dateRangeLabel}
-        team={team}
-        agents={agents}
         initialAgentPhone={selectedAgentPhone || undefined}
-        loading={metricsInitialLoading}
-        errorMessage={metricsQ.isError ? (metricsQ.error as Error).message : null}
       />
 
       {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}

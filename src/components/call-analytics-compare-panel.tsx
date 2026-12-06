@@ -89,8 +89,10 @@ function applyDatePreset(
     return;
   }
   if (p === "this_week") {
-    setFrom(currentWeekStart());
-    setTo(y);
+    const weekStart = currentWeekStart();
+    const today = calendarDateIst();
+    setFrom(weekStart);
+    setTo(today < weekStart ? weekStart : today);
     return;
   }
   if (p === "last_week") {
@@ -100,8 +102,10 @@ function applyDatePreset(
     return;
   }
   if (p === "this_month") {
-    setFrom(`${monthKey()}-01`);
-    setTo(y);
+    const monthStart = `${monthKey()}-01`;
+    const today = calendarDateIst();
+    setFrom(monthStart);
+    setTo(today < monthStart ? monthStart : today);
     return;
   }
   if (p === "last_month") {

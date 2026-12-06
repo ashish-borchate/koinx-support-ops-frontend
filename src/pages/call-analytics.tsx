@@ -588,8 +588,10 @@ export function CallAnalyticsPage() {
       return;
     }
     if (p === "this_week") {
-      setFrom(currentWeekStart());
-      setTo(y);
+      const weekStart = currentWeekStart();
+      const today = calendarDateIst();
+      setFrom(weekStart);
+      setTo(today < weekStart ? weekStart : today);
       return;
     }
     if (p === "last_week") {
@@ -599,8 +601,10 @@ export function CallAnalyticsPage() {
       return;
     }
     if (p === "this_month") {
-      setFrom(`${monthKey()}-01`);
-      setTo(y);
+      const monthStart = `${monthKey()}-01`;
+      const today = calendarDateIst();
+      setFrom(monthStart);
+      setTo(today < monthStart ? monthStart : today);
       return;
     }
     if (p === "last_month") {
@@ -610,14 +614,16 @@ export function CallAnalyticsPage() {
     }
   }
 
+  const queryRange = useMemo(() => (from <= to ? { from, to } : { from: to, to: from }), [from, to]);
+
   const metricsQs = useMemo(() => {
-    const p = new URLSearchParams({ from, to, preset });
+    const p = new URLSearchParams({ from: queryRange.from, to: queryRange.to, preset });
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
     if (mainTab === "agent" && selectedAgentPhone) {
       p.set("chartAgentPhone", selectedAgentPhone);
     }
     return p.toString();
-  }, [from, lineFilter, mainTab, preset, selectedAgentPhone, to]);
+  }, [lineFilter, mainTab, preset, queryRange.from, queryRange.to, selectedAgentPhone]);
 
   const metricsQ = useQuery({
     queryKey: ["call-analytics-metrics", metricsQs],
@@ -636,10 +642,10 @@ export function CallAnalyticsPage() {
 
   const callSearchTrim = callSearch.trim();
   const callsSearchQ = useQuery({
-    queryKey: ["call-analytics-calls-search", from, to, callSearchTrim],
+    queryKey: ["call-analytics-calls-search", queryRange.from, queryRange.to, callSearchTrim],
     queryFn: () =>
       api<{ total: number; items: CallRecord[] }>(
-        `/api/call-analytics/calls?from=${from}&to=${to}&search=${encodeURIComponent(callSearchTrim)}&limit=50`,
+        `/api/call-analytics/calls?from=${queryRange.from}&to=${queryRange.to}&search=${encodeURIComponent(callSearchTrim)}&limit=50`,
       ),
     enabled: callSearchTrim.length >= 3,
     staleTime: STALE.operational,
@@ -753,13 +759,13 @@ export function CallAnalyticsPage() {
 
   const drillQs = useMemo(() => {
     if (!drill) return "";
-    const p = new URLSearchParams({ from, to });
+    const p = new URLSearchParams({ from: queryRange.from, to: queryRange.to });
     if (drill.agentPhone) p.set("agentPhone", drill.agentPhone);
     if (drill.hour !== undefined) p.set("hour", String(drill.hour));
     if (drill.chartDate) p.set("chartDate", drill.chartDate);
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
     return p.toString();
-  }, [drill, from, lineFilter, to]);
+  }, [drill, lineFilter, queryRange.from, queryRange.to]);
 
   const drillQ = useQuery({
     queryKey: ["call-analytics-drill", drill?.key, drillQs],

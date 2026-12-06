@@ -221,6 +221,51 @@ function MetricCard({
   );
 }
 
+type WorkstreamRow = { categoryKey: string; label: string; count: number; tone?: string };
+
+function workstreamCountClass(row: WorkstreamRow, live?: boolean): string {
+  if (row.count <= 0) return "text-[11px] font-normal tabular-nums text-muted-foreground/40";
+  if (row.tone === "critical") return "text-sm font-bold tabular-nums text-destructive";
+  if (row.tone === "warning") return "text-sm font-bold tabular-nums text-amber-800 dark:text-amber-200";
+  if (live) return "text-sm font-bold tabular-nums text-sky-900 dark:text-sky-100";
+  return "text-sm font-bold tabular-nums text-emerald-800 dark:text-emerald-200";
+}
+
+function workstreamLabelClass(row: WorkstreamRow, clickable: boolean): string {
+  const base = row.count > 0 ? "text-foreground" : "text-muted-foreground/55";
+  return cn("min-w-0 truncate text-left text-[11px] leading-tight", base, clickable && "hover:underline");
+}
+
+function WorkstreamRowLine({
+  row,
+  live,
+  onMetricClick,
+}: {
+  row: WorkstreamRow;
+  live?: boolean;
+  onMetricClick?: (categoryKey: string, count: number) => void;
+}) {
+  const clickable = Boolean(onMetricClick);
+  const label = clickable ? (
+    <button
+      type="button"
+      className={workstreamLabelClass(row, true)}
+      onClick={() => onMetricClick!(row.categoryKey, row.count)}
+    >
+      {row.label}
+    </button>
+  ) : (
+    <span className={workstreamLabelClass(row, false)}>{row.label}</span>
+  );
+
+  return (
+    <li className="flex items-center justify-between gap-2 py-0.5">
+      {label}
+      <span className={workstreamCountClass(row, live)}>{formatNumber(row.count, 0)}</span>
+    </li>
+  );
+}
+
 function WorkstreamBlock({
   title,
   rows,
@@ -229,47 +274,74 @@ function WorkstreamBlock({
   onMetricClick,
 }: {
   title: string;
-  rows: { categoryKey: string; label: string; count: number; tone?: string }[];
+  rows: WorkstreamRow[];
   period?: boolean;
   liveBadge?: boolean;
   onMetricClick?: (categoryKey: string, count: number) => void;
 }) {
+  const activeRows = rows.filter((r) => r.count > 0);
+  const zeroRows = rows.filter((r) => r.count === 0);
+  const allZero = activeRows.length === 0;
+  const activeTotal = activeRows.reduce((sum, r) => sum + r.count, 0);
+
   return (
-    <div className="rounded-xl border border-border/60 bg-card p-4 shadow-[var(--shadow-card)]">
-      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
-        {title}
-        {liveBadge ? (
-          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-200">
-            Live
+    <div className="rounded-lg border border-border/55 bg-card px-2.5 py-2">
+      <div className="flex items-start justify-between gap-2">
+        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold text-foreground">
+          <span className="truncate">{title}</span>
+          {liveBadge ? (
+            <span className="shrink-0 rounded-full bg-emerald-500/12 px-1.5 py-px text-[8px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-200">
+              Live
+            </span>
+          ) : null}
+        </p>
+        {!allZero ? (
+          <span className="shrink-0 text-[10px] font-semibold tabular-nums text-muted-foreground">
+            {formatNumber(activeTotal, 0)}
           </span>
         ) : null}
-      </p>
-      {period ? <p className="text-xs text-muted-foreground">Counts for selected reporting period</p> : null}
-      <ul className="mt-3 space-y-1.5">
-        {rows.map((row) => (
-          <li key={row.categoryKey} className="flex items-center justify-between gap-2 text-sm">
-            {onMetricClick ? (
-              <button
-                type="button"
-                className="text-left text-primary hover:underline"
-                onClick={() => onMetricClick(row.categoryKey, row.count)}
-              >
-                {row.label}
-              </button>
-            ) : (
-              <span className="text-muted-foreground">{row.label}</span>
-            )}
-            <span
-              className={cn(
-                "font-semibold tabular-nums",
-                row.tone === "warning" ? "text-amber-700 dark:text-amber-300" : "text-foreground",
-              )}
-            >
-              {row.count}
-            </span>
-          </li>
-        ))}
-      </ul>
+      </div>
+      {period ? (
+        <p className="mt-0.5 text-[10px] leading-none text-muted-foreground/70">Selected period</p>
+      ) : null}
+
+      {allZero ? (
+        <div className="mt-1.5">
+          <p className="text-[11px] text-muted-foreground/80">No activity</p>
+          <details className="group mt-1">
+            <summary className="cursor-pointer list-none text-[10px] text-muted-foreground/65 underline-offset-2 hover:underline [&::-webkit-details-marker]:hidden">
+              Show all metrics ({rows.length})
+            </summary>
+            <ul className="mt-1 border-t border-border/40 pt-1">
+              {rows.map((row) => (
+                <WorkstreamRowLine key={row.categoryKey} row={row} live={liveBadge} onMetricClick={onMetricClick} />
+              ))}
+            </ul>
+          </details>
+        </div>
+      ) : (
+        <div className="mt-1.5">
+          <ul className="divide-y divide-border/35">
+            {[...activeRows]
+              .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+              .map((row) => (
+                <WorkstreamRowLine key={row.categoryKey} row={row} live={liveBadge} onMetricClick={onMetricClick} />
+              ))}
+          </ul>
+          {zeroRows.length > 0 ? (
+            <details className="group mt-1 border-t border-border/35 pt-1">
+              <summary className="cursor-pointer list-none text-[10px] text-muted-foreground/65 underline-offset-2 hover:underline [&::-webkit-details-marker]:hidden">
+                {zeroRows.length} at zero
+              </summary>
+              <ul className="mt-0.5">
+                {zeroRows.map((row) => (
+                  <WorkstreamRowLine key={row.categoryKey} row={row} live={liveBadge} onMetricClick={onMetricClick} />
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
@@ -595,16 +667,16 @@ export function ManagementOverviewPage() {
         </DataTableShell>
       </section>
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">
-            Work completed — {data.period.label}
+      <section className="space-y-2 border-t border-border/50 pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Work completed · {data.period.label}
           </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Counts reflect work completed within the selected reporting period ({data.period.label}).
+          <p className="text-[10px] text-muted-foreground/75">
+            Completed in the selected reporting period
           </p>
         </div>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {(Object.keys(COMPLETED_WORK_CATEGORIES) as ManagementDrillModule[]).map((mod) => (
             <WorkstreamBlock
               key={mod}
@@ -621,14 +693,16 @@ export function ManagementOverviewPage() {
         </div>
       </section>
 
-      <section className="space-y-3 border-t border-border/60 pt-6">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Current pending &amp; overdue tasks</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Live snapshot of open and overdue tasks across modules — not limited to the KPI period above.
+      <section className="space-y-2 border-t border-border/50 pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Current pending &amp; overdue tasks
+          </h2>
+          <p className="text-[10px] text-muted-foreground/75">
+            Live snapshot · not limited to the KPI period above
           </p>
         </div>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {(Object.entries(data.live) as [ManagementDrillModule, OverviewPayload["live"][string]][]).map(
             ([mod, rows]) => (
               <WorkstreamBlock

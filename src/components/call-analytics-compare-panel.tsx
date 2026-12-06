@@ -117,11 +117,6 @@ type CompareRow = {
   leftAgent: (a: AgentMetrics) => string;
   rightTeam: (t: TeamMetrics) => string;
   rightAgent: (a: AgentMetrics) => string;
-  delta?: (left: number | null, right: number | null) => string;
-  leftNumTeam?: (t: TeamMetrics) => number | null;
-  leftNumAgent?: (a: AgentMetrics) => number | null;
-  rightNumTeam?: (t: TeamMetrics) => number | null;
-  rightNumAgent?: (a: AgentMetrics) => number | null;
 };
 
 const COMPARE_ROWS: CompareRow[] = [
@@ -131,11 +126,6 @@ const COMPARE_ROWS: CompareRow[] = [
     leftAgent: (a) => formatNumber(a.outbound, 0),
     rightTeam: (t) => formatNumber(t.totalOutbound, 0),
     rightAgent: (a) => formatNumber(a.outbound, 0),
-    leftNumTeam: (t) => t.totalOutbound,
-    leftNumAgent: (a) => a.outbound,
-    rightNumTeam: (t) => t.totalOutbound,
-    rightNumAgent: (a) => a.outbound,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
   {
     label: "Missed calls",
@@ -143,11 +133,6 @@ const COMPARE_ROWS: CompareRow[] = [
     leftAgent: (a) => formatNumber(a.missed, 0),
     rightTeam: (t) => formatNumber(t.missed, 0),
     rightAgent: (a) => formatNumber(a.missed, 0),
-    leftNumTeam: (t) => t.missed,
-    leftNumAgent: (a) => a.missed,
-    rightNumTeam: (t) => t.missed,
-    rightNumAgent: (a) => a.missed,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
   {
     label: "Inbound answer rate",
@@ -197,18 +182,8 @@ const COMPARE_ROWS: CompareRow[] = [
     leftAgent: (a) => formatNumber(a.shortCalls, 0),
     rightTeam: () => "—",
     rightAgent: (a) => formatNumber(a.shortCalls, 0),
-    leftNumAgent: (a) => a.shortCalls,
-    rightNumAgent: (a) => a.shortCalls,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
 ];
-
-function formatSigned(left: number, right: number) {
-  const d = right - left;
-  if (d === 0) return "0";
-  const sign = d > 0 ? "+" : "";
-  return `${sign}${formatNumber(d, 0)}`;
-}
 
 function AgentSelect({
   agents,
@@ -294,18 +269,7 @@ export function CallAnalyticsComparePanel() {
     return COMPARE_ROWS.map((row) => {
       const leftText = leftIsTeam ? row.leftTeam(team) : agentA ? row.leftAgent(agentA) : "—";
       const rightText = agentB ? row.rightAgent(agentB) : "—";
-
-      let leftNum: number | null = null;
-      let rightNum: number | null = null;
-      if (row.delta) {
-        if (leftIsTeam && row.leftNumTeam) leftNum = row.leftNumTeam(team);
-        else if (!leftIsTeam && agentA && row.leftNumAgent) leftNum = row.leftNumAgent(agentA);
-        if (agentB && row.rightNumAgent) rightNum = row.rightNumAgent(agentB);
-      }
-
-      const deltaText = row.delta && leftNum != null && rightNum != null ? row.delta(leftNum, rightNum) : "—";
-
-      return { label: row.label, leftText, rightText, deltaText };
+      return { label: row.label, leftText, rightText };
     });
   }, [agentA, agentB, mode, team]);
 
@@ -401,7 +365,6 @@ export function CallAnalyticsComparePanel() {
                 <th className="px-4 py-2.5 font-medium">Metric</th>
                 <th className="px-4 py-2.5 font-medium">{leftHeader}</th>
                 <th className="px-4 py-2.5 font-medium">{rightHeader}</th>
-                <th className="px-4 py-2.5 font-medium">Δ (right − left)</th>
               </tr>
             </thead>
             <tbody>
@@ -410,7 +373,6 @@ export function CallAnalyticsComparePanel() {
                   <td className="px-4 py-2.5 text-muted-foreground">{row.label}</td>
                   <td className="px-4 py-2.5 tabular-nums font-medium">{row.leftText}</td>
                   <td className="px-4 py-2.5 tabular-nums font-medium">{row.rightText}</td>
-                  <td className="px-4 py-2.5 tabular-nums text-muted-foreground">{row.deltaText}</td>
                 </tr>
               ))}
             </tbody>

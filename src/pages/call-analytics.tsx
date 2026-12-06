@@ -695,7 +695,7 @@ export function CallAnalyticsPage() {
             ) : null}
           </>
         ) : null}
-        {canUpload ? (
+        {canUpload && mainTab !== "compare" ? (
           <Button size="sm" className="h-9 gap-1.5 w-full md:w-auto" onClick={() => setUploadOpen(true)}>
             <Upload className="size-4" />
             Upload CDR

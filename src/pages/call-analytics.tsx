@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,7 +12,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChevronDown, ChevronUp, Download, Info, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
+import { CallAnalyticsMyDay } from "@/components/call-analytics-my-day";
+import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
 import { CallAnalyticsComparePanel } from "@/components/call-analytics-compare-panel";
@@ -397,6 +399,7 @@ export function CallAnalyticsPage() {
   const canUpload = canMutate("call_analytics.upload");
   const canViewTeam = can("call_analytics.view_team");
   const canSyncCalls = canViewTeam && !readOnly;
+  const canViewCalls = can("call_analytics.view_team") || can("call_analytics.view_own");
   const yesterday = addDays(calendarDateIst(), -1);
 
   const [preset, setPreset] = useState<
@@ -413,6 +416,7 @@ export function CallAnalyticsPage() {
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
   const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
+  const [contextExotelId, setContextExotelId] = useState<string | null>(null);
 
   const [teamChartView, setTeamChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
   const [agentChartView, setAgentChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
@@ -520,15 +524,41 @@ export function CallAnalyticsPage() {
     queryKey: ["call-analytics-supervisor-open"],
     queryFn: () => api<{ items: (OpenCallbackItem & { overdue24h: boolean })[] }>("/api/call-analytics/callbacks/open/supervisor"),
     staleTime: STALE.operational,
-    enabled: mainTab === "team" && canViewTeam,
+    enabled: mainTab === "team" && canViewCalls,
+  });
+
+  const mappedPhoneQ = useQuery({
+    queryKey: ["call-analytics-mapped-phone"],
+    queryFn: () => api<{ phone: string | null; canClickToCall: boolean }>("/api/call-analytics/me/mapped-phone"),
+    staleTime: STALE.operational,
+    enabled: canViewCalls,
   });
 
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
     queryFn: () => api<ExotelSyncStatus>("/api/call-analytics/sync/status"),
-    enabled: canViewTeam,
+    enabled: canViewCalls,
     staleTime: STALE.operational,
   });
+
+  const dialMutation = useMutation({
+    mutationFn: (exotelId: string) =>
+      api<{ connectSid: string }>(`/api/call-analytics/callbacks/${encodeURIComponent(exotelId)}/dial`, {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      toast.success("Your phone will ring now");
+      void qc.invalidateQueries({ queryKey: ["call-analytics-open-callbacks"] });
+      void qc.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
+      void qc.invalidateQueries({ queryKey: ["call-analytics-supervisor-open"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not start call"),
+  });
+
+  const startDial = (exotelId: string | undefined) => {
+    if (!exotelId || !mappedPhoneQ.data?.canClickToCall) return;
+    dialMutation.mutate(exotelId);
+  };
 
   const syncCallsMutation = useMutation({
     mutationFn: () =>
@@ -595,7 +625,7 @@ export function CallAnalyticsPage() {
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <PageHeader title="Call Analytics" className="mb-0" />
-        {canViewTeam ? (
+        {canViewCalls ? (
           <div className="flex flex-wrap items-center gap-2">
             {canSyncCalls ? (
               <Button
@@ -738,6 +768,7 @@ export function CallAnalyticsPage() {
                       <th className="px-3 py-2">Customer</th>
                       <th className="px-3 py-2">Direction</th>
                       <th className="px-3 py-2">Status</th>
+                      <th className="px-3 py-2" />
                     </tr>
                   </thead>
                   <tbody>
@@ -750,6 +781,13 @@ export function CallAnalyticsPage() {
                         <td className="px-3 py-2 font-mono text-xs">{r.customerPhone}</td>
                         <td className="px-3 py-2 capitalize">{r.direction}</td>
                         <td className="px-3 py-2">{r.status || r.outcome}</td>
+                        <td className="px-3 py-2">
+                          {mappedPhoneQ.data?.canClickToCall && r.exotelId && !readOnly ? (
+                            <Button type="button" size="sm" variant="outline" className="h-7 gap-1" onClick={() => startDial(r.exotelId)}>
+                              <Phone className="size-3" /> Call
+                            </Button>
+                          ) : null}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -760,6 +798,10 @@ export function CallAnalyticsPage() {
             <p className="px-4 py-3 text-sm text-muted-foreground">No calls match this search in the selected range.</p>
           )}
         </section>
+      ) : null}
+
+      {mainTab !== "compare" && canViewCalls ? (
+        <CallAnalyticsMyDay onDial={startDial} canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly} />
       ) : null}
 
       <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "team" | "agent" | "compare")} className="gap-4">
@@ -866,9 +908,9 @@ export function CallAnalyticsPage() {
             )}
           </section>
 
-          {canViewTeam ? (
+          {canViewCalls ? (
             <section className="space-y-2 rounded-lg border bg-card p-4">
-              <SectionHeader title="Open callbacks by agent" className="mb-0" />
+              <SectionHeader title="Open callbacks" className="mb-0" />
               {supervisorOpenQ.isLoading ? <LoadingBlock label="Loading open callbacks…" /> : null}
               {supervisorOpenQ.data?.items.length ? (
                 <div className="overflow-auto">
@@ -880,12 +922,13 @@ export function CallAnalyticsPage() {
                         <th className="px-2 py-2">Missed (IST)</th>
                         <th className="px-2 py-2">Callback</th>
                         <th className="px-2 py-2">Age</th>
+                        <th className="px-2 py-2">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {supervisorOpenQ.data.items.map((r) => (
+                        <Fragment key={r.id}>
                         <tr
-                          key={r.id}
                           className={cn(
                             "border-b border-border/40",
                             (r.afterHours || r.ivrDrop) && "bg-sky-500/10",
@@ -905,7 +948,35 @@ export function CallAnalyticsPage() {
                             />
                           </td>
                           <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
+                          <td className="px-2 py-2">
+                            <div className="flex flex-wrap gap-1">
+                              {mappedPhoneQ.data?.canClickToCall && r.exotelId && !readOnly ? (
+                                <Button type="button" size="sm" variant="outline" className="h-7 gap-1" onClick={() => startDial(r.exotelId)}>
+                                  <Phone className="size-3" /> Call
+                                </Button>
+                              ) : null}
+                              {r.exotelId ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 text-xs"
+                                  onClick={() => setContextExotelId(contextExotelId === r.exotelId ? null : r.exotelId ?? null)}
+                                >
+                                  Context
+                                </Button>
+                              ) : null}
+                            </div>
+                          </td>
                         </tr>
+                        {r.exotelId && contextExotelId === r.exotelId ? (
+                          <tr key={`${r.id}-ctx`}>
+                            <td colSpan={6} className="px-2 pb-2">
+                              <CallbackContextPanel exotelId={r.exotelId} open />
+                            </td>
+                          </tr>
+                        ) : null}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
@@ -1067,11 +1138,13 @@ export function CallAnalyticsPage() {
                       <th className="px-2 py-1">Missed (IST)</th>
                       <th className="px-2 py-1">Outbound attempts</th>
                       <th className="px-2 py-1">Progress</th>
+                      <th className="px-2 py-1">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(openCallbacksQ.data.open ?? openCallbacksQ.data.items).map((r) => (
-                      <tr key={r.id} className={cn("border-b border-border/40", r.late && "bg-amber-500/5")}>
+                      <Fragment key={r.id}>
+                      <tr className={cn("border-b border-border/40", r.late && "bg-amber-500/5")}>
                         <td className="px-2 py-1.5 font-mono text-xs">{r.customerPhone}</td>
                         <td className="px-2 py-1.5 tabular-nums text-xs">
                           {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
@@ -1084,7 +1157,35 @@ export function CallAnalyticsPage() {
                             attemptLabel={r.attemptLabel}
                           />
                         </td>
+                        <td className="px-2 py-1.5">
+                          <div className="flex flex-wrap gap-1">
+                            {mappedPhoneQ.data?.canClickToCall && r.exotelId && !readOnly ? (
+                              <Button type="button" size="sm" variant="outline" className="h-7 gap-1" onClick={() => startDial(r.exotelId)}>
+                                <Phone className="size-3" /> Call
+                              </Button>
+                            ) : null}
+                            {r.exotelId ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 text-xs"
+                                onClick={() => setContextExotelId(contextExotelId === r.exotelId ? null : r.exotelId ?? null)}
+                              >
+                                Context
+                              </Button>
+                            ) : null}
+                          </div>
+                        </td>
                       </tr>
+                      {r.exotelId && contextExotelId === r.exotelId ? (
+                        <tr>
+                          <td colSpan={5} className="px-2 pb-2">
+                            <CallbackContextPanel exotelId={r.exotelId} open />
+                          </td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>

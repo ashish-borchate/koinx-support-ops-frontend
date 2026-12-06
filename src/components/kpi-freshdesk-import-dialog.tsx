@@ -261,8 +261,9 @@ export function KpiFreshdeskImportDialog({
                   }}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Preview mirrors Freshdesk sections: Activity, Time, SLA Performance, and CSAT. Apply updates mapped Hub KPI
-                  fields for selected agents only.
+                  Use Freshdesk filters Last Week, This Week, Last Month, or This Month. Imported data becomes the source of
+                  truth for that reporting period when you apply. Preview covers Activity, Time, SLA, and CSAT before you
+                  commit.
                 </p>
               </div>
             ) : null}

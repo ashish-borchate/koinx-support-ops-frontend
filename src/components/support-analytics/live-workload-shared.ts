@@ -37,7 +37,7 @@ export function buildWorkloadFilterTabs(
   return [
     {
       key: "backlog",
-      label: "Backlog",
+      label: "Open",
       count: counts.backlog,
       queryParams: { kind: "backlog", ...baseQuery },
     },

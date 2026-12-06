@@ -1983,6 +1983,7 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
   const [changeReason, setChangeReason] = useState("");
   const [compareVersionId, setCompareVersionId] = useState<string | null>(null);
   const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
+  const [effectiveTimingOpen, setEffectiveTimingOpen] = useState(false);
 
   const weightTotal = useMemo(() => {
     const parts = [wFrt, wArt, wRes, wSla, wCsat, wQa].map((v) => Number(v));
@@ -2067,7 +2068,7 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
   });
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (effectiveTiming: "next_month" | "current_month") => {
       const reason = changeReason.trim();
       if (reason.length < 3) throw new Error("Change reason is required (at least 3 characters).");
       const weights = {
@@ -2093,37 +2094,54 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
           },
           weights,
           changeReason: reason,
+          effectiveTiming,
         }),
       });
     },
-    onSuccess: () => {
+    onSuccess: (_data, effectiveTiming) => {
       const hasActive = goalsQuery.data?.activeConfig?.scoringConfigured;
       toast.success(
-        hasActive
-          ? "KPI targets and weights scheduled for the next calendar month"
-          : "KPI scoring configuration saved",
+        effectiveTiming === "current_month"
+          ? "KPI targets and weights updated for the current month (scores recalculate on refresh)"
+          : hasActive
+            ? "KPI targets and weights scheduled for the next calendar month"
+            : "KPI scoring configuration saved",
       );
+      setEffectiveTimingOpen(false);
       setScoringBaseline(scoringSnapshot);
       setChangeReason("");
       void client.invalidateQueries({ queryKey: ["kpi"] });
       void client.invalidateQueries({ queryKey: ["kpi-goals"] });
       void client.invalidateQueries({ queryKey: ["kpi-config-versions"] });
+      void client.invalidateQueries({ queryKey: ["management-overview"] });
       onClose();
     },
     onError: (error) => toast.error(error.message),
   });
 
+  function trySaveScoring() {
+    try {
+      parseKpiSettingsNumber(frt, "First response (hours)");
+      if (changeReason.trim().length < 3) {
+        toast.error("Change reason is required (at least 3 characters).");
+        return;
+      }
+      if (weightTotal !== 100) return;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Check all fields.");
+      return;
+    }
+    if (goalsQuery.data?.activeConfig?.scoringConfigured) {
+      setEffectiveTimingOpen(true);
+      return;
+    }
+    save.mutate("current_month");
+  }
+
   const activeConfig = goalsQuery.data?.activeConfig;
   const scheduledConfig = goalsQuery.data?.scheduledConfig;
   const nextEffective = goalsQuery.data?.nextScheduleEffectiveFrom ?? "";
   const schedulingActive = Boolean(activeConfig?.scoringConfigured);
-  const scheduleNotice = schedulingActive && nextEffective
-    ? `Changes to KPI targets and weights will take effect on ${formatIstDateLabel(nextEffective)}. Current and previous months will remain unchanged.${
-        scheduledConfig ? " Saving will revise the scheduled configuration for that month." : ""
-      }`
-    : schedulingActive
-      ? null
-      : "First save activates scoring for the current calendar month (IST).";
 
   const targetFields = (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -2189,12 +2207,6 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
         Cancel scheduled change
       </Button>
     </div>
-  ) : null;
-
-  const scoringScheduleBlock = scheduleNotice ? (
-    <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-950 dark:text-amber-100">
-      {scheduleNotice}
-    </p>
   ) : null;
 
   const changeReasonField = (
@@ -2348,7 +2360,6 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
                 </p>
                 {activeSummary}
                 {scheduledSummary}
-                {scoringScheduleBlock}
                 {targetFields}
                 {changeReasonField}
               </TabsContent>
@@ -2356,7 +2367,6 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
                 <p className="text-xs text-muted-foreground">Weights are saved with targets and must total exactly 100.</p>
                 {activeSummary}
                 {scheduledSummary}
-                {scoringScheduleBlock}
                 {weightFields}
                 {changeReasonField}
               </TabsContent>
@@ -2379,13 +2389,42 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
             <Button
               type="button"
               disabled={save.isPending || weightTotal !== 100 || changeReason.trim().length < 3}
-              onClick={() => save.mutate()}
+              onClick={trySaveScoring}
             >
-              {schedulingActive ? "Schedule scoring changes" : "Save scoring settings"}
+              {schedulingActive ? "Save scoring changes" : "Save scoring settings"}
             </Button>
           )}
         </DialogFooter>
       </DialogContent>
+
+      <Dialog open={effectiveTimingOpen} onOpenChange={setEffectiveTimingOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>When should these targets apply?</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Choose whether updated targets and weights recalculate KPI scores for the current calendar month (IST) or
+              start from the next month only.
+            </p>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2 sm:flex-col sm:justify-stretch">
+            <Button
+              type="button"
+              disabled={save.isPending}
+              onClick={() => save.mutate("current_month")}
+            >
+              Apply to current month
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={save.isPending}
+              onClick={() => save.mutate("next_month")}
+            >
+              Start from next month
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

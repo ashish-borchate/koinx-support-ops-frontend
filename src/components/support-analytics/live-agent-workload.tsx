@@ -230,7 +230,7 @@ export function SupportAnalyticsLiveAgentWorkload({
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
               <SelectItem value="overdue">Overdue (high first)</SelectItem>
-              <SelectItem value="backlog">Backlog (high first)</SelectItem>
+              <SelectItem value="backlog">Open (high first)</SelectItem>
               <SelectItem value="status">Status</SelectItem>
             </SelectContent>
           </Select>
@@ -417,7 +417,7 @@ function AgentWorkloadCard({
         <WorkloadMetric
           icon={<Inbox className="size-3 text-sky-600 dark:text-sky-400" aria-hidden />}
           dotClass="bg-sky-500"
-          label="Backlog"
+          label="Open"
           value={formatNumber(agent.backlog)}
           onClick={() => onOpenMetric("backlog")}
         />

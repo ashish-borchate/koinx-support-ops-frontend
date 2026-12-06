@@ -96,7 +96,7 @@ export function SupportAnalyticsLiveGroupWorkload({
                 <thead>
                   <tr className="border-b border-border bg-muted/30 text-left text-[11px] text-muted-foreground">
                     <th className="px-3 py-2 font-medium">Group</th>
-                    <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Backlog</th>
+                    <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Open</th>
                     <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Open</th>
                     <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Waiting on Customer</th>
                     <th className="px-2 py-2 text-right font-medium whitespace-nowrap">Overdue</th>

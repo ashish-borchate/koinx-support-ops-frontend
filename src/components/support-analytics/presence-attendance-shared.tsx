@@ -44,6 +44,7 @@ export function applyPresenceLiveTotals(
 ): AgentPresenceDailySummary {
   const totalsMinutes = { ...summary.totalsMinutes };
   let loginDurationMinutes = summary.loginDurationMinutes ?? 0;
+  let loginAt = summary.loginAt;
   const openSeg = summary.timeline.find((s) => !s.end && !isSegmentUnverified(s));
   if (openSeg) {
     const startMs = new Date(openSeg.start).getTime();
@@ -51,7 +52,8 @@ export function applyPresenceLiveTotals(
     const key = segmentStatusLabel(openSeg);
     totalsMinutes[key] = Math.max(totalsMinutes[key] ?? 0, mins);
     if (key === "Online") loginDurationMinutes = Math.max(loginDurationMinutes, mins);
-    return { ...summary, totalsMinutes, loginDurationMinutes };
+    if (!loginAt && !Number.isNaN(startMs)) loginAt = openSeg.start;
+    return { ...summary, totalsMinutes, loginDurationMinutes, loginAt };
   }
   if (
     (summary.stillLoggedIn ?? summary.stillOnline) &&
@@ -65,9 +67,10 @@ export function applyPresenceLiveTotals(
       const mins = Math.max(0, Math.round((nowMs - startMs) / 60_000));
       totalsMinutes[label] = Math.max(totalsMinutes[label] ?? 0, mins);
       if (label === "Online") loginDurationMinutes = Math.max(loginDurationMinutes, mins);
+      if (!loginAt) loginAt = livePresence.updatedAt;
     }
   }
-  return { ...summary, totalsMinutes, loginDurationMinutes };
+  return { ...summary, totalsMinutes, loginDurationMinutes, loginAt };
 }
 
 export const ATTENDANCE_STATUS_ORDER = [

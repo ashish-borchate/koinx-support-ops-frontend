@@ -204,15 +204,22 @@ function TeamBreakdownView({
   qaModuleHref?: string | null;
 }) {
   const scoreColumn = TEAM_SCORE_COLUMN[data.metricKey] ?? "Score";
-  const showCsatRatings = data.metricKey === "csat" && data.survey?.mode === "survey_counts";
+  const csatSurvey = data.metricKey === "csat" ? data.survey : undefined;
+  const csatTotalRatings =
+    csatSurvey != null
+      ? csatSurvey.totalAnswered > 0
+        ? csatSurvey.totalAnswered
+        : csatSurvey.positive + csatSurvey.negative + csatSurvey.neutral
+      : 0;
+  const showCsatRatings = csatSurvey != null && csatTotalRatings > 0;
 
   return (
     <div className="space-y-4 text-sm">
       {showCsatRatings ? (
-        <div className="grid grid-cols-3 gap-2 rounded-lg border border-border/60 bg-muted/20 p-3">
-          <StatBlock label="Positive ratings" value={String(data.survey!.positive)} />
-          <StatBlock label="Negative ratings" value={String(data.survey!.negative)} className="text-center" />
-          <StatBlock label="Neutral ratings" value={String(data.survey!.neutral)} className="text-right" />
+        <div className="grid grid-cols-3 gap-3 rounded-xl border border-sky-200/70 bg-gradient-to-b from-sky-50/90 to-card p-3.5 dark:border-sky-900/50 dark:from-sky-950/40">
+          <StatBlock label="Positive" value={String(csatSurvey!.positive)} />
+          <StatBlock label="Negative" value={String(csatSurvey!.negative)} className="text-center" />
+          <StatBlock label="Neutral" value={String(csatSurvey!.neutral)} className="text-right" />
         </div>
       ) : null}
       <div className="grid grid-cols-3 gap-2 rounded-lg border border-border/60 bg-muted/20 p-3">
@@ -230,18 +237,10 @@ function TeamBreakdownView({
       <Section title="How this was calculated" body={data.calculationMethod} />
       <Section title="Formula" body={data.formula} mono />
       {data.substituted ? <Section title="With your data" body={data.substituted} mono /> : null}
-      {data.survey && data.survey.mode === "survey_counts" && !showCsatRatings ? (
-        <div className="rounded-lg border border-border/50 p-3 text-xs">
-          <p className="font-semibold text-foreground">Survey totals</p>
-          <p className="mt-1 text-muted-foreground">
-            Positive {data.survey.positive} · Negative {data.survey.negative} · Neutral {data.survey.neutral} · Total{" "}
-            {data.survey.totalAnswered}
-          </p>
-        </div>
-      ) : null}
       {showCsatRatings ? (
         <p className="text-xs text-muted-foreground">
-          Total eligible ratings answered: {data.survey!.totalAnswered}
+          Total eligible ratings answered: {csatTotalRatings}
+          {csatSurvey!.mode && csatSurvey!.mode !== "survey_counts" ? ` · Source: ${csatSurvey!.mode.replace(/_/g, " ")}` : null}
         </p>
       ) : null}
       {data.qaAgentRows?.length ? (

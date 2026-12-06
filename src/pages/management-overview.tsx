@@ -40,12 +40,63 @@ type Scorecard = {
   metrics: {
     id: string;
     label: string;
+    direction?: "higher" | "lower";
+    actual?: number | null;
     actualLabel: string;
     target: number | null;
     weight: number;
     points: number | null;
     pointsDisplay: string;
   }[];
+};
+
+type MetricTargetTone = "met" | "miss" | "na" | "neutral";
+
+function metricTargetTone(
+  metricId: string,
+  m: Scorecard["metrics"][number] | undefined,
+): MetricTargetTone {
+  if (!m || m.target == null) return "neutral";
+  if (m.actual == null) return "na";
+  const higher = m.direction === "higher" || metricId === "qa" || metricId === "csat" || metricId === "sla";
+  return higher ? (m.actual >= m.target ? "met" : "miss") : m.actual <= m.target ? "met" : "miss";
+}
+
+function overallCompositeTone(score: number | null | undefined): MetricTargetTone {
+  if (score == null) return "na";
+  if (score >= 80) return "met";
+  if (score >= 60) return "miss";
+  return "miss";
+}
+
+const METRIC_TONE_STYLES: Record<
+  MetricTargetTone,
+  { card: string; value: string; badge: string; label: string }
+> = {
+  met: {
+    card: "border-emerald-300/80 bg-gradient-to-br from-emerald-50/90 via-card to-card dark:border-emerald-800/60 dark:from-emerald-950/35",
+    value: "text-emerald-900 dark:text-emerald-100",
+    badge: "border-emerald-300/80 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100",
+    label: "On target",
+  },
+  miss: {
+    card: "border-amber-300/80 bg-gradient-to-br from-amber-50/90 via-card to-card dark:border-amber-800/60 dark:from-amber-950/35",
+    value: "text-amber-950 dark:text-amber-100",
+    badge: "border-amber-300/80 bg-amber-500/10 text-amber-950 dark:text-amber-100",
+    label: "Below target",
+  },
+  na: {
+    card: "border-border/60 bg-card",
+    value: "text-muted-foreground",
+    badge: "border-border/70 bg-muted/40 text-muted-foreground",
+    label: "No data",
+  },
+  neutral: {
+    card: "border-primary/25 bg-gradient-to-br from-primary/5 via-card to-card",
+    value: "text-foreground",
+    badge: "border-border/70 bg-muted/30 text-muted-foreground",
+    label: "",
+  },
 };
 
 type OverviewPayload = {
@@ -84,6 +135,7 @@ function MetricCard({
   delta,
   prominent,
   footnote,
+  tone = "neutral",
   onClick,
 }: {
   title: string;
@@ -94,25 +146,34 @@ function MetricCard({
   delta?: string | null;
   prominent?: boolean;
   footnote?: string;
+  tone?: MetricTargetTone;
   onClick?: () => void;
 }) {
   const Wrapper = onClick ? "button" : "div";
   const hasDetails = Boolean(earned || delta || (target && !targetBadge));
+  const styles = METRIC_TONE_STYLES[tone];
   return (
     <Wrapper
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "w-full rounded-xl border bg-card p-4 text-left shadow-[var(--shadow-card)]",
-        prominent ? "border-primary/30 ring-1 ring-primary/10" : "border-border/60",
-        onClick && "cursor-pointer transition-colors hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative w-full overflow-hidden rounded-2xl border p-4 text-left shadow-sm",
+        styles.card,
+        onClick && "cursor-pointer transition-all hover:shadow-md hover:brightness-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
+        <div className="min-w-0 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">{title}</p>
+          {styles.label ? (
+            <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold", styles.badge)}>
+              {styles.label}
+            </span>
+          ) : null}
+        </div>
         <div className="flex shrink-0 items-center gap-1">
           {targetBadge ? (
-            <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-medium tabular-nums">
+            <Badge variant="outline" className="h-5 border-border/70 bg-background/80 px-1.5 text-[10px] font-medium tabular-nums">
               {targetBadge}
             </Badge>
           ) : null}
@@ -139,10 +200,10 @@ function MetricCard({
           ) : null}
         </div>
       </div>
-      <p className={cn("mt-1 font-semibold tabular-nums text-foreground", prominent ? "text-2xl" : "text-xl")}>
+      <p className={cn("mt-3 font-bold tabular-nums tracking-tight", styles.value, prominent ? "text-3xl" : "text-2xl")}>
         {value}
       </p>
-      {footnote ? <p className="mt-1 text-xs text-muted-foreground">{footnote}</p> : null}
+      {footnote ? <p className="mt-2 text-xs leading-snug text-muted-foreground">{footnote}</p> : null}
     </Wrapper>
   );
 }
@@ -261,6 +322,7 @@ export function ManagementOverviewPage() {
         earned: m ? `Weight ${m.weight} · ${m.pointsDisplay}` : undefined,
         delta: deltaText(query.data?.team.delta.metrics[id] ?? null, id === "qa" || id === "sla" || id === "csat" ? " pts" : " h"),
         prominent: id === "qa" || id === "csat",
+        tone: metricTargetTone(id, m),
       };
     });
   }, [query.data]);
@@ -400,6 +462,7 @@ export function ManagementOverviewPage() {
             target="Weighted composite (same rules as KPI Performance)"
             footnote="Weighted composite (same rules as KPI Performance)"
             delta={deltaText(data.team.delta.overall, " pts")}
+            tone={overallCompositeTone(data.team.scorecard?.compositeScore)}
             prominent
             onClick={() => openTeamMetricBreakdown("overall")}
           />
@@ -422,27 +485,27 @@ export function ManagementOverviewPage() {
         <DataTableShell className="overflow-x-auto">
           <table className="w-full min-w-[920px] table-fixed text-sm">
             <colgroup>
-              <col className="w-[22%]" />
+              <col className="w-[20%]" />
               <col className="w-[11%]" />
-              <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[9%]" />
-              <col className="w-[11%]" />
-              <col className="w-[11%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[10%]" />
+              <col className="w-[12%]" />
+              <col className="w-[5%]" />
             </colgroup>
             <thead className="border-b border-border/60 bg-muted/20 text-left text-xs text-muted-foreground">
               <tr>
-                <th className="px-3 py-2.5 font-medium">Agent</th>
-                <th className="px-3 py-2.5 font-medium text-right">Overall KPI</th>
-                <th className="px-3 py-2.5 font-medium text-right">QA</th>
-                <th className="px-3 py-2.5 font-medium text-right">CSAT</th>
-                <th className="px-3 py-2.5 font-medium text-right">SLA</th>
-                <th className="px-3 py-2.5 font-medium text-right">FRT</th>
-                <th className="px-3 py-2.5 font-medium text-right">ART</th>
-                <th className="px-3 py-2.5 font-medium text-right">Resolution</th>
-                <th className="w-10 px-2 py-2.5 font-medium" aria-label="Expand" />
+                <th className="px-4 py-3 font-medium">Agent</th>
+                <th className="px-4 py-3 font-medium text-right">Overall KPI</th>
+                <th className="px-4 py-3 font-medium text-right">QA</th>
+                <th className="px-4 py-3 font-medium text-right">CSAT</th>
+                <th className="px-4 py-3 font-medium text-right">SLA</th>
+                <th className="px-4 py-3 font-medium text-right">FRT</th>
+                <th className="px-4 py-3 font-medium text-right">ART</th>
+                <th className="px-4 py-3 font-medium text-right">Resolution</th>
+                <th className="px-3 py-3 font-medium" aria-label="Expand" />
               </tr>
             </thead>
             <tbody>
@@ -455,16 +518,16 @@ export function ManagementOverviewPage() {
                       className="cursor-pointer border-t border-border/50 hover:bg-muted/25"
                       onClick={() => setExpandedAgent(expanded ? null : agent.id)}
                     >
-                      <td className="whitespace-nowrap px-3 py-2 font-medium text-foreground">{agent.name}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">{agent.name}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
                         {agent.scorecard?.compositeDisplay ?? "—"}
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{m("qa")?.actualLabel ?? "—"}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{m("csat")?.actualLabel ?? "—"}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{m("sla")?.actualLabel ?? "—"}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{m("frt")?.actualLabel ?? "—"}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{m("art")?.actualLabel ?? "—"}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{m("resolution")?.actualLabel ?? "—"}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{m("qa")?.actualLabel ?? "—"}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{m("csat")?.actualLabel ?? "—"}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{m("sla")?.actualLabel ?? "—"}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{m("frt")?.actualLabel ?? "—"}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{m("art")?.actualLabel ?? "—"}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">{m("resolution")?.actualLabel ?? "—"}</td>
                       <td className="px-2 py-2">
                         <span
                           className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground"

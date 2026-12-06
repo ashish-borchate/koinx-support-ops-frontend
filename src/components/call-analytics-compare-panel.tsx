@@ -15,32 +15,28 @@ import {
 import { STALE } from "@/lib/query-client";
 
 type TeamMetrics = {
-  totalInbound: number;
-  totalOutbound: number;
-  connected: number;
-  outboundConnectRate: number | null;
   inboundAnswerRate: number | null;
-  missed: number;
-  ivrAbandoned: number;
-  callbacksDone: number;
+  inboundMissed: number;
   openCallbacks: number;
-  teamCallbackRate: number | null;
-  avgTimeToCallbackSec: number | null;
-  totalTalkTimeSec: number;
-  avgTalkTimeSec: number | null;
-  repeatCallers: number;
+  callbacksDone: number;
+  callbackRate: number | null;
+  avgTimeToCallbackLabel: string | null;
+  ivrDropRate: number | null;
+  outboundTotal: number;
+  outboundConnectRate: number | null;
 };
 
-type AgentMetrics = TeamMetrics & {
+type AgentMetrics = {
   agentPhone: string;
   agentName: string;
-  callsReceived: number;
-  callsAnswered: number;
   outbound: number;
-  callbacksByAgent: number;
-  missedClosedByTeammate: number;
+  meaningful: number;
+  avgTalkTimeLabel: string | null;
+  inboundAnswerRate: number | null;
+  inboundMissed: number;
   agentCallbackRate: number | null;
-  shortCalls: number;
+  avgTimeToCallbackLabel: string | null;
+  earlyHangUp: number;
 };
 
 type CompareMode = "team_agent" | "agent_agent";
@@ -65,13 +61,6 @@ function lastMonthRange() {
   const [y, m] = mk.split("-").map(Number);
   const lastDay = new Date(Date.UTC(y!, m!, 0)).getUTCDate();
   return { from: `${mk}-01`, to: `${mk}-${String(lastDay).padStart(2, "0")}` };
-}
-
-function fmtDuration(sec: number) {
-  if (sec < 60) return `${sec}s`;
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}m ${s}s`;
 }
 
 function fmtRate(v: number | null) {
@@ -129,61 +118,37 @@ type CompareRow = {
 
 const COMPARE_ROWS: CompareRow[] = [
   {
-    label: "Inbound volume",
-    leftTeam: (t) => formatNumber(t.totalInbound, 0),
-    leftAgent: (a) => formatNumber(a.callsReceived, 0),
-    rightTeam: (t) => formatNumber(t.totalInbound, 0),
-    rightAgent: (a) => formatNumber(a.callsReceived, 0),
-    leftNumTeam: (t) => t.totalInbound,
-    leftNumAgent: (a) => a.callsReceived,
-    rightNumTeam: (t) => t.totalInbound,
-    rightNumAgent: (a) => a.callsReceived,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
-  },
-  {
-    label: "Outbound volume",
-    leftTeam: (t) => formatNumber(t.totalOutbound, 0),
+    label: "Outbound calls",
+    leftTeam: (t) => formatNumber(t.outboundTotal, 0),
     leftAgent: (a) => formatNumber(a.outbound, 0),
-    rightTeam: (t) => formatNumber(t.totalOutbound, 0),
+    rightTeam: (t) => formatNumber(t.outboundTotal, 0),
     rightAgent: (a) => formatNumber(a.outbound, 0),
-    leftNumTeam: (t) => t.totalOutbound,
+    leftNumTeam: (t) => t.outboundTotal,
     leftNumAgent: (a) => a.outbound,
-    rightNumTeam: (t) => t.totalOutbound,
+    rightNumTeam: (t) => t.outboundTotal,
     rightNumAgent: (a) => a.outbound,
     delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
   {
-    label: "Connected calls",
-    leftTeam: (t) => formatNumber(t.connected, 0),
-    leftAgent: (a) => formatNumber(a.connected, 0),
-    rightTeam: (t) => formatNumber(t.connected, 0),
-    rightAgent: (a) => formatNumber(a.connected, 0),
-    leftNumTeam: (t) => t.connected,
-    leftNumAgent: (a) => a.connected,
-    rightNumTeam: (t) => t.connected,
-    rightNumAgent: (a) => a.connected,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
-  },
-  {
-    label: "Calls answered (inbound)",
+    label: "Meaningful conversations",
     leftTeam: () => "—",
-    leftAgent: (a) => formatNumber(a.callsAnswered, 0),
+    leftAgent: (a) => formatNumber(a.meaningful, 0),
     rightTeam: () => "—",
-    rightAgent: (a) => formatNumber(a.callsAnswered, 0),
-    leftNumAgent: (a) => a.callsAnswered,
-    rightNumAgent: (a) => a.callsAnswered,
+    rightAgent: (a) => formatNumber(a.meaningful, 0),
+    leftNumAgent: (a) => a.meaningful,
+    rightNumAgent: (a) => a.meaningful,
     delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
   {
     label: "Missed calls",
-    leftTeam: (t) => formatNumber(t.missed, 0),
-    leftAgent: (a) => formatNumber(a.missed, 0),
-    rightTeam: (t) => formatNumber(t.missed, 0),
-    rightAgent: (a) => formatNumber(a.missed, 0),
-    leftNumTeam: (t) => t.missed,
-    leftNumAgent: (a) => a.missed,
-    rightNumTeam: (t) => t.missed,
-    rightNumAgent: (a) => a.missed,
+    leftTeam: (t) => formatNumber(t.inboundMissed, 0),
+    leftAgent: (a) => formatNumber(a.inboundMissed, 0),
+    rightTeam: (t) => formatNumber(t.inboundMissed, 0),
+    rightAgent: (a) => formatNumber(a.inboundMissed, 0),
+    leftNumTeam: (t) => t.inboundMissed,
+    leftNumAgent: (a) => a.inboundMissed,
+    rightNumTeam: (t) => t.inboundMissed,
+    rightNumAgent: (a) => a.inboundMissed,
     delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
   {
@@ -196,89 +161,46 @@ const COMPARE_ROWS: CompareRow[] = [
   {
     label: "Outbound connect rate",
     leftTeam: (t) => fmtRate(t.outboundConnectRate),
-    leftAgent: (a) => fmtRate(a.outboundConnectRate),
-    rightTeam: (t) => fmtRate(t.outboundConnectRate),
-    rightAgent: (a) => fmtRate(a.outboundConnectRate),
-  },
-  {
-    label: "IVR abandoned",
-    leftTeam: (t) => formatNumber(t.ivrAbandoned, 0),
     leftAgent: () => "—",
-    rightTeam: (t) => formatNumber(t.ivrAbandoned, 0),
+    rightTeam: (t) => fmtRate(t.outboundConnectRate),
     rightAgent: () => "—",
   },
   {
-    label: "Callbacks closed",
-    leftTeam: (t) => formatNumber(t.callbacksDone, 0),
-    leftAgent: (a) => formatNumber(a.callbacksByAgent, 0),
-    rightTeam: (t) => formatNumber(t.callbacksDone, 0),
-    rightAgent: (a) => formatNumber(a.callbacksByAgent, 0),
-    leftNumTeam: (t) => t.callbacksDone,
-    leftNumAgent: (a) => a.callbacksByAgent,
-    rightNumTeam: (t) => t.callbacksDone,
-    rightNumAgent: (a) => a.callbacksByAgent,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
+    label: "IVR drop rate",
+    leftTeam: (t) => fmtRate(t.ivrDropRate),
+    leftAgent: () => "—",
+    rightTeam: (t) => fmtRate(t.ivrDropRate),
+    rightAgent: () => "—",
   },
   {
     label: "Open callbacks",
     leftTeam: (t) => formatNumber(t.openCallbacks, 0),
-    leftAgent: (a) => formatNumber(a.openCallbacks, 0),
+    leftAgent: () => "—",
     rightTeam: (t) => formatNumber(t.openCallbacks, 0),
-    rightAgent: (a) => formatNumber(a.openCallbacks, 0),
+    rightAgent: () => "—",
   },
   {
     label: "Callback rate",
-    leftTeam: (t) => fmtRate(t.teamCallbackRate),
+    leftTeam: (t) => fmtRate(t.callbackRate),
     leftAgent: (a) => fmtRate(a.agentCallbackRate),
-    rightTeam: (t) => fmtRate(t.teamCallbackRate),
+    rightTeam: (t) => fmtRate(t.callbackRate),
     rightAgent: (a) => fmtRate(a.agentCallbackRate),
   },
   {
     label: "Avg time to callback",
-    leftTeam: (t) => (t.avgTimeToCallbackSec != null ? fmtDuration(t.avgTimeToCallbackSec) : "—"),
-    leftAgent: (a) => (a.avgTimeToCallbackSec != null ? fmtDuration(a.avgTimeToCallbackSec) : "—"),
-    rightTeam: (t) => (t.avgTimeToCallbackSec != null ? fmtDuration(t.avgTimeToCallbackSec) : "—"),
-    rightAgent: (a) => (a.avgTimeToCallbackSec != null ? fmtDuration(a.avgTimeToCallbackSec) : "—"),
+    leftTeam: (t) => t.avgTimeToCallbackLabel ?? "—",
+    leftAgent: (a) => a.avgTimeToCallbackLabel ?? "—",
+    rightTeam: (t) => t.avgTimeToCallbackLabel ?? "—",
+    rightAgent: (a) => a.avgTimeToCallbackLabel ?? "—",
   },
   {
-    label: "Total talk time",
-    leftTeam: (t) => fmtDuration(t.totalTalkTimeSec),
-    leftAgent: (a) => fmtDuration(a.totalTalkTimeSec),
-    rightTeam: (t) => fmtDuration(t.totalTalkTimeSec),
-    rightAgent: (a) => fmtDuration(a.totalTalkTimeSec),
-  },
-  {
-    label: "Avg talk time",
-    leftTeam: (t) => (t.avgTalkTimeSec != null ? fmtDuration(t.avgTalkTimeSec) : "—"),
-    leftAgent: (a) => (a.avgTalkTimeSec != null ? fmtDuration(a.avgTalkTimeSec) : "—"),
-    rightTeam: (t) => (t.avgTalkTimeSec != null ? fmtDuration(t.avgTalkTimeSec) : "—"),
-    rightAgent: (a) => (a.avgTalkTimeSec != null ? fmtDuration(a.avgTalkTimeSec) : "—"),
-  },
-  {
-    label: "Short calls (<15s)",
+    label: "Early hang-up",
     leftTeam: () => "—",
-    leftAgent: (a) => formatNumber(a.shortCalls, 0),
+    leftAgent: (a) => formatNumber(a.earlyHangUp, 0),
     rightTeam: () => "—",
-    rightAgent: (a) => formatNumber(a.shortCalls, 0),
-    leftNumAgent: (a) => a.shortCalls,
-    rightNumAgent: (a) => a.shortCalls,
-    delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
-  },
-  {
-    label: "Repeat callers (team inbound)",
-    leftTeam: (t) => formatNumber(t.repeatCallers, 0),
-    leftAgent: () => "—",
-    rightTeam: (t) => formatNumber(t.repeatCallers, 0),
-    rightAgent: () => "—",
-  },
-  {
-    label: "Missed closed by teammate",
-    leftTeam: () => "—",
-    leftAgent: (a) => formatNumber(a.missedClosedByTeammate, 0),
-    rightTeam: () => "—",
-    rightAgent: (a) => formatNumber(a.missedClosedByTeammate, 0),
-    leftNumAgent: (a) => a.missedClosedByTeammate,
-    rightNumAgent: (a) => a.missedClosedByTeammate,
+    rightAgent: (a) => formatNumber(a.earlyHangUp, 0),
+    leftNumAgent: (a) => a.earlyHangUp,
+    rightNumAgent: (a) => a.earlyHangUp,
     delta: (l, r) => (l == null || r == null ? "—" : formatSigned(l, r)),
   },
 ];

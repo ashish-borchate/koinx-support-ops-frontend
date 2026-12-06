@@ -928,8 +928,53 @@ export function CallAnalyticsPage() {
             ) : null}
           </div>
 
+          {filteredAgents.length > 0 ? (
+            <div className="overflow-auto rounded-lg border bg-card">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                    <th className="px-3 py-2">Agent</th>
+                    <th className="px-3 py-2">Received</th>
+                    <th className="px-3 py-2">Answered</th>
+                    <th className="px-3 py-2">Missed</th>
+                    <th className="px-3 py-2">Outbound</th>
+                    <th className="px-3 py-2">Inb answer %</th>
+                    <th className="px-3 py-2">Callback %</th>
+                    <th className="px-3 py-2">Talk time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAgents.map((a) => (
+                    <tr
+                      key={a.agentPhone}
+                      className={cn(
+                        "border-b border-border/40 cursor-pointer hover:bg-muted/30",
+                        a.agentPhone === selectedAgentPhone && "bg-primary/5",
+                      )}
+                      onClick={() => setSelectedAgentPhone(a.agentPhone)}
+                    >
+                      <td className="px-3 py-2">
+                        <div className="font-medium">{a.agentName}</div>
+                        <div className="font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
+                      </td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsReceived, 0)}</td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsAnswered, 0)}</td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.missed, 0)}</td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
+                      <td className="px-3 py-2 tabular-nums">{fmtRate(a.inboundAnswerRate)}</td>
+                      <td className="px-3 py-2 tabular-nums">{fmtRate(a.agentCallbackRate)}</td>
+                      <td className="px-3 py-2 tabular-nums text-xs">{fmtDuration(a.totalTalkTimeSec)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
           {!selectedAgent ? (
-            <p className="text-sm text-muted-foreground">No agents in this period. Widen the date range or upload CDR data.</p>
+            <p className="text-sm text-muted-foreground">
+              No agents found. Check agent phone mappings, widen the date range, or upload CDR for this period.
+            </p>
           ) : (
             <div className="space-y-4">
               <article className="space-y-3 rounded-lg border bg-muted/20 p-4">

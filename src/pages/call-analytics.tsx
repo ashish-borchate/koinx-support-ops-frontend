@@ -62,9 +62,15 @@ type MetricDef = { label: string; definition: string; formula: string };
 type OpenCallbackItem = CallRecord & {
   late: boolean;
   lateLabel: string | null;
-  customerCallCount: number;
+  customerInboundCount: number;
   callbackAttempts: number;
+  callbackReached: boolean;
+  attemptLabel: string;
+  reachedLabel: string;
+  ageHours: number;
 };
+
+type ClosedLateCallbackItem = OpenCallbackItem & { statusLabel: string };
 
 type CallRecord = {
   id: string;
@@ -164,20 +170,27 @@ function MetricCard({
   definition,
   formula,
   onDrill,
+  alert,
 }: {
   label: string;
   value: string;
   definition: string;
   formula: string;
   onDrill?: () => void;
+  alert?: boolean;
 }) {
   const inner = (
-    <div className="rounded-lg border bg-card px-3 py-2.5 shadow-[var(--shadow-card)] text-left w-full">
+    <div
+      className={cn(
+        "rounded-lg border bg-card px-3 py-2.5 shadow-[var(--shadow-card)] text-left w-full",
+        alert && "border-destructive/60 bg-destructive/5",
+      )}
+    >
       <div className="flex items-center gap-1.5">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
         <MetricInfo definition={definition} formula={formula} />
       </div>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
+      <p className={cn("mt-1 text-lg font-semibold tabular-nums", alert && "text-destructive")}>{value}</p>
     </div>
   );
   if (onDrill) {
@@ -200,9 +213,35 @@ const PRESET_LABELS: Record<string, string> = {
   custom: "Custom range",
 };
 
+function CallbackStatusBadge({
+  lateLabel,
+  reachedLabel,
+  attemptLabel,
+}: {
+  lateLabel: string | null;
+  reachedLabel: string;
+  attemptLabel: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-xs text-muted-foreground">{attemptLabel} attempts</span>
+      <span
+        className={cn(
+          "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+          reachedLabel === "Reached" ? "bg-emerald-500/15 text-emerald-700" : "bg-muted text-muted-foreground",
+        )}
+      >
+        {reachedLabel}
+      </span>
+      {lateLabel ? <span className="text-xs font-medium text-destructive">{lateLabel}</span> : null}
+    </div>
+  );
+}
+
 export function CallAnalyticsPage() {
-  const { canMutate } = useAuth();
+  const { canMutate, can } = useAuth();
   const canUpload = canMutate("call_analytics.upload");
+  const canViewTeam = can("call_analytics.view_team");
   const yesterday = addDays(calendarDateIst(), -1);
 
   const [preset, setPreset] = useState<
@@ -296,9 +335,19 @@ export function CallAnalyticsPage() {
 
   const openCallbacksQ = useQuery({
     queryKey: ["call-analytics-open-callbacks", mainTab],
-    queryFn: () => api<{ items: OpenCallbackItem[] }>("/api/call-analytics/callbacks/open"),
+    queryFn: () =>
+      api<{ open: OpenCallbackItem[]; closedLate: ClosedLateCallbackItem[]; items: OpenCallbackItem[] }>(
+        "/api/call-analytics/callbacks/open",
+      ),
     staleTime: STALE.operational,
     enabled: mainTab === "agent",
+  });
+
+  const supervisorOpenQ = useQuery({
+    queryKey: ["call-analytics-supervisor-open"],
+    queryFn: () => api<{ items: (OpenCallbackItem & { overdue24h: boolean })[] }>("/api/call-analytics/callbacks/open/supervisor"),
+    staleTime: STALE.operational,
+    enabled: mainTab === "team" && canViewTeam,
   });
 
   const filteredAgents = useMemo(() => {
@@ -550,6 +599,7 @@ export function CallAnalyticsPage() {
                 definition={d("team_open_callbacks").definition}
                 formula={d("team_open_callbacks").formula}
                 onDrill={() => openDrill("team_open_callbacks", "Open callbacks")}
+                alert={team.openCallbacks > 0}
               />
               <MetricCard label="Callback rate" value={fmtRate(team.callbackRate)} definition="Callbacks done / missed" formula="team callbacks / missed" onDrill={() => openDrill("team_callbacks_done", "Callbacks done")} />
               <MetricCard label="Avg time to callback" value={team.avgTimeToCallbackLabel ?? "—"} definition="Average time from miss to closure" formula="avg delta IST same day" />
@@ -587,6 +637,55 @@ export function CallAnalyticsPage() {
               </ResponsiveContainer>
             </div>
           </section>
+
+          {canViewTeam ? (
+            <section className="space-y-2 rounded-lg border bg-card p-4">
+              <SectionHeader title="Open callbacks by agent" className="mb-0" />
+              <p className="text-xs text-muted-foreground">Sorted by age (oldest first). Rows older than 24h are highlighted.</p>
+              {supervisorOpenQ.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+              {supervisorOpenQ.data?.items.length ? (
+                <div className="overflow-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-xs text-muted-foreground">
+                        <th className="px-2 py-2">Agent</th>
+                        <th className="px-2 py-2">Customer</th>
+                        <th className="px-2 py-2">Missed (IST)</th>
+                        <th className="px-2 py-2">Customer calls (day)</th>
+                        <th className="px-2 py-2">Callback</th>
+                        <th className="px-2 py-2">Age</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {supervisorOpenQ.data.items.map((r) => (
+                        <tr
+                          key={r.id}
+                          className={cn("border-b border-border/40", r.overdue24h && "bg-destructive/10 text-destructive")}
+                        >
+                          <td className="px-2 py-2">{r.agentName ?? "—"}</td>
+                          <td className="px-2 py-2 font-mono text-xs">{r.customerPhone}</td>
+                          <td className="px-2 py-2 whitespace-nowrap text-xs tabular-nums">
+                            {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                          </td>
+                          <td className="px-2 py-2 tabular-nums">{r.customerInboundCount}</td>
+                          <td className="px-2 py-2">
+                            <CallbackStatusBadge
+                              lateLabel={r.lateLabel}
+                              reachedLabel={r.reachedLabel}
+                              attemptLabel={r.attemptLabel}
+                            />
+                          </td>
+                          <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No open callbacks across the team.</p>
+              )}
+            </section>
+          ) : null}
         </>
       ) : !metricsQ.isFetching ? (
         <p className="text-sm text-muted-foreground">No team metrics for this range.</p>
@@ -596,35 +695,66 @@ export function CallAnalyticsPage() {
 
         {mainTab === "agent" ? (
           <div className="mt-4 space-y-4">
-          {openCallbacksQ.data?.items.length ? (
-            <section className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-              <SectionHeader title="My callbacks" className="mb-2" />
+          <section className="rounded-lg border border-border bg-card p-4">
+            <SectionHeader title="My callbacks" className="mb-2" />
+            <p className="mb-3 text-xs text-muted-foreground">
+              Done when customer is reached or after 2 outbound attempts (whichever comes first). Attempted vs reached are shown separately.
+            </p>
+            {openCallbacksQ.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+            {openCallbacksQ.data?.open.length ? (
               <div className="overflow-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b text-left text-xs text-muted-foreground">
                       <th className="px-2 py-1">Customer</th>
                       <th className="px-2 py-1">Missed (IST)</th>
-                      <th className="px-2 py-1">Attempts</th>
-                      <th className="px-2 py-1">Status</th>
+                      <th className="px-2 py-1">Times called in</th>
+                      <th className="px-2 py-1">Outbound attempts</th>
+                      <th className="px-2 py-1">Progress</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {openCallbacksQ.data.items.map((r) => (
-                      <tr key={r.id} className="border-b border-border/40">
+                    {(openCallbacksQ.data.open ?? openCallbacksQ.data.items).map((r) => (
+                      <tr key={r.id} className={cn("border-b border-border/40", r.late && "bg-amber-500/5")}>
                         <td className="px-2 py-1.5 font-mono text-xs">{r.customerPhone}</td>
                         <td className="px-2 py-1.5 tabular-nums text-xs">
                           {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                         </td>
-                        <td className="px-2 py-1.5">{r.callbackAttempts}</td>
-                        <td className="px-2 py-1.5 text-xs">{r.lateLabel ?? "Open"}</td>
+                        <td className="px-2 py-1.5 tabular-nums">{r.customerInboundCount}</td>
+                        <td className="px-2 py-1.5 font-medium tabular-nums">{r.attemptLabel}</td>
+                        <td className="px-2 py-1.5">
+                          <CallbackStatusBadge
+                            lateLabel={r.lateLabel}
+                            reachedLabel={r.reachedLabel}
+                            attemptLabel={r.attemptLabel}
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </section>
-          ) : null}
+            ) : (
+              <p className="text-sm text-muted-foreground">No open callbacks — you’re caught up.</p>
+            )}
+            {openCallbacksQ.data?.closedLate.length ? (
+              <div className="mt-4 border-t pt-3">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recently closed (late)</p>
+                <ul className="space-y-2 text-sm">
+                  {openCallbacksQ.data.closedLate.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 px-2 py-1.5">
+                      <span className="font-mono text-xs">{r.customerPhone}</span>
+                      <span className="text-xs text-muted-foreground">
+                        missed {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "short", timeStyle: "short" })}
+                      </span>
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase">{r.statusLabel}</span>
+                      <span className="text-xs text-muted-foreground">{r.attemptLabel} · {r.reachedLabel}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
           <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Agent comparison</h4>
           <div className="overflow-auto rounded-lg border">
             <table className="w-full text-sm">

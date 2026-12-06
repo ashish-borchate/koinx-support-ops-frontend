@@ -30,6 +30,8 @@ type TimelinePayload = {
     appName: string;
     recordingUrl: string | null;
     canDial: boolean;
+    hubAgentId: string | null;
+    agentPhone: string | null;
   }>;
   callbacks: Array<{
     exotelId: string;
@@ -99,12 +101,16 @@ function shortOutcome(status: string, outcome: string): string {
 function TimelineBody({
   phone,
   onReview,
+  onMapAgentPhone,
+  canMapAgentPhones,
   onDial,
   canDial,
   dialBlockedReason,
 }: {
   phone: string;
-  onReview?: (exotelId: string) => void;
+  onReview?: (call: { exotelId: string; hubAgentId: string | null; agentPhone: string | null }) => void;
+  onMapAgentPhone?: (agentPhone: string) => void;
+  canMapAgentPhones?: boolean;
   onDial?: (exotelId: string) => void;
   canDial?: boolean;
   dialBlockedReason?: string | null;
@@ -244,13 +250,29 @@ function TimelineBody({
                       ) : (
                         <span className="text-[11px] text-muted-foreground">—</span>
                       )}
-                      {onReview ? (
+                      {!c.hubAgentId && c.agentPhone && canMapAgentPhones && onMapAgentPhone ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="link"
+                          className="h-auto justify-start p-0 text-[11px] text-amber-700 dark:text-amber-400"
+                          onClick={() => onMapAgentPhone(c.agentPhone!)}
+                        >
+                          Map this number
+                        </Button>
+                      ) : onReview && c.hubAgentId ? (
                         <Button
                           type="button"
                           size="sm"
                           variant="link"
                           className="h-auto justify-start p-0 text-[11px]"
-                          onClick={() => onReview(c.exotelId)}
+                          onClick={() =>
+                            onReview({
+                              exotelId: c.exotelId,
+                              hubAgentId: c.hubAgentId,
+                              agentPhone: c.agentPhone,
+                            })
+                          }
                         >
                           Review
                         </Button>
@@ -295,6 +317,8 @@ export function CustomerTimelineSheet({
   onOpenChange,
   phone,
   onReview,
+  onMapAgentPhone,
+  canMapAgentPhones,
   onDial,
   canDial,
   dialBlockedReason,
@@ -302,7 +326,9 @@ export function CustomerTimelineSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   phone: string | null;
-  onReview?: (exotelId: string) => void;
+  onReview?: (call: { exotelId: string; hubAgentId: string | null; agentPhone: string | null }) => void;
+  onMapAgentPhone?: (agentPhone: string) => void;
+  canMapAgentPhones?: boolean;
   onDial?: (exotelId: string) => void;
   canDial?: boolean;
   dialBlockedReason?: string | null;
@@ -320,6 +346,8 @@ export function CustomerTimelineSheet({
           <TimelineBody
             phone={phone}
             onReview={onReview}
+            onMapAgentPhone={onMapAgentPhone}
+            canMapAgentPhones={canMapAgentPhones}
             onDial={onDial}
             canDial={canDial}
             dialBlockedReason={dialBlockedReason}

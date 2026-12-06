@@ -23,6 +23,10 @@ import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/component
 import { CallAnalyticsComparePanel } from "@/components/call-analytics-compare-panel";
 import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
+import {
+  CallAnalyticsAgentMappingsDialog,
+  CallAnalyticsUnmappedMappingsBanner,
+} from "@/components/call-analytics-agent-mappings-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -512,6 +516,7 @@ export function CallAnalyticsPage() {
   const canViewTeam = can("call_analytics.view_team");
   const canSyncCalls = canViewTeam && !readOnly;
   const canViewCalls = can("call_analytics.view_team") || can("call_analytics.view_own");
+  const canManageMappings = canMutate("call_analytics.manage_mappings");
   const yesterday = addDays(calendarDateIst(), -1);
 
   const [preset, setPreset] = useState<
@@ -536,10 +541,32 @@ export function CallAnalyticsPage() {
   const [dialCooldownIds, setDialCooldownIds] = useState<Set<string>>(() => new Set());
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
+  const [mappingsOpen, setMappingsOpen] = useState(false);
+  const [mappingsPhoneFilter, setMappingsPhoneFilter] = useState<string | null>(null);
 
   const openCustomerTimeline = (phone: string) => {
     setTimelinePhone(phone);
     setTimelineOpen(true);
+  };
+
+  const openAgentMappings = (phone?: string | null) => {
+    setMappingsPhoneFilter(phone ?? null);
+    setMappingsOpen(true);
+  };
+
+  const startQaReviewFromCall = (exotelId: string, hubAgentId: string | null | undefined, agentPhone: string | null | undefined) => {
+    if (!hubAgentId) {
+      if (agentPhone && canManageMappings) {
+        openAgentMappings(agentPhone);
+        return;
+      }
+      toast.error("Call has no mapped agent.");
+      return;
+    }
+    void api(`/api/call-analytics/records/${encodeURIComponent(exotelId)}/qa-review`, { method: "POST" }).then(
+      () => toast.success("QA review created from call"),
+      (e) => toast.error(e instanceof Error ? e.message : "Review failed"),
+    );
   };
 
   function applyPreset(p: typeof preset) {
@@ -824,7 +851,7 @@ export function CallAnalyticsPage() {
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <PageHeader title="Call Analytics" className="mb-0" />
-        {canViewCalls ? (
+        {canViewCalls || canManageMappings ? (
           <div className="flex flex-wrap items-center gap-2">
             {canSyncCalls ? (
               <Button
@@ -847,9 +874,17 @@ export function CallAnalyticsPage() {
                 <CallAnalyticsExotelSyncPanel status={exotelSyncQ.data} />
               </PopoverContent>
             </Popover>
+            {canManageMappings ? (
+              <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => openAgentMappings()}>
+                Exotel mappings
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
+      {canManageMappings ? (
+        <CallAnalyticsUnmappedMappingsBanner onOpenMappings={() => openAgentMappings()} />
+      ) : null}
       <p className="text-xs text-muted-foreground">
         Live Exotel sync + daily CSV · Mon–Sun IST weeks
         {syncInfo?.lastSuccessAt ? (
@@ -1448,13 +1483,18 @@ export function CallAnalyticsPage() {
         canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
         dialBlockedReason={dialBlockedReason}
         onDial={startDial}
-        onReview={(exotelId) => {
-          void api(`/api/call-analytics/records/${encodeURIComponent(exotelId)}/qa-review`, { method: "POST" }).then(
-            () => toast.success("QA review created from call"),
-            (e) => toast.error(e instanceof Error ? e.message : "Review failed"),
-          );
-        }}
+        canMapAgentPhones={canManageMappings}
+        onMapAgentPhone={(agentPhone) => openAgentMappings(agentPhone)}
+        onReview={(call) => startQaReviewFromCall(call.exotelId, call.hubAgentId, call.agentPhone)}
       />
+
+      {canManageMappings ? (
+        <CallAnalyticsAgentMappingsDialog
+          open={mappingsOpen}
+          onOpenChange={setMappingsOpen}
+          filterPhone={mappingsPhoneFilter}
+        />
+      ) : null}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
   Megaphone,
   Menu,
   Bell,
+  Phone,
   MessageSquarePlus,
   Plug,
   Sparkles,
@@ -83,6 +84,12 @@ const groups: NavGroup[] = [
     label: "Quality & performance",
     links: [
       { to: "/kpi", label: "KPI Performance", icon: Gauge, any: ["kpi.view_team", "kpi.view_own"] },
+      {
+        to: "/call-analytics",
+        label: "Call Analytics",
+        icon: Phone,
+        any: ["call_analytics.view_team", "call_analytics.view_own"],
+      },
       {
         to: "/performance-center",
         label: "Performance Center",

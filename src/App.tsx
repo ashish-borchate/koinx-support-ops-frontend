@@ -26,6 +26,7 @@ import { QaAppealDetailPage, QaAppealsPage } from "@/pages/qa-appeals";
 import { CoachingPage } from "@/pages/coaching";
 import { ManagementOverviewPage } from "@/pages/management-overview";
 import { SupportAnalyticsPage } from "@/pages/support-analytics";
+import { CallAnalyticsPage } from "@/pages/call-analytics";
 import { SupportUpdatesPage } from "@/pages/support-updates";
 import { DeletedReportedIssuesPage, ReportedIssuesPage, ReportedIssueDetailPage } from "@/pages/reported-issues";
 import { AgentCalendarPage } from "@/pages/agent-calendar";
@@ -124,6 +125,14 @@ export default function App() {
           element={
             <Permit any={["support_analytics.view_team", "support_analytics.view_own"]}>
               <SupportAnalyticsPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/call-analytics"
+          element={
+            <Permit any={["call_analytics.view_team", "call_analytics.view_own"]}>
+              <CallAnalyticsPage />
             </Permit>
           }
         />

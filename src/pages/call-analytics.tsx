@@ -419,6 +419,11 @@ function fmtRate(v: number | null) {
   return v != null ? `${v}%` : "—";
 }
 
+function drillRecordStatus(r: CallRecord) {
+  const st = (r.status || r.outcome || "").trim();
+  return st || "—";
+}
+
 const CHART_INBOUND = "#2563eb";
 const CHART_OUTBOUND = "#ea580c";
 const WORKING_HOURS_SHADE = "rgba(14, 165, 233, 0.12)";
@@ -561,6 +566,10 @@ export function CallAnalyticsPage() {
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
   const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
+  const [drillNumberSearch, setDrillNumberSearch] = useState("");
+  const [drillStatus, setDrillStatus] = useState("all");
+  const [drillAgent, setDrillAgent] = useState("all");
+  const [drillDirection, setDrillDirection] = useState("all");
   const [contextExotelId, setContextExotelId] = useState<string | null>(null);
 
   function applyPreset(p: typeof preset) {
@@ -738,6 +747,52 @@ export function CallAnalyticsPage() {
     enabled: Boolean(drill),
     staleTime: STALE.operational,
   });
+
+  const drillItems = drillQ.data?.items ?? [];
+
+  useEffect(() => {
+    setDrillNumberSearch("");
+    setDrillStatus("all");
+    setDrillAgent("all");
+    setDrillDirection("all");
+  }, [drill?.key, drill?.chartDate, drill?.hour, drill?.title]);
+
+  const drillFilterOptions = useMemo(() => {
+    const statuses = new Set<string>();
+    const agents = new Map<string, string>();
+    const directions = new Set<string>();
+    for (const r of drillItems) {
+      statuses.add(drillRecordStatus(r));
+      if (r.agentPhone) agents.set(r.agentPhone, r.agentName?.trim() || r.agentPhone);
+      directions.add(r.direction.toLowerCase());
+    }
+    return {
+      statuses: [...statuses].sort((a, b) => a.localeCompare(b)),
+      agents: [...agents.entries()].sort((a, b) => a[1].localeCompare(b[1])),
+      directions: [...directions].sort(),
+    };
+  }, [drillItems]);
+
+  const filteredDrillItems = useMemo(() => {
+    const q = drillNumberSearch.replace(/\D/g, "");
+    return drillItems.filter((r) => {
+      if (drillDirection !== "all" && r.direction.toLowerCase() !== drillDirection) return false;
+      if (drillAgent !== "all" && r.agentPhone !== drillAgent) return false;
+      if (drillStatus !== "all" && drillRecordStatus(r) !== drillStatus) return false;
+      if (q) {
+        const cust = r.customerPhone.replace(/\D/g, "");
+        const ag = (r.agentPhone ?? "").replace(/\D/g, "");
+        if (!cust.includes(q) && !ag.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [drillAgent, drillDirection, drillItems, drillNumberSearch, drillStatus]);
+
+  const drillFiltersActive =
+    drillNumberSearch.trim().length > 0 ||
+    drillStatus !== "all" ||
+    drillAgent !== "all" ||
+    drillDirection !== "all";
 
   const openDrill = (key: string, title: string, extra?: Partial<typeof drill>) =>
     setDrill({ key, title, ...extra });
@@ -1223,9 +1278,9 @@ export function CallAnalyticsPage() {
         <DialogContent className="flex max-h-[min(90vh,52rem)] w-[min(96vw,80rem)] max-w-[80rem] flex-col overflow-hidden sm:max-w-[80rem]">
           <DialogHeader className="flex flex-row items-center justify-between pr-8">
             <DialogTitle>{drill?.title}</DialogTitle>
-            {drillQ.data?.items?.length ? (
+            {filteredDrillItems.length ? (
               <Button size="sm" variant="outline" className="gap-1" onClick={() => {
-                const rows = drillQ.data!.items;
+                const rows = filteredDrillItems;
                 const header = "date,time,agent,phone,customer,direction,status,talk\n";
                 const body = rows.map((r) =>
                   [r.startAt.slice(0, 10), r.startAt, r.agentName, r.agentPhone, r.customerPhone, r.direction, r.status, r.talkTimeSec].join(","),
@@ -1241,7 +1296,99 @@ export function CallAnalyticsPage() {
             ) : null}
           </DialogHeader>
           {drillQ.isLoading ? <LoadingBlock /> : null}
-          {drillQ.data ? <p className="text-xs text-muted-foreground">{drillQ.data.total} records</p> : null}
+          {drillQ.data ? (
+            <p className="text-xs text-muted-foreground">
+              {drillFiltersActive
+                ? `Showing ${filteredDrillItems.length} of ${drillQ.data.total} records`
+                : `${drillQ.data.total} records`}
+            </p>
+          ) : null}
+          {drillQ.data?.items.length ? (
+            <div className="flex flex-wrap items-end gap-2 border-b border-border/60 pb-3">
+              <div className="min-w-[10rem] flex-1">
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Search number
+                </label>
+                <Input
+                  value={drillNumberSearch}
+                  onChange={(e) => setDrillNumberSearch(e.target.value)}
+                  placeholder="Customer or agent phone…"
+                  className="h-9 bg-card"
+                  aria-label="Search phone in drill list"
+                />
+              </div>
+              <div className="w-full min-w-[8rem] sm:w-auto">
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Status
+                </label>
+                <Select value={drillStatus} onValueChange={setDrillStatus}>
+                  <SelectTrigger className="h-9 w-full min-w-[9rem] bg-card">
+                    <SelectValue placeholder="All statuses" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All statuses</SelectItem>
+                    {drillFilterOptions.statuses.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {s}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="w-full min-w-[8rem] sm:w-auto">
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Agent
+                </label>
+                <Select value={drillAgent} onValueChange={setDrillAgent}>
+                  <SelectTrigger className="h-9 w-full min-w-[10rem] bg-card">
+                    <SelectValue placeholder="All agents" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All agents</SelectItem>
+                    {drillFilterOptions.agents.map(([phone, name]) => (
+                      <SelectItem key={phone} value={phone}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="w-full min-w-[8rem] sm:w-auto">
+                <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Direction
+                </label>
+                <Select value={drillDirection} onValueChange={setDrillDirection}>
+                  <SelectTrigger className="h-9 w-full min-w-[9rem] bg-card">
+                    <SelectValue placeholder="All directions" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All directions</SelectItem>
+                    {drillFilterOptions.directions.map((d) => (
+                      <SelectItem key={d} value={d} className="capitalize">
+                        {d}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {drillFiltersActive ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-9"
+                  onClick={() => {
+                    setDrillNumberSearch("");
+                    setDrillStatus("all");
+                    setDrillAgent("all");
+                    setDrillDirection("all");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           <div className="min-h-0 flex-1 overflow-auto">
             {drillQ.data ? (
               <table className="w-full text-sm">
@@ -1258,7 +1405,14 @@ export function CallAnalyticsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {drillQ.data.items.map((r) => (
+                  {filteredDrillItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-3 py-8 text-center text-sm text-muted-foreground">
+                        No records match these filters.
+                      </td>
+                    </tr>
+                  ) : null}
+                  {filteredDrillItems.map((r) => (
                     <tr key={r.id} className="border-b border-border/40">
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">
                         {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
@@ -1266,7 +1420,7 @@ export function CallAnalyticsPage() {
                       <td className="px-3 py-2">{r.agentName ?? "—"}</td>
                       <td className="px-3 py-2 font-mono text-xs">{r.customerPhone}</td>
                       <td className="px-3 py-2 capitalize">{r.direction}</td>
-                      <td className="px-3 py-2">{r.status || r.outcome}</td>
+                      <td className="px-3 py-2">{drillRecordStatus(r)}</td>
                       <td className="px-3 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
                       <td className="px-3 py-2 text-xs">{r.appName || "—"}</td>
                       <td className="px-3 py-2">

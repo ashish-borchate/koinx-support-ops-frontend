@@ -5,7 +5,9 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
+  Line,
   ReferenceArea,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
@@ -89,11 +91,285 @@ type AgentMetrics = {
   lastCallIst: string | null;
 };
 
-type ChartSeries =
-  | { mode: "period_hourly"; hourly: Array<{ hour: number; inbound: number; outbound: number }> }
-  | { mode: "day_hourly"; date: string; hourly: Array<{ hour: number; inbound: number; outbound: number }> }
-  | { mode: "hour_by_day"; hour: number; days: Array<{ dateIst: string; inbound: number; outbound: number }> }
-  | { mode: "day_hour_slot"; date: string; hour: number; inbound: number; outbound: number };
+type CallsOverTimePoint = {
+  label: string;
+  dateIst?: string;
+  hour?: number;
+  inboundAnswered: number;
+  inboundMissed: number;
+  ivrDrop: number;
+  outbound: number;
+  inboundAnswerRate: number | null;
+};
+
+type MissedWhenPoint = {
+  hour: number;
+  inboundReceived: number;
+  missed: number;
+  ivrDrop: number;
+};
+
+type AnalyticsCharts = {
+  callsOverTime: {
+    granularity: "day" | "hour";
+    singleDateIst?: string;
+    includeIvr: boolean;
+    points: CallsOverTimePoint[];
+  };
+  missedWhen: {
+    avgPerDay: boolean;
+    dayCount: number;
+    includeIvr: boolean;
+    points: MissedWhenPoint[];
+  };
+};
+
+const CHART_ANSWERED = "#16a34a";
+const CHART_MISSED = "#dc2626";
+const CHART_IVR = "#7c3aed";
+const CHART_ANSWER_RATE = "#0284c7";
+
+type ChartDrillExtra = { hour?: number; chartDate?: string; agentPhone?: string };
+type ChartDrillFn = (key: string, title: string, extra?: ChartDrillExtra) => void;
+
+function chartDrillFromBar(
+  dataKey: string | undefined,
+  pt: CallsOverTimePoint | MissedWhenPoint,
+  onDrill: ChartDrillFn,
+  agentPhone?: string,
+) {
+  const extra: ChartDrillExtra = { agentPhone };
+  const hour = "hour" in pt && pt.hour !== undefined ? pt.hour : undefined;
+  if (hour !== undefined) extra.hour = hour;
+  const dateIst = "dateIst" in pt ? pt.dateIst : undefined;
+  if (dateIst) extra.chartDate = dateIst;
+
+  const titles: Record<string, string> = {
+    inboundAnswered: "Inbound answered",
+    inboundMissed: "Inbound missed",
+    missed: "Inbound missed",
+    ivrDrop: "IVR drop",
+    outbound: "Outbound",
+    inboundReceived: "Inbound received",
+  };
+  const keys: Record<string, string> = {
+    inboundAnswered: "chart_inbound_answered",
+    inboundMissed: "chart_inbound_missed",
+    missed: "chart_inbound_missed",
+    ivrDrop: "chart_ivr_drop",
+    outbound: "chart_outbound",
+    inboundReceived: "chart_inbound_received",
+  };
+  if (!dataKey || !keys[dataKey]) return;
+  const when =
+    hour !== undefined
+      ? ` at ${hour}:00 IST`
+      : dateIst
+        ? ` on ${dateIst}`
+        : "";
+  onDrill(keys[dataKey]!, `${titles[dataKey]}${when}`, extra);
+}
+
+function CallAnalyticsCharts({
+  charts,
+  onDrill,
+  agentPhone,
+  agentName,
+}: {
+  charts: AnalyticsCharts | undefined;
+  onDrill: ChartDrillFn;
+  agentPhone?: string;
+  agentName?: string;
+}) {
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+
+  const toggleSeries = (dataKey: string) => {
+    setHidden((prev) => ({ ...prev, [dataKey]: !prev[dataKey] }));
+  };
+
+  if (!charts) return null;
+
+  const { callsOverTime, missedWhen } = charts;
+  const subtitle = agentName ? ` — ${agentName}` : "";
+
+  return (
+    <>
+      <section className="space-y-3 rounded-lg border bg-card p-4">
+        <SectionHeader
+          title={`Calls over time${subtitle}`}
+          className="mb-0"
+        />
+        <p className="text-xs text-muted-foreground">
+          {callsOverTime.granularity === "day"
+            ? "One bar per day in the selected range. Line = inbound answer rate (answered ÷ answered + missed)."
+            : "Hourly breakdown (0–23 IST) for the selected day. Shaded 9:00–21:00."}
+        </p>
+        <div className="h-80">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={callsOverTime.points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              {callsOverTime.granularity === "hour" ? <WorkingHoursShade yAxisId="vol" /> : null}
+              <XAxis
+                dataKey={callsOverTime.granularity === "hour" ? "hour" : "label"}
+                tickFormatter={(v) => (callsOverTime.granularity === "hour" ? `${v}:00` : String(v))}
+                fontSize={11}
+                type={callsOverTime.granularity === "hour" ? "number" : "category"}
+                domain={callsOverTime.granularity === "hour" ? [0, 23] : undefined}
+              />
+              <YAxis yAxisId="vol" fontSize={11} allowDecimals={false} />
+              <YAxis yAxisId="rate" orientation="right" fontSize={11} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
+              <RechartsTooltip
+                formatter={(value, name) => {
+                  if (name === "Inbound answer rate") return [value != null ? `${value}%` : "—", name];
+                  return [value, name];
+                }}
+              />
+              <Legend
+                onClick={(e) => {
+                  const key = String(e.dataKey ?? "");
+                  if (key) toggleSeries(key);
+                }}
+              />
+              <Bar
+                yAxisId="vol"
+                dataKey="inboundAnswered"
+                name="Inbound answered"
+                stackId="vol"
+                fill={CHART_ANSWERED}
+                hide={hidden.inboundAnswered}
+                className="cursor-pointer"
+                onClick={(d) =>
+                  chartDrillFromBar(
+                    "inboundAnswered",
+                    (d as { payload: CallsOverTimePoint }).payload,
+                    onDrill,
+                    agentPhone,
+                  )
+                }
+              />
+              <Bar
+                yAxisId="vol"
+                dataKey="inboundMissed"
+                name="Inbound missed"
+                stackId="vol"
+                fill={CHART_MISSED}
+                hide={hidden.inboundMissed}
+                className="cursor-pointer"
+                onClick={(d) =>
+                  chartDrillFromBar(
+                    "inboundMissed",
+                    (d as { payload: CallsOverTimePoint }).payload,
+                    onDrill,
+                    agentPhone,
+                  )
+                }
+              />
+              {callsOverTime.includeIvr ? (
+                <Bar
+                  yAxisId="vol"
+                  dataKey="ivrDrop"
+                  name="IVR drop"
+                  stackId="vol"
+                  fill={CHART_IVR}
+                  hide={hidden.ivrDrop}
+                  className="cursor-pointer"
+                  onClick={(d) =>
+                    chartDrillFromBar("ivrDrop", (d as { payload: CallsOverTimePoint }).payload, onDrill, agentPhone)
+                  }
+                />
+              ) : null}
+              <Bar
+                yAxisId="vol"
+                dataKey="outbound"
+                name="Outbound"
+                stackId="vol"
+                fill={CHART_OUTBOUND}
+                hide={hidden.outbound}
+                className="cursor-pointer"
+                onClick={(d) =>
+                  chartDrillFromBar("outbound", (d as { payload: CallsOverTimePoint }).payload, onDrill, agentPhone)
+                }
+              />
+              <Line
+                yAxisId="rate"
+                type="monotone"
+                dataKey="inboundAnswerRate"
+                name="Inbound answer rate"
+                stroke={CHART_ANSWER_RATE}
+                strokeWidth={2}
+                dot={{ r: 2 }}
+                connectNulls
+                hide={hidden.inboundAnswerRate}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      <section className="space-y-3 rounded-lg border bg-card p-4">
+        <SectionHeader title={`When customers get missed${subtitle}`} className="mb-0" />
+        <p className="text-xs text-muted-foreground">
+          By hour (0–23 IST), shaded 9:00–21:00.
+          {missedWhen.avgPerDay ? ` Values averaged per day over ${missedWhen.dayCount} days.` : " Totals for the selected day."}
+        </p>
+        <div className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={missedWhen.points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <WorkingHoursShade />
+              <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} domain={[0, 23]} type="number" />
+              <YAxis fontSize={11} allowDecimals={missedWhen.avgPerDay} />
+              <RechartsTooltip />
+              <Legend
+                onClick={(e) => {
+                  const key = String(e.dataKey ?? "");
+                  if (key) toggleSeries(key);
+                }}
+              />
+              <Bar
+                dataKey="inboundReceived"
+                name={missedWhen.avgPerDay ? "Inbound received (avg/day)" : "Inbound received"}
+                fill={CHART_INBOUND}
+                hide={hidden.inboundReceived}
+                className="cursor-pointer"
+                onClick={(d) =>
+                  chartDrillFromBar(
+                    "inboundReceived",
+                    (d as { payload: MissedWhenPoint }).payload,
+                    onDrill,
+                    agentPhone,
+                  )
+                }
+              />
+              <Bar
+                dataKey="missed"
+                name={missedWhen.avgPerDay ? "Missed (avg/day)" : "Missed"}
+                fill={CHART_MISSED}
+                hide={hidden.missed}
+                className="cursor-pointer"
+                onClick={(d) =>
+                  chartDrillFromBar("missed", (d as { payload: MissedWhenPoint }).payload, onDrill, agentPhone)
+                }
+              />
+              {missedWhen.includeIvr ? (
+                <Bar
+                  dataKey="ivrDrop"
+                  name={missedWhen.avgPerDay ? "IVR drop (avg/day)" : "IVR drop"}
+                  fill={CHART_IVR}
+                  hide={hidden.ivrDrop}
+                  className="cursor-pointer"
+                  onClick={(d) =>
+                    chartDrillFromBar("ivrDrop", (d as { payload: MissedWhenPoint }).payload, onDrill, agentPhone)
+                  }
+                />
+              ) : null}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+    </>
+  );
+}
 
 type OpenCallbackItem = CallRecord & {
   afterHours?: boolean;
@@ -108,8 +384,6 @@ type OpenCallbackItem = CallRecord & {
   reachedLabel: string;
   ageHours: number;
 };
-
-type ClosedLateCallbackItem = OpenCallbackItem & { statusLabel: string };
 
 type CallRecord = {
   id: string;
@@ -147,8 +421,8 @@ const CHART_INBOUND = "#2563eb";
 const CHART_OUTBOUND = "#ea580c";
 const WORKING_HOURS_SHADE = "rgba(14, 165, 233, 0.12)";
 
-function WorkingHoursShade() {
-  return <ReferenceArea x1={9} x2={21} yAxisId={0} fill={WORKING_HOURS_SHADE} strokeOpacity={0} />;
+function WorkingHoursShade({ yAxisId = "0" }: { yAxisId?: string | number }) {
+  return <ReferenceArea x1={9} x2={21} yAxisId={yAxisId} fill={WORKING_HOURS_SHADE} strokeOpacity={0} />;
 }
 
 function lastMonthRange() {
@@ -263,137 +537,6 @@ const PRESET_LABELS: Record<string, string> = {
   custom: "Custom range",
 };
 
-function HourlyChartPanel({
-  title,
-  chart,
-  chartView,
-  setChartView,
-  chartDay,
-  setChartDay,
-  chartHour,
-  setChartHour,
-  onDrill,
-  drillAgentPhone,
-}: {
-  title: string;
-  chart: ChartSeries | undefined;
-  chartView: "period" | "day" | "hour_across" | "day_hour";
-  setChartView: (v: "period" | "day" | "hour_across" | "day_hour") => void;
-  chartDay: string;
-  setChartDay: (v: string) => void;
-  chartHour: string;
-  setChartHour: (v: string) => void;
-  onDrill: (key: string, title: string, extra?: { hour?: number; chartDate?: string; agentPhone?: string }) => void;
-  drillAgentPhone?: string;
-}) {
-  const drillExtra = drillAgentPhone ? { agentPhone: drillAgentPhone } : undefined;
-  return (
-    <section className="space-y-3 rounded-lg border bg-card p-4">
-      <div className="flex flex-wrap items-end gap-2">
-        <SectionHeader title={title} className="mb-0 flex-1" />
-        <Select value={chartView} onValueChange={(v) => setChartView(v as typeof chartView)}>
-          <SelectTrigger className="h-9 w-[14rem] bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="period">Entire period (by hour)</SelectItem>
-            <SelectItem value="day">Single day (by hour)</SelectItem>
-            <SelectItem value="hour_across">One hour slot (by day)</SelectItem>
-            <SelectItem value="day_hour">Single day + hour</SelectItem>
-          </SelectContent>
-        </Select>
-        {chartView === "day" || chartView === "day_hour" ? (
-          <IstDatePicker value={chartDay} onChange={setChartDay} className="h-9 w-[11rem]" />
-        ) : null}
-        {chartView === "hour_across" || chartView === "day_hour" ? (
-          <Select value={chartHour} onValueChange={setChartHour}>
-            <SelectTrigger className="h-9 w-[6rem] bg-card">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Array.from({ length: 24 }, (_, h) => (
-                <SelectItem key={h} value={String(h)}>
-                  {h}:00
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-      </div>
-      <div className="h-72">
-        {chart?.mode === "period_hourly" || chart?.mode === "day_hourly" ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chart.hourly}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <WorkingHoursShade />
-              <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} domain={[0, 23]} type="number" />
-              <YAxis fontSize={11} />
-              <RechartsTooltip />
-              <Legend />
-              <Bar
-                dataKey="inbound"
-                name="Inbound"
-                fill={CHART_INBOUND}
-                className="cursor-pointer"
-                onClick={(d) => {
-                  const hour = (d as { payload?: { hour: number } }).payload?.hour;
-                  if (hour === undefined) return;
-                  onDrill("team_hour_inbound", `Inbound ${hour}:00`, {
-                    hour,
-                    chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
-                    ...drillExtra,
-                  });
-                }}
-              />
-              <Bar
-                dataKey="outbound"
-                name="Outbound"
-                fill={CHART_OUTBOUND}
-                className="cursor-pointer"
-                onClick={(d) => {
-                  const hour = (d as { payload?: { hour: number } }).payload?.hour;
-                  if (hour === undefined) return;
-                  onDrill("team_hour_outbound", `Outbound ${hour}:00`, {
-                    hour,
-                    chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
-                    ...drillExtra,
-                  });
-                }}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        ) : null}
-        {chart?.mode === "hour_by_day" ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chart.days}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="dateIst" fontSize={10} />
-              <YAxis fontSize={11} />
-              <RechartsTooltip />
-              <Legend />
-              <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
-              <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
-            </BarChart>
-          </ResponsiveContainer>
-        ) : null}
-        {chart?.mode === "day_hour_slot" ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={[{ label: `${chart.date} ${chart.hour}:00`, inbound: chart.inbound, outbound: chart.outbound }]}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" fontSize={11} />
-              <YAxis fontSize={11} />
-              <RechartsTooltip />
-              <Legend />
-              <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
-              <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
-            </BarChart>
-          </ResponsiveContainer>
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
 export function CallAnalyticsPage() {
   const qc = useQueryClient();
   const { canMutate, can, readOnly } = useAuth();
@@ -412,17 +555,11 @@ export function CallAnalyticsPage() {
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [mainTab, setMainTab] = useState<"team" | "agent" | "compare">("team");
-  const [teamChartKind, setTeamChartKind] = useState<"volume" | "missed">("volume");
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
   const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
   const [contextExotelId, setContextExotelId] = useState<string | null>(null);
-
-  const [teamChartView, setTeamChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
-  const [agentChartView, setAgentChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
-  const [chartDay, setChartDay] = useState(yesterday);
-  const [chartHour, setChartHour] = useState("10");
 
   function applyPreset(p: typeof preset) {
     setPreset(p);
@@ -464,25 +601,18 @@ export function CallAnalyticsPage() {
   const metricsQs = useMemo(() => {
     const p = new URLSearchParams({ from, to, preset });
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
-    const chartView = mainTab === "agent" ? agentChartView : teamChartView;
-    if (chartView === "day") p.set("chartDate", chartDay);
-    if (chartView === "hour_across") p.set("chartHour", chartHour);
-    if (chartView === "day_hour") {
-      p.set("chartDate", chartDay);
-      p.set("chartHour", chartHour);
-    }
     if (mainTab === "agent" && selectedAgentPhone) {
       p.set("chartAgentPhone", selectedAgentPhone);
     }
     return p.toString();
-  }, [agentChartView, chartDay, chartHour, from, lineFilter, mainTab, preset, selectedAgentPhone, teamChartView, to]);
+  }, [from, lineFilter, mainTab, preset, selectedAgentPhone, to]);
 
   const metricsQ = useQuery({
     queryKey: ["call-analytics-metrics", metricsQs],
     queryFn: () =>
       api<{
         team: TeamMetrics;
-        chart: ChartSeries;
+        charts: AnalyticsCharts;
         agents: AgentMetrics[];
         lines: string[];
         sync: { lastSuccessAt: string | null; consecutiveFailures: number; lastError: string | null };
@@ -504,22 +634,12 @@ export function CallAnalyticsPage() {
   });
 
   const team = metricsQ.data?.team;
-  const chart = metricsQ.data?.chart;
+  const charts = metricsQ.data?.charts;
   const agents = metricsQ.data?.agents ?? [];
   const lines = metricsQ.data?.lines ?? [];
   const syncInfo = metricsQ.data?.sync;
 
   const metricsInitialLoading = mainTab !== "compare" && (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
-
-  const openCallbacksQ = useQuery({
-    queryKey: ["call-analytics-open-callbacks", mainTab],
-    queryFn: () =>
-      api<{ open: OpenCallbackItem[]; closedLate: ClosedLateCallbackItem[]; items: OpenCallbackItem[] }>(
-        "/api/call-analytics/callbacks/open",
-      ),
-    staleTime: STALE.operational,
-    enabled: mainTab === "agent",
-  });
 
   const supervisorOpenQ = useQuery({
     queryKey: ["call-analytics-supervisor-open"],
@@ -871,55 +991,7 @@ export function CallAnalyticsPage() {
             </div>
           </section>
 
-          <section className="space-y-3 rounded-lg border bg-card p-4">
-            <div className="flex flex-wrap items-end gap-2">
-              <SectionHeader title="Charts (24h IST — shaded 9:00–21:00)" className="mb-0 flex-1" />
-              <Select value={teamChartKind} onValueChange={(v) => setTeamChartKind(v as "volume" | "missed")}>
-                <SelectTrigger className="h-9 w-full bg-card md:w-[16rem]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="volume">Inbound &amp; outbound by hour</SelectItem>
-                  <SelectItem value="missed">Missed calls by hour</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {teamChartKind === "volume" ? (
-              <HourlyChartPanel
-                title="Calls by hour — team"
-                chart={chart}
-                chartView={teamChartView}
-                setChartView={setTeamChartView}
-                chartDay={chartDay}
-                setChartDay={setChartDay}
-                chartHour={chartHour}
-                setChartHour={setChartHour}
-                onDrill={openDrill}
-              />
-            ) : (
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={team.missedByHour ?? []}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <WorkingHoursShade />
-                    <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} domain={[0, 23]} type="number" />
-                    <YAxis fontSize={11} allowDecimals={false} />
-                    <RechartsTooltip />
-                    <Bar
-                      dataKey="missed"
-                      name="Missed"
-                      fill="#dc2626"
-                      className="cursor-pointer"
-                      onClick={(p) => {
-                        const hour = (p as { payload?: { hour: number } }).payload?.hour;
-                        if (hour !== undefined) openDrill("team_missed_hour", `Missed at ${hour}:00`, { hour });
-                      }}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </section>
+          <CallAnalyticsCharts charts={charts} onDrill={openDrill} />
 
           {canViewCalls ? (
             <section className="space-y-2 rounded-lg border bg-card p-4">
@@ -1124,89 +1196,14 @@ export function CallAnalyticsPage() {
                 </div>
               </article>
 
-              <HourlyChartPanel
-                title={`Calls by hour (IST) — ${selectedAgent.agentName}`}
-                chart={chart}
-                chartView={agentChartView}
-                setChartView={setAgentChartView}
-                chartDay={chartDay}
-                setChartDay={setChartDay}
-                chartHour={chartHour}
-                setChartHour={setChartHour}
+              <CallAnalyticsCharts
+                charts={charts}
                 onDrill={openDrill}
-                drillAgentPhone={selectedAgent.agentPhone}
+                agentPhone={selectedAgent.agentPhone}
+                agentName={selectedAgent.agentName}
               />
             </div>
           )}
-
-          <section className="rounded-lg border border-border bg-card p-4">
-            <SectionHeader title="My callbacks" className="mb-2" />
-            {openCallbacksQ.isLoading ? <LoadingBlock label="Loading callbacks…" /> : null}
-            {openCallbacksQ.data?.open.length ? (
-              <div className="overflow-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="px-2 py-1">Customer</th>
-                      <th className="px-2 py-1">Missed (IST)</th>
-                      <th className="px-2 py-1">Outbound attempts</th>
-                      <th className="px-2 py-1">Progress</th>
-                      <th className="px-2 py-1">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(openCallbacksQ.data.open ?? openCallbacksQ.data.items).map((r) => (
-                      <Fragment key={r.id}>
-                      <tr className={cn("border-b border-border/40", r.late && "bg-amber-500/5")}>
-                        <td className="px-2 py-1.5 font-mono text-xs">{r.customerPhone}</td>
-                        <td className="px-2 py-1.5 tabular-nums text-xs">
-                          {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-                        </td>
-                        <td className="px-2 py-1.5 font-medium tabular-nums">{r.attemptLabel}</td>
-                        <td className="px-2 py-1.5">
-                          <CallbackStatusBadge
-                            lateLabel={r.lateLabel}
-                            reachedLabel={r.reachedLabel}
-                            attemptLabel={r.attemptLabel}
-                          />
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <div className="flex flex-wrap gap-1">
-                            {mappedPhoneQ.data?.canClickToCall && r.exotelId && !readOnly ? (
-                              <Button type="button" size="sm" variant="outline" className="h-7 gap-1" onClick={() => startDial(r.exotelId)}>
-                                <Phone className="size-3" /> Call
-                              </Button>
-                            ) : null}
-                            {r.exotelId ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs"
-                                onClick={() => setContextExotelId(contextExotelId === r.exotelId ? null : r.exotelId ?? null)}
-                              >
-                                Context
-                              </Button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                      {r.exotelId && contextExotelId === r.exotelId ? (
-                        <tr>
-                          <td colSpan={5} className="px-2 pb-2">
-                            <CallbackContextPanel exotelId={r.exotelId} open />
-                          </td>
-                        </tr>
-                      ) : null}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : !openCallbacksQ.isLoading ? (
-              <p className="text-sm text-muted-foreground">No open callbacks — you’re caught up.</p>
-            ) : null}
-          </section>
             </>
           ) : (
             <LoadingBlock label="Loading call analytics…" />

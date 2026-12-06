@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ReferenceArea,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { ChevronDown, ChevronUp, Download, Info, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
@@ -42,6 +52,7 @@ type TeamMetrics = {
   totalTalkTimeSec: number;
   avgTalkTimeSec: number | null;
   repeatCallers: number;
+  openAfterHoursCallbacks: number;
   missedByHour?: Array<{ hour: number; missed: number }>;
 };
 
@@ -70,6 +81,8 @@ type ChartSeries =
   | { mode: "day_hour_slot"; date: string; hour: number; inbound: number; outbound: number };
 
 type OpenCallbackItem = CallRecord & {
+  afterHours?: boolean;
+  afterHoursLabel?: string | null;
   late: boolean;
   lateLabel: string | null;
   customerInboundCount: number;
@@ -116,6 +129,11 @@ function fmtRate(v: number | null) {
 
 const CHART_INBOUND = "#2563eb";
 const CHART_OUTBOUND = "#ea580c";
+const WORKING_HOURS_SHADE = "rgba(14, 165, 233, 0.12)";
+
+function WorkingHoursShade() {
+  return <ReferenceArea x1={9} x2={21} yAxisId={0} fill={WORKING_HOURS_SHADE} strokeOpacity={0} />;
+}
 
 const AGENT_CARD_TONES = [
   "border-t-sky-500 bg-sky-500/5",
@@ -183,20 +201,27 @@ function MetricCard({
   definition,
   formula,
   onDrill,
+  alert,
 }: {
   label: string;
   value: string;
   definition: string;
   formula: string;
   onDrill?: () => void;
+  alert?: boolean;
 }) {
   const inner = (
-    <div className="rounded-lg border bg-card px-3 py-2.5 shadow-[var(--shadow-card)] text-left w-full">
+    <div
+      className={cn(
+        "rounded-lg border bg-card px-3 py-2.5 shadow-[var(--shadow-card)] text-left w-full",
+        alert && "border-destructive/60 bg-destructive/5",
+      )}
+    >
       <div className="flex items-center gap-1.5">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
         <MetricInfo definition={definition} formula={formula} />
       </div>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
+      <p className={cn("mt-1 text-lg font-semibold tabular-nums", alert && "text-destructive")}>{value}</p>
     </div>
   );
   if (onDrill) {
@@ -306,7 +331,8 @@ function HourlyChartPanel({
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chart.hourly}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} />
+              <WorkingHoursShade />
+              <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} domain={[0, 23]} type="number" />
               <YAxis fontSize={11} />
               <RechartsTooltip />
               <Legend />
@@ -791,7 +817,15 @@ export function CallAnalyticsPage() {
               <MetricCard label="Missed" value={formatNumber(team.missed, 0)} definition="Inbound missed-call." formula="count(missed)" onDrill={() => openDrill("team_missed", "Missed")} />
               <MetricCard label="IVR abandoned" value={formatNumber(team.ivrAbandoned, 0)} definition="IVR drop." formula="count(call-attempt)" onDrill={() => openDrill("team_ivr_abandoned", "IVR")} />
               <MetricCard label="Callbacks done" value={formatNumber(team.callbacksDone, 0)} definition="Team closed missed same day." formula="teamCallback=true" onDrill={() => openDrill("team_callbacks_done", "Callbacks done")} />
-              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} definition="Missed without callback." formula="teamCallback=false" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} />
+              <MetricCard
+                label="After-hours callbacks"
+                value={formatNumber(team.openAfterHoursCallbacks ?? 0, 0)}
+                definition="Inbound outside working hours (no agent connected)."
+                formula="after_hours_callback open"
+                onDrill={() => openDrill("team_open_callbacks", "After-hours callbacks")}
+                alert={(team.openAfterHoursCallbacks ?? 0) > 0}
+              />
+              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} definition="Missed without callback." formula="teamCallback=false" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
               <MetricCard label="Team callback rate" value={fmtRate(team.teamCallbackRate)} definition="Share of missed closed." formula="callbacks done / missed" />
               <MetricCard label="Avg time to callback" value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"} definition="Miss to callback." formula="avg delta" />
               <MetricCard label="Total talk time" value={fmtDuration(team.totalTalkTimeSec)} definition="Connected talk sum." formula="sum(duration)" onDrill={() => openDrill("team_total_talk_time", "Talk time")} />
@@ -802,7 +836,7 @@ export function CallAnalyticsPage() {
 
           <section className="space-y-3 rounded-lg border bg-card p-4">
             <div className="flex flex-wrap items-end gap-2">
-              <SectionHeader title="Charts (9:00–21:00 IST)" className="mb-0 flex-1" />
+              <SectionHeader title="Charts (24h IST — shaded 9:00–21:00)" className="mb-0 flex-1" />
               <Select value={teamChartKind} onValueChange={(v) => setTeamChartKind(v as "volume" | "missed")}>
                 <SelectTrigger className="h-9 w-full bg-card md:w-[16rem]">
                   <SelectValue />
@@ -830,7 +864,8 @@ export function CallAnalyticsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={team.missedByHour ?? []}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} />
+                    <WorkingHoursShade />
+                    <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} domain={[0, 23]} type="number" />
                     <YAxis fontSize={11} allowDecimals={false} />
                     <RechartsTooltip />
                     <Bar
@@ -869,7 +904,11 @@ export function CallAnalyticsPage() {
                       {supervisorOpenQ.data.items.map((r) => (
                         <tr
                           key={r.id}
-                          className={cn("border-b border-border/40", r.overdue24h && "bg-destructive/10 text-destructive")}
+                          className={cn(
+                            "border-b border-border/40",
+                            r.afterHours && "bg-sky-500/10",
+                            r.overdue24h && "bg-destructive/10 text-destructive",
+                          )}
                         >
                           <td className="px-2 py-2">{r.agentName ?? "—"}</td>
                           <td className="px-2 py-2 font-mono text-xs">{r.customerPhone}</td>

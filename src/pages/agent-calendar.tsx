@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CalendarSettingsSheet } from "@/components/agent-calendar/calendar-settings-sheet";
+import { WeekendAssignmentPanel } from "@/components/agent-calendar/weekend-assignment-panel";
 import { AgentDayLeavePanel, requestKindLabel } from "@/components/agent-calendar/agent-day-leave-panel";
 import { MonthYearPicker } from "@/components/agent-calendar/month-year-picker";
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
@@ -33,6 +34,7 @@ type CalendarDay = {
   isWeeklyOff: boolean;
   isHoliday: boolean;
   leaveKind: string;
+  weekendAssignment?: "working" | "weekly_off" | "unassigned" | null;
 };
 
 type CalendarPayload = {
@@ -224,10 +226,20 @@ export function AgentCalendarPage() {
     enabled: canTeam && Boolean(focusDateIst) && isTeamView,
   });
 
+  const weekendMonthQ = useQuery({
+    queryKey: ["weekend-assignments", start, end],
+    queryFn: () =>
+      api<{
+        assignments: { id: string; agentId: string; dateIst: string; kind: string; startTimeIst: string | null; endTimeIst: string | null }[];
+      }>(`/api/agent-calendar/weekend-assignments?from=${start}&to=${end}`),
+    enabled: canTeam || canManage,
+  });
+
   const invalidateAll = () => {
     void qc.invalidateQueries({ queryKey: ["agent-calendar"] });
     void qc.invalidateQueries({ queryKey: ["team-calendar"] });
     void qc.invalidateQueries({ queryKey: ["team-availability"] });
+    void qc.invalidateQueries({ queryKey: ["weekend-assignments"] });
     void qc.invalidateQueries({ queryKey: ["pending-leave"] });
   };
 
@@ -410,6 +422,25 @@ export function AgentCalendarPage() {
   const gridDates = useMemo(() => monthGridDateKeys(month), [month]);
   const monthPrefix = `${month}-`;
   const agents = rosterQ.data?.agents ?? [];
+
+  const weekendByDate = useMemo(() => {
+    const m = new Map<
+      string,
+      { id: string; agentId: string; dateIst: string; kind: string; startTimeIst: string | null; endTimeIst: string | null }[]
+    >();
+    for (const row of weekendMonthQ.data?.assignments ?? []) {
+      const list = m.get(row.dateIst) ?? [];
+      list.push(row);
+      m.set(row.dateIst, list);
+    }
+    return m;
+  }, [weekendMonthQ.data]);
+
+  const weekendPanelAgents = useMemo(() => {
+    if (agents.length) return agents;
+    if (individualAgentId) return [{ id: individualAgentId, name: viewedAgentName }];
+    return [];
+  }, [agents, individualAgentId, viewedAgentName]);
 
   const pendingOnDate = useMemo(() => {
     if (!focusDateIst || !canManage) return [];
@@ -649,8 +680,32 @@ export function AgentCalendarPage() {
                 ) : null}
                 {inMonth && !isTeamView && agentDay ? (
                   <p className="mt-1 line-clamp-2 text-[10px] leading-tight text-muted-foreground">
-                    {agentDay.isHoliday ? holidayMap.get(dateIst) || "Holiday" : agentDay.leaveKind.replace(/_/g, " ")}
+                    {agentDay.isHoliday
+                      ? holidayMap.get(dateIst) || "Holiday"
+                      : agentDay.weekendAssignment === "working"
+                        ? "Weekend shift"
+                        : agentDay.weekendAssignment === "weekly_off"
+                          ? "Weekend off"
+                          : agentDay.leaveKind.replace(/_/g, " ")}
                   </p>
+                ) : null}
+                {inMonth && (isTeamView || canManage) && weekendByDate.get(dateIst)?.length ? (
+                  <div className="mt-1 space-y-0.5 text-[9px] leading-tight text-violet-900 dark:text-violet-100">
+                    {weekendByDate.get(dateIst)!.slice(0, 3).map((row) => {
+                      const name = agents.find((a) => a.id === row.agentId)?.name?.split(" ")[0] ?? "Agent";
+                      const timing =
+                        row.kind === "weekly_off"
+                          ? "off"
+                          : row.startTimeIst && row.endTimeIst
+                            ? `${row.startTimeIst}–${row.endTimeIst}`
+                            : "work";
+                      return (
+                        <p key={row.id} className="truncate">
+                          {name}: {timing}
+                        </p>
+                      );
+                    })}
+                  </div>
                 ) : null}
               </button>
             );
@@ -669,6 +724,15 @@ export function AgentCalendarPage() {
               day={teamDayMap.get(focusDateIst)!}
               agents={teamAvailQ.data?.agents}
               loading={teamAvailQ.isLoading}
+            />
+          ) : null}
+
+          {canManage && focusDateIst && weekendPanelAgents.length > 0 ? (
+            <WeekendAssignmentPanel
+              dateIst={focusDateIst}
+              agents={weekendPanelAgents}
+              readOnly={readOnly}
+              onChanged={invalidateAll}
             />
           ) : null}
 

@@ -213,6 +213,15 @@ function csatDisplayLabel(row: RecordRow | null, team: TeamSummary | null, csat:
   return `${formatNumber(csat, 1)}%`;
 }
 
+/** Prefer scorecard CSAT (live rollup / resolved counts); fall back to stored KPI row fields. */
+function agentCsatTableCell(row: KpiDisplayRow): string {
+  const scored = row.scorecard?.metrics.find((m) => m.id === "csat");
+  if (scored?.actualLabel === "No survey responses") return "—";
+  if (scored?.actual != null) return `${formatNumber(scored.actual, 1)}%`;
+  if (!row.hasKpiData || row.csatPercent.value == null) return "—";
+  return `${formatNumber(row.csatPercent.value, 1)}%`;
+}
+
 const SUMMARY_SCORECARD_IDS = ["frt", "avgResponse", "resolution", "sla", "csat", "qa"] as const;
 const SUMMARY_TO_SCORECARD: Record<(typeof SUMMARY_SCORECARD_IDS)[number], string> = {
   frt: "frt",
@@ -444,7 +453,8 @@ function agentStatus(
     return { label: "Incomplete", className: "text-amber-800 dark:text-amber-200" };
   }
   const sla = row.slaPercent.value;
-  const csat = row.csatPercent.value;
+  const csat =
+    row.scorecard?.metrics.find((m) => m.id === "csat")?.actual ?? row.csatPercent.value;
   if (sla == null && csat == null) return { label: "Complete", className: "text-muted-foreground" };
   const needs =
     (sla != null && slaGoal != null && sla < slaGoal) || (csat != null && csatGoal != null && csat < csatGoal);
@@ -1140,9 +1150,7 @@ function AgentPerformanceSection({
                       {row.hasKpiData ? formatNumber(row.ticketsHandled.value, 0) : "—"}
                     </td>
                     <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
-                      {!row.hasKpiData || row.csatPercent.value == null
-                        ? "—"
-                        : `${formatNumber(row.csatPercent.value, 1)}%`}
+                      {agentCsatTableCell(row)}
                     </td>
                     <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
                       {qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "—"}
@@ -1206,9 +1214,7 @@ function AgentPerformanceSection({
                   <p className="font-medium text-foreground">{row.agentName}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {row.hasKpiData
-                      ? `${formatNumber(row.ticketsHandled.value, 0)} chats · CSAT ${
-                          row.csatPercent.value == null ? "N/A" : `${formatNumber(row.csatPercent.value, 1)}%`
-                        } · QA ${qaByAgent[row.agentId] != null ? formatNumber(qaByAgent[row.agentId], 1) : "N/A"}`
+                      ? `${formatNumber(row.ticketsHandled.value, 0)} chats · CSAT ${agentCsatTableCell(row).replace("—", "N/A")} · QA ${qaByAgent[row.agentId] != null ? formatNumber(qaByAgent[row.agentId], 1) : "N/A"}`
                       : "No KPI data entered"}
                   </p>
                 </div>
@@ -1285,12 +1291,16 @@ function AgentBreakdown({
       </div>
     );
   }
+  const scoredCsat = row.scorecard?.metrics.find((m) => m.id === "csat");
   const csatLabel =
-    row.zeroSurveyResponses && row.csatInputMode === "survey_counts"
+    scoredCsat?.actualLabel === "No survey responses" ||
+    (row.zeroSurveyResponses && row.csatInputMode === "survey_counts")
       ? "No survey responses"
-      : row.csatPercent.value == null
-        ? "N/A"
-        : `${formatNumber(row.csatPercent.value, 1)}%`;
+      : scoredCsat?.actual != null
+        ? `${formatNumber(scoredCsat.actual, 1)}%`
+        : row.csatPercent.value == null
+          ? "N/A"
+          : `${formatNumber(row.csatPercent.value, 1)}%`;
   const scoreById = new Map(row.scorecard?.metrics.map((m) => [m.id, m]) ?? []);
   const targetShort = (summaryId: (typeof SUMMARY_SCORECARD_IDS)[number]) => {
     const label = summaryTargetLabel(scoringConfig, summaryId);

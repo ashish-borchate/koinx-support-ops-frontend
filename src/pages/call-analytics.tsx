@@ -1221,7 +1221,6 @@ export function CallAnalyticsPage() {
             dialCooldownExotelIds={dialCooldownIds}
             onOpenCustomerTimeline={openCustomerTimeline}
             onDrill={openDrill}
-            onViewTeamOpenCallbacks={() => setMainTab("open_callbacks")}
           />
         </TabsContent>
 

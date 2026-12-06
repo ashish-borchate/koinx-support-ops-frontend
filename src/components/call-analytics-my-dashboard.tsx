@@ -4,7 +4,6 @@ import {
   CallAnalyticsMyAgentMetrics,
   type MyDashboardAgentMetrics,
 } from "@/components/call-analytics-my-agent-metrics";
-import { CallAnalyticsOpenCallbackQueue } from "@/components/call-analytics-open-callback-queue";
 
 export function CallAnalyticsMyDashboard({
   from,
@@ -19,7 +18,6 @@ export function CallAnalyticsMyDashboard({
   dialCooldownExotelIds,
   onOpenCustomerTimeline,
   onDrill,
-  onViewTeamOpenCallbacks,
 }: {
   from: string;
   to: string;
@@ -33,7 +31,6 @@ export function CallAnalyticsMyDashboard({
   dialCooldownExotelIds?: Set<string>;
   onOpenCustomerTimeline: (phone: string) => void;
   onDrill?: (key: string, title: string, extra?: { agentPhone?: string }) => void;
-  onViewTeamOpenCallbacks?: () => void;
 }) {
   return (
     <div className="space-y-6">
@@ -44,14 +41,6 @@ export function CallAnalyticsMyDashboard({
         canDial={canDial}
         dialBlockedReason={dialBlockedReason}
         dialCooldownExotelIds={dialCooldownExotelIds}
-      />
-
-      <CallAnalyticsOpenCallbackQueue
-        onDial={onDial}
-        canDial={canDial}
-        dialBlockedReason={dialBlockedReason}
-        dialCooldownExotelIds={dialCooldownExotelIds}
-        onViewTeamQueue={onViewTeamOpenCallbacks}
       />
 
       <CallAnalyticsMyAgentMetrics

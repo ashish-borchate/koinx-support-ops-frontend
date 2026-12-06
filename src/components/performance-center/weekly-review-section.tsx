@@ -124,6 +124,18 @@ export function WeeklyReviewSection({
     productGuides?: { eligibleWorkingDays?: number; completedRequiredReviews?: number; missedRequiredReviews?: number; compliancePercent?: number | null };
     reportedIssues?: { periodResolved?: number; currentlyOverdue?: number; asOfIst?: string };
     qa?: { available?: boolean; averageScore?: number | null; reviewCount?: number };
+    calls?: {
+      available?: boolean;
+      note?: string;
+      totalCalls?: number;
+      inboundAnswerRate?: number | null;
+      outboundConnectRate?: number | null;
+      callbacksDone?: number;
+      avgTimeToCallbackSec?: number | null;
+      openCallbacksAtWeekEnd?: number;
+      shortCalls?: number | null;
+      shortCallsNote?: string;
+    };
   } | null;
 
   const weekOptions = recentWeeks(16);
@@ -219,6 +231,27 @@ export function WeeklyReviewSection({
                   : "—"}
               </li>
             </ul>
+            <h4 className="pt-2 font-semibold text-foreground">Calls</h4>
+            {metrics?.calls?.available ? (
+              <ul className="space-y-1 text-muted-foreground">
+                <li>Total calls: {metrics.calls.totalCalls ?? "—"}</li>
+                <li>
+                  Inbound / outbound answer rate: {metrics.calls.inboundAnswerRate ?? "—"}% /{" "}
+                  {metrics.calls.outboundConnectRate ?? "—"}%
+                </li>
+                <li>Callbacks done: {metrics.calls.callbacksDone ?? "—"}</li>
+                <li>Avg time to callback: {metrics.calls.avgTimeToCallbackSec ?? "—"}s</li>
+                <li>Open callbacks at week end: {metrics.calls.openCallbacksAtWeekEnd ?? "—"}</li>
+                <li>
+                  Short calls:{" "}
+                  {metrics.calls.shortCalls != null
+                    ? metrics.calls.shortCalls
+                    : metrics.calls.shortCallsNote ?? "—"}
+                </li>
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">{metrics?.calls?.note ?? "No call mapping for this agent."}</p>
+            )}
           </div>
 
           {canManage && review.status === "draft" ? (

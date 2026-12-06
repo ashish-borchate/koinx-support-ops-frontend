@@ -15,6 +15,7 @@ import {
 import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
 import { CallAnalyticsMyDay } from "@/components/call-analytics-my-day";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
+import { CustomerTimelinePanel } from "@/components/call-analytics-customer-timeline";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
 import { CallAnalyticsComparePanel } from "@/components/call-analytics-compare-panel";
@@ -749,6 +750,18 @@ export function CallAnalyticsPage() {
           </Button>
         ) : null}
       </div>
+
+      {mainTab !== "compare" && callSearchTrim.replace(/\D/g, "").length >= 10 ? (
+        <CustomerTimelinePanel
+          phone={callSearchTrim}
+          onReview={(exotelId) => {
+            void api(`/api/call-analytics/records/${encodeURIComponent(exotelId)}/qa-review`, { method: "POST" }).then(
+              () => toast.success("QA review created from call"),
+              (e) => toast.error(e instanceof Error ? e.message : "Review failed"),
+            );
+          }}
+        />
+      ) : null}
 
       {mainTab !== "compare" && callSearchTrim.length >= 3 ? (
         <section className="rounded-lg border bg-card">

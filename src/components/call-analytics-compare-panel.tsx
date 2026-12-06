@@ -34,9 +34,9 @@ type AgentMetrics = {
   avgTalkTimeSec: number | null;
   inboundAnswerRate: number | null;
   missed: number;
-  agentCallbackRate: number | null;
   avgTimeToCallbackSec: number | null;
   shortCalls: number;
+  shortCallsAvailable: boolean;
 };
 
 type CompareMode = "team_agent" | "agent_agent";
@@ -165,9 +165,9 @@ const COMPARE_ROWS: CompareRow[] = [
   {
     label: "Callback rate",
     leftTeam: (t) => fmtRate(t.teamCallbackRate),
-    leftAgent: (a) => fmtRate(a.agentCallbackRate),
+    leftAgent: () => "—",
     rightTeam: (t) => fmtRate(t.teamCallbackRate),
-    rightAgent: (a) => fmtRate(a.agentCallbackRate),
+    rightAgent: () => "—",
   },
   {
     label: "Avg time to callback",
@@ -179,9 +179,9 @@ const COMPARE_ROWS: CompareRow[] = [
   {
     label: "Short calls",
     leftTeam: () => "—",
-    leftAgent: (a) => formatNumber(a.shortCalls, 0),
+    leftAgent: (a) => (a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "CSV"),
     rightTeam: () => "—",
-    rightAgent: (a) => formatNumber(a.shortCalls, 0),
+    rightAgent: (a) => (a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "CSV"),
   },
 ];
 

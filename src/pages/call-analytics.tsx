@@ -38,37 +38,39 @@ import {
 import { STALE } from "@/lib/query-client";
 
 type TeamMetrics = {
+  totalCalls: number;
   totalInbound: number;
   totalOutbound: number;
-  connected: number;
   outboundConnectRate: number | null;
   inboundAnswerRate: number | null;
   missed: number;
   ivrAbandoned: number;
+  ivrCallbacks: number;
   callbacksDone: number;
   openCallbacks: number;
   teamCallbackRate: number | null;
   avgTimeToCallbackSec: number | null;
-  totalTalkTimeSec: number;
   avgTalkTimeSec: number | null;
   repeatCallers: number;
-  openAfterHoursCallbacks: number;
   missedByHour?: Array<{ hour: number; missed: number }>;
 };
 
-type AgentMetrics = TeamMetrics & {
+type AgentMetrics = {
   agentPhone: string;
   agentName: string;
+  totalCalls: number;
   callsReceived: number;
   callsAnswered: number;
   inboundAnswerRate: number | null;
   outbound: number;
-  outboundConnected: number;
   outboundConnectRate: number | null;
+  openCallbacks: number;
   callbacksByAgent: number;
   missedClosedByTeammate: number;
-  agentCallbackRate: number | null;
+  avgTimeToCallbackSec: number | null;
+  avgTalkTimeSec: number | null;
   shortCalls: number;
+  shortCallsAvailable: boolean;
   longestCallSec: number | null;
   firstCallIst: string | null;
   lastCallIst: string | null;
@@ -82,6 +84,7 @@ type ChartSeries =
 
 type OpenCallbackItem = CallRecord & {
   afterHours?: boolean;
+  ivrDrop?: boolean;
   afterHoursLabel?: string | null;
   late: boolean;
   lateLabel: string | null;
@@ -133,43 +136,6 @@ const WORKING_HOURS_SHADE = "rgba(14, 165, 233, 0.12)";
 
 function WorkingHoursShade() {
   return <ReferenceArea x1={9} x2={21} yAxisId={0} fill={WORKING_HOURS_SHADE} strokeOpacity={0} />;
-}
-
-const AGENT_CARD_TONES = [
-  "border-t-sky-500 bg-sky-500/5",
-  "border-t-emerald-500 bg-emerald-500/5",
-  "border-t-amber-500 bg-amber-500/5",
-  "border-t-violet-500 bg-violet-500/5",
-  "border-t-rose-500 bg-rose-500/5",
-  "border-t-cyan-500 bg-cyan-500/5",
-] as const;
-
-function AgentKpiCard({
-  label,
-  value,
-  toneIndex,
-  onClick,
-}: {
-  label: string;
-  value: string;
-  toneIndex: number;
-  onClick?: () => void;
-}) {
-  const tone = AGENT_CARD_TONES[toneIndex % AGENT_CARD_TONES.length]!;
-  const inner = (
-    <div className={cn("rounded-lg border border-border/60 border-t-[3px] px-3 py-3 shadow-[var(--shadow-card)]", tone)}>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight">{value}</p>
-    </div>
-  );
-  if (onClick) {
-    return (
-      <button type="button" className="text-left transition hover:ring-2 hover:ring-primary/25 rounded-lg" onClick={onClick}>
-        {inner}
-      </button>
-    );
-  }
-  return inner;
 }
 
 function lastMonthRange() {
@@ -809,28 +775,19 @@ export function CallAnalyticsPage() {
           <section className="space-y-3">
             <SectionHeader title="Team metrics" />
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
-              <MetricCard label="Total inbound" value={formatNumber(team.totalInbound, 0)} definition="All inbound legs." formula="count(inbound)" onDrill={() => openDrill("team_total_inbound", "Inbound")} />
-              <MetricCard label="Total outbound" value={formatNumber(team.totalOutbound, 0)} definition="All outbound legs." formula="count(outbound)" onDrill={() => openDrill("team_total_outbound", "Outbound")} />
-              <MetricCard label="Connected" value={formatNumber(team.connected, 0)} definition="Completed conversations." formula="Status=completed AND duration>0" onDrill={() => openDrill("team_connected", "Connected")} />
-              <MetricCard label="Outbound connect rate" value={fmtRate(team.outboundConnectRate)} definition="Outbound that connected." formula="connected outbound / outbound" />
-              <MetricCard label="Inbound answer rate" value={fmtRate(team.inboundAnswerRate)} definition="Answered vs missed." formula="connected in / (connected in + missed)" />
-              <MetricCard label="Missed" value={formatNumber(team.missed, 0)} definition="Inbound missed-call." formula="count(missed)" onDrill={() => openDrill("team_missed", "Missed")} />
-              <MetricCard label="IVR abandoned" value={formatNumber(team.ivrAbandoned, 0)} definition="IVR drop." formula="count(call-attempt)" onDrill={() => openDrill("team_ivr_abandoned", "IVR")} />
-              <MetricCard label="Callbacks done" value={formatNumber(team.callbacksDone, 0)} definition="Team closed missed same day." formula="teamCallback=true" onDrill={() => openDrill("team_callbacks_done", "Callbacks done")} />
-              <MetricCard
-                label="After-hours callbacks"
-                value={formatNumber(team.openAfterHoursCallbacks ?? 0, 0)}
-                definition="Inbound outside working hours (no agent connected)."
-                formula="after_hours_callback open"
-                onDrill={() => openDrill("team_open_callbacks", "After-hours callbacks")}
-                alert={(team.openAfterHoursCallbacks ?? 0) > 0}
-              />
-              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} definition="Missed without callback." formula="teamCallback=false" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
-              <MetricCard label="Team callback rate" value={fmtRate(team.teamCallbackRate)} definition="Share of missed closed." formula="callbacks done / missed" />
-              <MetricCard label="Avg time to callback" value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"} definition="Miss to callback." formula="avg delta" />
-              <MetricCard label="Total talk time" value={fmtDuration(team.totalTalkTimeSec)} definition="Connected talk sum." formula="sum(duration)" onDrill={() => openDrill("team_total_talk_time", "Talk time")} />
-              <MetricCard label="Avg talk time" value={team.avgTalkTimeSec != null ? fmtDuration(team.avgTalkTimeSec) : "—"} definition="Per connected call." formula="talk / connected" />
-              <MetricCard label="Repeat callers" value={formatNumber(team.repeatCallers, 0)} definition="2+ inbound same day." formula="repeat inbound" onDrill={() => openDrill("team_repeat_callers", "Repeat callers")} />
+              <MetricCard label="Total calls" value={formatNumber(team.totalCalls, 0)} definition="All inbound and outbound legs in the date range." formula="count(inbound) + count(outbound)" onDrill={() => openDrill("team_total_calls", "Total calls")} />
+              <MetricCard label="Inbound calls" value={formatNumber(team.totalInbound, 0)} definition="All inbound legs in the date range." formula="count(inbound)" onDrill={() => openDrill("team_total_inbound", "Inbound calls")} />
+              <MetricCard label="Outbound calls" value={formatNumber(team.totalOutbound, 0)} definition="All outbound legs in the date range." formula="count(outbound)" onDrill={() => openDrill("team_total_outbound", "Outbound calls")} />
+              <MetricCard label="Inbound answer rate" value={fmtRate(team.inboundAnswerRate)} definition="Answered inbound vs agent missed inbound." formula="answered inbound / (answered + missed)" onDrill={() => openDrill("team_inbound_connected", "Inbound answered")} />
+              <MetricCard label="Outbound answer rate" value={fmtRate(team.outboundConnectRate)} definition="Outbound calls that connected with conversation." formula="connected outbound / outbound" onDrill={() => openDrill("team_outbound_connected", "Outbound connected")} />
+              <MetricCard label="Missed calls" value={formatNumber(team.missed, 0)} definition="Inbound missed-call rows attributed to an agent." formula="count(missed-call)" onDrill={() => openDrill("team_missed", "Missed calls")} />
+              <MetricCard label="IVR abandoned" value={formatNumber(team.ivrAbandoned, 0)} definition="Short IVR drops and other call-attempt rows not queued for callback." formula="count(ivr_abandoned)" onDrill={() => openDrill("team_ivr_abandoned", "IVR abandoned")} />
+              <MetricCard label="Callbacks done" value={formatNumber(team.callbacksDone, 0)} definition="Queue items closed same day (missed, after-hours, IVR drop)." formula="teamCallback=true" onDrill={() => openDrill("team_callbacks_done", "Callbacks done")} />
+              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} definition="Missed, after-hours, and IVR-drop items not yet closed." formula="teamCallback=false (IVR: one per customer/day)" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
+              <MetricCard label="Callback rate" value={fmtRate(team.teamCallbackRate)} definition="Share of callback queue closed in range." formula="callbacks done / (missed + IVR callbacks)" />
+              <MetricCard label="Avg time to callback" value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"} definition="Average minutes from queue item to closing outbound." formula="avg(timeToCallbackSec)" />
+              <MetricCard label="Avg talk time" value={team.avgTalkTimeSec != null ? fmtDuration(team.avgTalkTimeSec) : "—"} definition="Average conversation length on connected calls only." formula="sum(talk) / count(connected)" onDrill={() => openDrill("team_avg_talk_time", "Connected calls")} />
+              <MetricCard label="Repeat callers" value={formatNumber(team.repeatCallers, 0)} definition="Inbound calls from customers who called 2+ times the same IST day." formula="count(repeat inbound same day)" onDrill={() => openDrill("team_repeat_callers", "Repeat callers")} />
             </div>
           </section>
 
@@ -906,7 +863,7 @@ export function CallAnalyticsPage() {
                           key={r.id}
                           className={cn(
                             "border-b border-border/40",
-                            r.afterHours && "bg-sky-500/10",
+                            (r.afterHours || r.ivrDrop) && "bg-sky-500/10",
                             r.overdue24h && "bg-destructive/10 text-destructive",
                           )}
                         >
@@ -973,13 +930,18 @@ export function CallAnalyticsPage() {
                 <thead>
                   <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
                     <th className="px-3 py-2">Agent</th>
-                    <th className="px-3 py-2">Received</th>
-                    <th className="px-3 py-2">Answered</th>
-                    <th className="px-3 py-2">Missed</th>
+                    <th className="px-3 py-2">Total</th>
+                    <th className="px-3 py-2">Inb recv</th>
+                    <th className="px-3 py-2">Inb ans</th>
                     <th className="px-3 py-2">Outbound</th>
-                    <th className="px-3 py-2">Inb answer %</th>
-                    <th className="px-3 py-2">Callback %</th>
-                    <th className="px-3 py-2">Talk time</th>
+                    <th className="px-3 py-2">Inb ans %</th>
+                    <th className="px-3 py-2">Out ans %</th>
+                    <th className="px-3 py-2">Open CB</th>
+                    <th className="px-3 py-2">CB done</th>
+                    <th className="px-3 py-2">Avg CB</th>
+                    <th className="px-3 py-2">Teammate</th>
+                    <th className="px-3 py-2">Avg talk</th>
+                    <th className="px-3 py-2">Short</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -996,13 +958,20 @@ export function CallAnalyticsPage() {
                         <div className="font-medium">{a.agentName}</div>
                         <div className="font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
                       </td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.totalCalls, 0)}</td>
                       <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsReceived, 0)}</td>
                       <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsAnswered, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.missed, 0)}</td>
                       <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
                       <td className="px-3 py-2 tabular-nums">{fmtRate(a.inboundAnswerRate)}</td>
-                      <td className="px-3 py-2 tabular-nums">{fmtRate(a.agentCallbackRate)}</td>
-                      <td className="px-3 py-2 tabular-nums text-xs">{fmtDuration(a.totalTalkTimeSec)}</td>
+                      <td className="px-3 py-2 tabular-nums">{fmtRate(a.outboundConnectRate)}</td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.openCallbacks, 0)}</td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
+                      <td className="px-3 py-2 tabular-nums text-xs">{a.avgTimeToCallbackSec != null ? fmtDuration(a.avgTimeToCallbackSec) : "—"}</td>
+                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.missedClosedByTeammate, 0)}</td>
+                      <td className="px-3 py-2 tabular-nums text-xs">{a.avgTalkTimeSec != null ? fmtDuration(a.avgTalkTimeSec) : "—"}</td>
+                      <td className="px-3 py-2 tabular-nums text-xs">
+                        {a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1023,59 +992,24 @@ export function CallAnalyticsPage() {
                   First {selectedAgent.firstCallIst ?? "—"} · Last {selectedAgent.lastCallIst ?? "—"} · Longest{" "}
                   {selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
                 </p>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-                  <AgentKpiCard
-                    label="Calls received"
-                    value={formatNumber(selectedAgent.callsReceived, 0)}
-                    toneIndex={0}
-                    onClick={() => openDrill("agent_calls_received", "Calls received", { agentPhone: selectedAgent.agentPhone })}
-                  />
-                  <AgentKpiCard
-                    label="Calls answered"
-                    value={formatNumber(selectedAgent.callsAnswered, 0)}
-                    toneIndex={1}
-                    onClick={() => openDrill("agent_calls_answered", "Calls answered", { agentPhone: selectedAgent.agentPhone })}
-                  />
-                  <AgentKpiCard label="Inbound answer rate" value={fmtRate(selectedAgent.inboundAnswerRate)} toneIndex={2} />
-                  <AgentKpiCard
-                    label="Missed"
-                    value={formatNumber(selectedAgent.missed, 0)}
-                    toneIndex={3}
-                    onClick={() => openDrill("agent_missed", "Missed", { agentPhone: selectedAgent.agentPhone })}
-                  />
-                  <AgentKpiCard
-                    label="Outbound"
-                    value={formatNumber(selectedAgent.outbound, 0)}
-                    toneIndex={4}
-                    onClick={() => openDrill("agent_outbound", "Outbound", { agentPhone: selectedAgent.agentPhone })}
-                  />
-                  <AgentKpiCard label="Outbound connect rate" value={fmtRate(selectedAgent.outboundConnectRate)} toneIndex={5} />
-                  <AgentKpiCard
-                    label="Callbacks by agent"
-                    value={formatNumber(selectedAgent.callbacksByAgent, 0)}
-                    toneIndex={0}
-                    onClick={() => openDrill("agent_callbacks_by_agent", "Callbacks", { agentPhone: selectedAgent.agentPhone })}
-                  />
-                  <AgentKpiCard label="Agent callback rate" value={fmtRate(selectedAgent.agentCallbackRate)} toneIndex={1} />
-                  <AgentKpiCard
-                    label="Missed closed by teammate"
-                    value={formatNumber(selectedAgent.missedClosedByTeammate, 0)}
-                    toneIndex={2}
-                    onClick={() =>
-                      openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: selectedAgent.agentPhone })
-                    }
-                  />
-                  <AgentKpiCard label="Total talk time" value={fmtDuration(selectedAgent.totalTalkTimeSec)} toneIndex={3} />
-                  <AgentKpiCard
-                    label="Avg talk time"
-                    value={selectedAgent.avgTalkTimeSec != null ? fmtDuration(selectedAgent.avgTalkTimeSec) : "—"}
-                    toneIndex={4}
-                  />
-                  <AgentKpiCard
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <MetricCard label="Total calls" value={formatNumber(selectedAgent.totalCalls, 0)} definition="All legs attributed to this agent." formula="count(agent legs)" onDrill={() => openDrill("agent_total_calls", "Total calls", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Inbound received" value={formatNumber(selectedAgent.callsReceived, 0)} definition="Inbound routed to agent (answered + missed)." formula="count(inbound to agent)" onDrill={() => openDrill("agent_calls_received", "Inbound received", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Inbound answered" value={formatNumber(selectedAgent.callsAnswered, 0)} definition="Connected inbound for the agent." formula="count(inbound connected)" onDrill={() => openDrill("agent_calls_answered", "Inbound answered", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Outbound calls" value={formatNumber(selectedAgent.outbound, 0)} definition="Outbound placed by the agent." formula="count(outbound)" onDrill={() => openDrill("agent_outbound", "Outbound calls", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Inbound answer rate" value={fmtRate(selectedAgent.inboundAnswerRate)} definition="Answered vs received inbound." formula="answered / received" onDrill={() => openDrill("agent_calls_answered", "Inbound answered", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Outbound answer rate" value={fmtRate(selectedAgent.outboundConnectRate)} definition="Outbound that connected." formula="connected outbound / outbound" onDrill={() => openDrill("agent_outbound_connected", "Outbound connected", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Open callbacks" value={formatNumber(selectedAgent.openCallbacks, 0)} definition="Agent's missed calls still open." formula="missed AND teamCallback=false" onDrill={() => openDrill("agent_open_callbacks", "Open callbacks", { agentPhone: selectedAgent.agentPhone })} alert={selectedAgent.openCallbacks > 0} />
+                  <MetricCard label="Callbacks done" value={formatNumber(selectedAgent.callbacksByAgent, 0)} definition="Misses where this agent earned callback credit." formula="agentCallback=true" onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Avg time to callback" value={selectedAgent.avgTimeToCallbackSec != null ? fmtDuration(selectedAgent.avgTimeToCallbackSec) : "—"} definition="Average time from miss to agent's closing outbound." formula="avg(timeToCallbackSec)" />
+                  <MetricCard label="Missed closed by teammate" value={formatNumber(selectedAgent.missedClosedByTeammate, 0)} definition="Your miss closed by another agent same day." formula="teamCallback AND NOT agentCallback" onDrill={() => openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Avg talk time" value={selectedAgent.avgTalkTimeSec != null ? fmtDuration(selectedAgent.avgTalkTimeSec) : "—"} definition="Average on connected calls." formula="sum(talk)/connected" onDrill={() => openDrill("agent_avg_talk_time", "Connected calls", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard
                     label="Short calls"
-                    value={formatNumber(selectedAgent.shortCalls, 0)}
-                    toneIndex={5}
-                    onClick={() => openDrill("agent_short_calls", "Short calls", { agentPhone: selectedAgent.agentPhone })}
+                    value={selectedAgent.shortCallsAvailable ? formatNumber(selectedAgent.shortCalls, 0) : "Available after CSV upload"}
+                    definition="Inbound connected under 30s where agent hung up (DisconnectedBy=Callee)."
+                    formula="requires CSV DisconnectedBy"
+                    onDrill={selectedAgent.shortCallsAvailable ? () => openDrill("agent_short_calls", "Short calls", { agentPhone: selectedAgent.agentPhone }) : undefined}
                   />
                 </div>
               </article>

@@ -571,6 +571,7 @@ export function CallAnalyticsPage() {
   const [drillAgent, setDrillAgent] = useState("all");
   const [drillDirection, setDrillDirection] = useState("all");
   const [contextExotelId, setContextExotelId] = useState<string | null>(null);
+  const [dialCooldownIds, setDialCooldownIds] = useState<Set<string>>(() => new Set());
 
   function applyPreset(p: typeof preset) {
     setPreset(p);
@@ -663,32 +664,51 @@ export function CallAnalyticsPage() {
     queryKey: ["call-analytics-mapped-phone"],
     queryFn: () => api<{ phone: string | null; canClickToCall: boolean }>("/api/call-analytics/me/mapped-phone"),
     staleTime: STALE.operational,
-    enabled: canViewCalls,
+    enabled: mainTab !== "compare",
   });
 
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
     queryFn: () => api<ExotelSyncStatus>("/api/call-analytics/sync/status"),
-    enabled: canViewCalls,
+    enabled: mainTab !== "compare",
     staleTime: STALE.operational,
   });
 
   const dialMutation = useMutation({
     mutationFn: (exotelId: string) =>
-      api<{ connectSid: string }>(`/api/call-analytics/callbacks/${encodeURIComponent(exotelId)}/dial`, {
+      api<{ connectSid: string }>(`/api/call-analytics/calls/${encodeURIComponent(exotelId)}/dial`, {
         method: "POST",
       }),
-    onSuccess: () => {
-      toast.success("Your phone will ring now");
+    onSuccess: (_data, exotelId) => {
+      toast.success("Your phone will ring now, pick up to connect");
+      setDialCooldownIds((prev) => new Set(prev).add(exotelId));
+      window.setTimeout(() => {
+        setDialCooldownIds((prev) => {
+          const next = new Set(prev);
+          next.delete(exotelId);
+          return next;
+        });
+      }, 60_000);
       void qc.invalidateQueries({ queryKey: ["call-analytics-open-callbacks"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-supervisor-open"] });
+      void qc.invalidateQueries({ queryKey: ["call-analytics-drill"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Could not start call"),
   });
 
+  const dialBlockedReason =
+    !mappedPhoneQ.data?.phone
+      ? "Ask an admin to map your Exotel number"
+      : !mappedPhoneQ.data?.canClickToCall
+        ? "Exotel click-to-call is not configured"
+        : readOnly
+          ? "View-only mode"
+          : null;
+
   const startDial = (exotelId: string | undefined) => {
-    if (!exotelId || !mappedPhoneQ.data?.canClickToCall) return;
+    if (!exotelId || !mappedPhoneQ.data?.canClickToCall || readOnly) return;
+    if (dialCooldownIds.has(exotelId) || dialMutation.isPending) return;
     dialMutation.mutate(exotelId);
   };
 
@@ -845,6 +865,15 @@ export function CallAnalyticsPage() {
         ) : null}
       </p>
 
+      {mainTab !== "compare" ? (
+        <CallAnalyticsMyDay
+          onDial={startDial}
+          canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
+          dialBlockedReason={dialBlockedReason}
+          dialCooldownExotelIds={dialCooldownIds}
+        />
+      ) : null}
+
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
         {mainTab !== "compare" ? (
           <Input
@@ -988,10 +1017,6 @@ export function CallAnalyticsPage() {
             <p className="px-4 py-3 text-sm text-muted-foreground">No calls match this search in the selected range.</p>
           )}
         </section>
-      ) : null}
-
-      {mainTab !== "compare" && canViewCalls ? (
-        <CallAnalyticsMyDay onDial={startDial} canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly} />
       ) : null}
 
       <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "team" | "agent" | "compare")} className="gap-4">
@@ -1402,12 +1427,13 @@ export function CallAnalyticsPage() {
                     <th className="px-3 py-2">Talk</th>
                     <th className="px-3 py-2">App</th>
                     <th className="px-3 py-2">Recording</th>
+                    <th className="px-3 py-2">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredDrillItems.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-3 py-8 text-center text-sm text-muted-foreground">
+                      <td colSpan={9} className="px-3 py-8 text-center text-sm text-muted-foreground">
                         No records match these filters.
                       </td>
                     </tr>
@@ -1428,6 +1454,32 @@ export function CallAnalyticsPage() {
                           <a href={r.recordingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
                             Listen
                           </a>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {r.exotelId ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1"
+                            disabled={
+                              !mappedPhoneQ.data?.canClickToCall ||
+                              readOnly ||
+                              dialCooldownIds.has(r.exotelId) ||
+                              dialMutation.isPending
+                            }
+                            title={
+                              dialCooldownIds.has(r.exotelId)
+                                ? "Wait 60s before calling this item again"
+                                : dialBlockedReason ?? undefined
+                            }
+                            onClick={() => startDial(r.exotelId)}
+                          >
+                            <Phone className="size-3" /> Call
+                          </Button>
                         ) : (
                           "—"
                         )}

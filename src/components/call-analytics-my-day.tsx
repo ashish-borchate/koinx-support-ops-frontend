@@ -1,15 +1,23 @@
+import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { LoadingBlock, SectionHeader } from "@/components/bits";
+import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
+
 type OpenCallbackItem = {
   id: string;
   exotelId?: string;
   customerPhone: string;
   afterHoursLabel?: string | null;
+  late?: boolean;
+  lateLabel?: string | null;
+  attemptLabel?: string;
+  reachedLabel?: string;
 };
 
 function fmtRate(v: number | null) {
@@ -27,10 +35,16 @@ function fmtDuration(sec: number | null) {
 export function CallAnalyticsMyDay({
   onDial,
   canDial,
+  dialBlockedReason,
+  dialCooldownExotelIds,
 }: {
   onDial: (exotelId: string) => void;
   canDial: boolean;
+  dialBlockedReason?: string | null;
+  dialCooldownExotelIds?: Set<string>;
 }) {
+  const [contextId, setContextId] = useState<string | null>(null);
+
   const q = useQuery({
     queryKey: ["call-analytics-my-day"],
     queryFn: () =>
@@ -53,6 +67,7 @@ export function CallAnalyticsMyDay({
             openCallbacksCount: number;
             openCallbacks: OpenCallbackItem[];
             myCallsToday: number;
+            teamCallsToday: number;
             myInboundAnswerRate: number | null;
             myAvgTimeToCallbackSec: number | null;
             teamInboundAnswerRate: number | null;
@@ -62,15 +77,17 @@ export function CallAnalyticsMyDay({
     staleTime: STALE.operational,
   });
 
-  if (q.isLoading) return <LoadingBlock label="Loading your day…" />;
+  if (q.isLoading) return <LoadingBlock label="Loading My day…" />;
   if (!q.data) return null;
 
   if (q.data.mode === "team") {
     const t = q.data.teamSummary;
     return (
       <section className="rounded-lg border bg-card p-4 space-y-2">
-        <SectionHeader title="Today (team)" className="mb-0" />
-        <p className="text-xs text-muted-foreground">No Exotel number mapped — showing team totals for {q.data.dateIst}.</p>
+        <SectionHeader title="My day" className="mb-0" />
+        <p className="text-xs text-muted-foreground">
+          Ask an admin to map your Exotel number. Team totals for {q.data.dateIst}:
+        </p>
         <div className="flex flex-wrap gap-4 text-sm tabular-nums">
           <span>Calls: {formatNumber(t.totalCalls, 0)}</span>
           <span>Missed: {formatNumber(t.missed, 0)}</span>
@@ -86,11 +103,15 @@ export function CallAnalyticsMyDay({
   return (
     <section className="rounded-lg border bg-card p-4 space-y-3">
       <SectionHeader title={`My day — ${d.agentName}`} className="mb-0" />
+      <p className="text-xs text-muted-foreground">Today ({d.dateIst}) · open callbacks: {formatNumber(d.openCallbacksCount, 0)}</p>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
-        <span>Open callbacks: {formatNumber(d.openCallbacksCount, 0)}</span>
-        <span>My calls: {formatNumber(d.myCallsToday, 0)}</span>
         <span>
-          Inb answer {fmtRate(d.myInboundAnswerRate)} <span className="text-muted-foreground">(team {fmtRate(d.teamInboundAnswerRate)})</span>
+          My calls {formatNumber(d.myCallsToday, 0)}{" "}
+          <span className="text-muted-foreground">(team {formatNumber(d.teamCallsToday, 0)})</span>
+        </span>
+        <span>
+          Inb answer {fmtRate(d.myInboundAnswerRate)}{" "}
+          <span className="text-muted-foreground">(team {fmtRate(d.teamInboundAnswerRate)})</span>
         </span>
         <span>
           Avg CB {fmtDuration(d.myAvgTimeToCallbackSec)}{" "}
@@ -98,18 +119,59 @@ export function CallAnalyticsMyDay({
         </span>
       </div>
       {d.openCallbacks.length ? (
-        <ul className="space-y-1 text-sm">
-          {d.openCallbacks.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center gap-2 border-b border-border/40 py-1">
-              <span className="font-mono text-xs">{r.customerPhone}</span>
-              {r.afterHoursLabel ? <span className="text-xs text-sky-700">{r.afterHoursLabel}</span> : null}
-              {canDial && r.exotelId ? (
-                <Button type="button" size="sm" variant="outline" className="h-7 gap-1" onClick={() => onDial(r.exotelId!)}>
-                  <Phone className="size-3" /> Call
-                </Button>
-              ) : null}
-            </li>
-          ))}
+        <ul className="space-y-0 text-sm">
+          {d.openCallbacks.map((r) => {
+            const onCooldown = Boolean(r.exotelId && dialCooldownExotelIds?.has(r.exotelId));
+            const callDisabled = !canDial || !r.exotelId || onCooldown;
+            return (
+              <Fragment key={r.id}>
+                <li
+                  className={cn(
+                    "flex flex-wrap items-center gap-2 border-b border-border/40 py-1.5",
+                    r.late && "bg-amber-500/5",
+                  )}
+                >
+                  <span className="font-mono text-xs">{r.customerPhone}</span>
+                  {r.afterHoursLabel ? <span className="text-xs text-sky-700">{r.afterHoursLabel}</span> : null}
+                  {r.lateLabel ? <span className="text-xs font-medium text-destructive">{r.lateLabel}</span> : null}
+                  {r.attemptLabel ? <span className="text-xs text-muted-foreground">{r.attemptLabel} attempts</span> : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1"
+                    disabled={callDisabled}
+                    title={
+                      onCooldown
+                        ? "Wait 60s before calling this item again"
+                        : !canDial
+                          ? dialBlockedReason ?? "Map your Exotel number to enable click-to-call"
+                          : undefined
+                    }
+                    onClick={() => r.exotelId && onDial(r.exotelId)}
+                  >
+                    <Phone className="size-3" /> Call
+                  </Button>
+                  {r.exotelId ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs"
+                      onClick={() => setContextId(contextId === r.exotelId ? null : r.exotelId ?? null)}
+                    >
+                      Context
+                    </Button>
+                  ) : null}
+                </li>
+                {r.exotelId && contextId === r.exotelId ? (
+                  <li className="pb-2">
+                    <CallbackContextPanel exotelId={r.exotelId} open />
+                  </li>
+                ) : null}
+              </Fragment>
+            );
+          })}
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">No open callbacks right now.</p>

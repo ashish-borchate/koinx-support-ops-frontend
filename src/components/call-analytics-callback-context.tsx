@@ -2,6 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 
+function fmtDuration(sec: number) {
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}m ${s}s`;
+}
+
 export function CallbackContextPanel({ exotelId, open }: { exotelId: string; open: boolean }) {
   const q = useQuery({
     queryKey: ["call-analytics-callback-context", exotelId],
@@ -13,7 +20,15 @@ export function CallbackContextPanel({ exotelId, open }: { exotelId: string; ope
           agentName: string | null;
           outcome: string;
           direction: string;
+          talkTimeSec: number;
         } | null;
+        lastConnectedRecordingUrl: string | null;
+        callbackAttempts: Array<{
+          startAt: string;
+          agentName: string | null;
+          outcome: string;
+          talkTimeSec: number;
+        }>;
         previousCallbacks: Array<{
           closedAt: string | null;
           agentName: string | null;
@@ -38,10 +53,32 @@ export function CallbackContextPanel({ exotelId, open }: { exotelId: string; ope
         <p>
           Last call:{" "}
           {new Date(q.data.lastCall.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} —{" "}
-          {q.data.lastCall.agentName ?? "—"} — {q.data.lastCall.outcome}
+          {q.data.lastCall.agentName ?? "—"} — {q.data.lastCall.outcome} — {fmtDuration(q.data.lastCall.talkTimeSec)}
         </p>
       ) : (
         <p className="text-muted-foreground">No prior call on file.</p>
+      )}
+      {q.data.lastConnectedRecordingUrl ? (
+        <p>
+          Last connected recording:{" "}
+          <a href={q.data.lastConnectedRecordingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+            Listen
+          </a>
+        </p>
+      ) : null}
+      {q.data.callbackAttempts.length ? (
+        <ul className="list-disc pl-4 text-muted-foreground">
+          {q.data.callbackAttempts.map((c, i) => (
+            <li key={i}>
+              Attempt{" "}
+              {new Date(c.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} — {c.agentName ?? "—"} —{" "}
+              {c.outcome}
+              {c.talkTimeSec > 0 ? ` (${fmtDuration(c.talkTimeSec)})` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">No outbound attempts since this queue item.</p>
       )}
       {q.data.previousCallbacks.length ? (
         <ul className="list-disc pl-4 text-muted-foreground">
@@ -52,9 +89,7 @@ export function CallbackContextPanel({ exotelId, open }: { exotelId: string; ope
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="text-muted-foreground">No previous callbacks closed.</p>
-      )}
+      ) : null}
     </div>
   );
 }

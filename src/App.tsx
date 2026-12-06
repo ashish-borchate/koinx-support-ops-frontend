@@ -4,7 +4,6 @@ import { Shell } from "@/components/shell";
 import { useAuth } from "@/lib/auth";
 import { PeoplePage } from "@/pages/admin";
 import { DashboardPage } from "@/pages/dashboard";
-import { KpiPage } from "@/pages/kpi";
 import { ProductGuidesRoutes } from "@/pages/product-guides";
 import { FeatureImpactDetailPage, FeatureImpactFormPage, FeatureImpactsPage } from "@/pages/feature-impacts";
 import { IntegrationStepsRoutes } from "@/pages/integration-steps";
@@ -38,6 +37,7 @@ import { LoadingBlock } from "@/components/bits";
 const HandbookRoutes = lazy(() =>
   import("@/handbook/pages/HandbookPages").then((m) => ({ default: m.HandbookRoutes })),
 );
+const KpiPage = lazy(() => import("@/pages/kpi").then((m) => ({ default: m.KpiPage })));
 function AuthLayout() {
   const { user, loading } = useAuth();
   if (loading) {
@@ -108,7 +108,16 @@ export default function App() {
         <Route path="/account" element={<ProfilePage />} />
         <Route path="/account/password" element={<PasswordPage />} />
         <Route path="/view-as" element={<Permit any={["view_as"]}><ViewAsPage /></Permit>} />
-        <Route path="/kpi" element={<Permit any={["kpi.view_team", "kpi.view_own"]}><KpiPage /></Permit>} />
+        <Route
+          path="/kpi"
+          element={
+            <Permit any={["kpi.view_team", "kpi.view_own"]}>
+              <Suspense fallback={<LoadingBlock />}>
+                <KpiPage />
+              </Suspense>
+            </Permit>
+          }
+        />
         <Route path="/management" element={<Permit any={["management.view"]}><ManagementOverviewPage /></Permit>} />
         <Route
           path="/support-analytics"

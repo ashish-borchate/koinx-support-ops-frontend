@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { PageHeader } from "@/components/bits";
+import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
 import { HANDBOOK_META } from "@/handbook/manifest";
 import {
   DISCOVER_CHAPTERS,
@@ -17,16 +17,26 @@ import { cn } from "@/lib/utils";
 import { ArrowRight } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { searchHandbook } from "@/handbook/lib/search-index";
+import { searchHandbookAsync } from "@/handbook/lib/search-index";
 import { HandbookBreadcrumbs } from "@/handbook/components/HandbookBreadcrumbs";
 import { DISCOVER_SLUG_REDIRECTS } from "@/handbook/lib/legacy-redirects";
 import { DiscoverArticleContent, discoverArticleSubtitle } from "@/handbook/components/discover/DiscoverArticleContent";
 import { DiscoverPrevNext } from "@/handbook/components/discover/DiscoverPrevNext";
-import { AdminRoleHandbook } from "@/handbook/components/AdminRoleHandbook";
-import { SupervisorRoleHandbook } from "@/handbook/components/SupervisorRoleHandbook";
-import { SeniorAgentRoleHandbook } from "@/handbook/components/SeniorAgentRoleHandbook";
-import { AgentRoleHandbook } from "@/handbook/components/AgentRoleHandbook";
-import { TechAgentRoleHandbook } from "@/handbook/components/TechAgentRoleHandbook";
+const AdminRoleHandbook = lazy(() =>
+  import("@/handbook/components/AdminRoleHandbook").then((m) => ({ default: m.AdminRoleHandbook })),
+);
+const SupervisorRoleHandbook = lazy(() =>
+  import("@/handbook/components/SupervisorRoleHandbook").then((m) => ({ default: m.SupervisorRoleHandbook })),
+);
+const SeniorAgentRoleHandbook = lazy(() =>
+  import("@/handbook/components/SeniorAgentRoleHandbook").then((m) => ({ default: m.SeniorAgentRoleHandbook })),
+);
+const AgentRoleHandbook = lazy(() =>
+  import("@/handbook/components/AgentRoleHandbook").then((m) => ({ default: m.AgentRoleHandbook })),
+);
+const TechAgentRoleHandbook = lazy(() =>
+  import("@/handbook/components/TechAgentRoleHandbook").then((m) => ({ default: m.TechAgentRoleHandbook })),
+);
 import { HandbookWorkflowsIndex } from "@/handbook/components/HandbookWorkflowsIndex";
 import { WorkflowLearningPage } from "@/handbook/components/learning/WorkflowLearningPage";
 import { ADMIN_WORKFLOW_GROUPS } from "@/handbook/lib/workflow-groups";
@@ -119,7 +129,39 @@ function HandbookSearchPage() {
   const [params] = useSearchParams();
   const q = params.get("q") ?? "";
   const { audienceRole, viewerRole } = useHandbookAudience();
-  const results = useMemo(() => searchHandbook(q, audienceRole, viewerRole), [q, audienceRole, viewerRole]);
+  const [results, setResults] = useState<Awaited<ReturnType<typeof searchHandbookAsync>>>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = q.trim();
+    if (!trimmed) {
+      setResults([]);
+      setSearching(false);
+      setSearchError(null);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    setSearchError(null);
+    void searchHandbookAsync(trimmed, audienceRole, viewerRole)
+      .then((items) => {
+        if (!cancelled) {
+          setResults(items);
+          setSearching(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setResults([]);
+          setSearching(false);
+          setSearchError(err instanceof Error ? err.message : "Search failed");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [q, audienceRole, viewerRole]);
 
   return (
     <div>
@@ -128,7 +170,15 @@ function HandbookSearchPage() {
         description="Find workflows, role handbooks and Discover topics. Try searching for DSAT, appeals, KPI entry or Reported Issues."
       />
       <HandbookSearchForm className="mt-4 max-w-xl" />
-      {!q.trim() ? null : results.length === 0 ? (
+      {!q.trim() ? null : searching ? (
+        <div className="mt-6">
+          <LoadingBlock label="Searching handbooks…" />
+        </div>
+      ) : searchError ? (
+        <div className="mt-6">
+          <ErrorBlock message={searchError} />
+        </div>
+      ) : results.length === 0 ? (
         <p className="mt-6 text-sm text-muted-foreground">No results for &ldquo;{q}&rdquo; in your visible content.</p>
       ) : (
         <ul className="mt-6 space-y-3">
@@ -229,34 +279,77 @@ function RoleHandbookPage() {
   const { roleSlug = "" } = useParams();
   const rh = roleHandbookBySlug(roleSlug);
   const { viewerRole, audienceRole } = useHandbookAudience();
+  const onVisited = useCallback(() => {
+    if (rh && audienceRole === rh.roleKey) markRoleVisited();
+  }, [audienceRole, rh]);
+
   if (!rh || !viewerRole) return <Navigate to="/handbook/role" replace />;
   if (!canViewPlaybookRole(viewerRole, rh.roleKey)) return <Navigate to="/handbook/role" replace />;
 
   if (rh.roleKey === "admin") {
-    return <AdminRoleHandbook />;
+    return (
+      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+        <AdminRoleHandbook />
+      </Suspense>
+    );
   }
 
   if (rh.roleKey === "supervisor") {
-    return <SupervisorRoleHandbook />;
+    return (
+      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+        <SupervisorRoleHandbook />
+      </Suspense>
+    );
   }
 
   if (rh.roleKey === "senior_agent") {
-    return <SeniorAgentRoleHandbook />;
+    return (
+      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+        <SeniorAgentRoleHandbook />
+      </Suspense>
+    );
   }
 
   if (rh.roleKey === "agent") {
-    return <AgentRoleHandbook />;
+    return (
+      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+        <AgentRoleHandbook />
+      </Suspense>
+    );
   }
 
   if (rh.roleKey === "tech_agent") {
-    return <TechAgentRoleHandbook />;
+    return (
+      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+        <TechAgentRoleHandbook />
+      </Suspense>
+    );
   }
 
-  const doc = loadRoleDoc(rh.roleKey);
+  return <RoleMarkdownHandbook rh={rh} onVisited={onVisited} />;
+}
+
+function RoleMarkdownHandbook({
+  rh,
+  onVisited,
+}: {
+  rh: (typeof ROLE_HANDBOOKS)[number];
+  onVisited: () => void;
+}) {
+  const [doc, setDoc] = useState<Awaited<ReturnType<typeof loadRoleDoc>> | undefined>(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadRoleDoc(rh.roleKey).then((loaded) => {
+      if (!cancelled) setDoc(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rh.roleKey]);
+
+  if (doc === undefined) return <LoadingBlock label="Loading role handbook…" />;
   if (!doc) return <Navigate to="/handbook/role" replace />;
-  const onVisited = useCallback(() => {
-    if (audienceRole === rh.roleKey) markRoleVisited();
-  }, [audienceRole, rh.roleKey]);
 
   return (
     <HandbookLearningArticle
@@ -281,14 +374,32 @@ function WorkflowPage() {
   const guideView = parseWorkflowGuideView(searchParams.get("view"));
   const def = workflowBySlug(slug);
   const { audienceRole, myWorkflows, allWorkflows } = useHandbookAudience();
+  const [doc, setDoc] = useState<Awaited<ReturnType<typeof loadWorkflowDoc>> | undefined>(undefined);
+
+  useEffect(() => {
+    if (!slug) return;
+    let cancelled = false;
+    setDoc(undefined);
+    void loadWorkflowDoc(slug).then((loaded) => {
+      if (!cancelled) setDoc(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+
+  const onVisited = useCallback(() => markWorkflowVisited(slug), [slug]);
+
   if (!def || !audienceRole) {
     return <Navigate to={guideView === "all" ? "/handbook/workflows?view=all" : "/handbook/workflows?view=my"} replace />;
   }
-  const doc = loadWorkflowDoc(slug);
+
+  if (doc === undefined) {
+    return <LoadingBlock label="Loading workflow guide…" />;
+  }
   if (!doc) {
     return <Navigate to={guideView === "all" ? "/handbook/workflows?view=all" : "/handbook/workflows?view=my"} replace />;
   }
-  const onVisited = useCallback(() => markWorkflowVisited(slug), [slug]);
   const pool = guideView === "all" ? allWorkflows : myWorkflows;
   const relatedGroup = ADMIN_WORKFLOW_GROUPS.find((g) => g.slugs.includes(slug));
   const relatedDefs = (

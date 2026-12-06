@@ -9,6 +9,7 @@ export function LearningCard({
   to,
   className,
   active,
+  onPrefetch,
 }: {
   title: string;
   description?: string;
@@ -16,6 +17,7 @@ export function LearningCard({
   to?: string;
   className?: string;
   active?: boolean;
+  onPrefetch?: () => void;
 }) {
   const inner = (
     <>
@@ -38,7 +40,13 @@ export function LearningCard({
 
   if (to) {
     return (
-      <Link to={to} className={classes} aria-current={active ? "page" : undefined}>
+      <Link
+        to={to}
+        className={classes}
+        aria-current={active ? "page" : undefined}
+        onMouseEnter={onPrefetch}
+        onFocus={onPrefetch}
+      >
         {inner}
       </Link>
     );

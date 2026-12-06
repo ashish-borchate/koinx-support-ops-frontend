@@ -8,6 +8,7 @@ import {
   workflowGuideDetailHref,
   type WorkflowGuideView,
 } from "@/handbook/lib/role-workflows";
+import { prefetchWorkflowDoc } from "@/handbook/lib/load-learning-content";
 import { cn } from "@/lib/utils";
 
 function ViewToggle({
@@ -57,6 +58,7 @@ function WorkflowTile({ w, view }: { w: WorkflowDef; view: WorkflowGuideView }) 
       title={w.title}
       description={w.description}
       to={workflowGuideDetailHref(w.slug, view)}
+      onPrefetch={() => prefetchWorkflowDoc(w.slug)}
     />
   );
 }

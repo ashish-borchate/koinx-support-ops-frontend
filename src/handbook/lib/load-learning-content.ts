@@ -17,12 +17,13 @@ export type LoadedLearningDoc = {
 const rawByPath = import.meta.glob<string>("../content/**/*.md", {
   query: "?raw",
   import: "default",
-  eager: true,
+  eager: false,
 });
 
-function loadAt(path: string): LoadedLearningDoc | null {
-  const raw = rawByPath[path];
-  if (!raw) return null;
+async function loadAt(path: string): Promise<LoadedLearningDoc | null> {
+  const loader = rawByPath[path];
+  if (!loader) return null;
+  const raw = await loader();
   const parsed = parseFrontmatter(raw);
   const data = parsed.data;
   const slug = path.split("/").pop()?.replace(/\.md$/, "") ?? "";
@@ -34,18 +35,31 @@ function loadAt(path: string): LoadedLearningDoc | null {
   };
 }
 
-export function loadDiscoverDoc(slug: string): LoadedLearningDoc | null {
+/** Warm the Vite chunk for a workflow guide (e.g. on card hover). */
+export function prefetchWorkflowDoc(slug: string) {
+  const path = contentPathForWorkflow(slug);
+  const loader = rawByPath[path];
+  if (loader) void loader();
+}
+
+export function prefetchRoleDoc(roleKey: PlaybookRoleKey) {
+  const path = contentPathForRole(roleKey);
+  const loader = rawByPath[path];
+  if (loader) void loader();
+}
+
+export async function loadDiscoverDoc(slug: string): Promise<LoadedLearningDoc | null> {
   return loadAt(contentPathForDiscover(slug));
 }
 
-export function loadReferenceDoc(slug: string): LoadedLearningDoc | null {
+export async function loadReferenceDoc(slug: string): Promise<LoadedLearningDoc | null> {
   return loadAt(contentPathForReference(slug));
 }
 
-export function loadRoleDoc(roleKey: PlaybookRoleKey): LoadedLearningDoc | null {
+export async function loadRoleDoc(roleKey: PlaybookRoleKey): Promise<LoadedLearningDoc | null> {
   return loadAt(contentPathForRole(roleKey));
 }
 
-export function loadWorkflowDoc(slug: string): LoadedLearningDoc | null {
+export async function loadWorkflowDoc(slug: string): Promise<LoadedLearningDoc | null> {
   return loadAt(contentPathForWorkflow(slug));
 }

@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import { currentWeekStart, monthKey } from "./format";
 import { STALE } from "./query-client";
 
 type Dash = unknown;
@@ -56,6 +57,23 @@ const prefetchers: Record<string, (qc: QueryClient, ctx: { userId?: string }) =>
       queryKey: ["qa"],
       queryFn: () => api("/api/qa"),
       staleTime: STALE.operational,
+    });
+  },
+  "/kpi": (qc) => {
+    const week = currentWeekStart();
+    const month = monthKey();
+    void qc.prefetchQuery({
+      queryKey: ["kpi", "weekly", week, month],
+      queryFn: () => api(`/api/kpi?periodType=weekly&week=${encodeURIComponent(week)}`),
+      staleTime: STALE.operational,
+    });
+  },
+  "/performance-center": (qc) => {
+    const periodQs = "preset=this_week&includeTrends=0";
+    void qc.prefetchQuery({
+      queryKey: ["team-performance", periodQs],
+      queryFn: () => api(`/api/team-performance/dashboard?${periodQs}`),
+      staleTime: STALE.workspace,
     });
   },
   "/negative-reviews/dashboard": (qc) => {

@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,8 @@ type Props = {
   showTeamButton?: boolean;
   onBackToTeam?: () => void;
   isPeriodUpdating?: boolean;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
 };
 
 export function PerformanceToolbar({
@@ -43,6 +46,8 @@ export function PerformanceToolbar({
   showTeamButton,
   onBackToTeam,
   isPeriodUpdating,
+  onRefresh,
+  isRefreshing,
 }: Props) {
   const presetLabel = PERIOD_PRESETS.find((p) => p.value === preset)?.label ?? preset;
   const rangeBadge =
@@ -119,11 +124,27 @@ export function PerformanceToolbar({
         ) : null}
       </div>
 
-      {showTeamButton && onBackToTeam ? (
-        <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={onBackToTeam}>
-          Team overview
-        </Button>
-      ) : null}
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {onRefresh ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            aria-label="Refresh dashboard data"
+          >
+            <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin")} aria-hidden />
+            Refresh
+          </Button>
+        ) : null}
+        {showTeamButton && onBackToTeam ? (
+          <Button type="button" variant="outline" size="sm" className="h-9" onClick={onBackToTeam}>
+            Team overview
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

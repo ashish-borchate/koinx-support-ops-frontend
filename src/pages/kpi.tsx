@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataTableShell, Empty, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { api, download } from "@/lib/api";
+import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
 import { compareKpiTone, earnedPointsTone, kpiToneBorder } from "@/lib/kpi-metric-tone";
 import {
@@ -177,6 +178,18 @@ type KpiPayload = {
   records: RecordRow[];
   agents?: AgentDirectoryEntry[];
 };
+
+function kpiPayloadMatchesSelection(
+  data: KpiPayload,
+  periodType: "weekly" | "monthly",
+  week: string,
+  month: string,
+): boolean {
+  if (periodType === "monthly") {
+    return data.periodType === "monthly" && data.month === month;
+  }
+  return data.weekStart === week;
+}
 
 type KpiDisplayRow = RecordRow & { hasKpiData: boolean };
 
@@ -687,23 +700,29 @@ export function KpiPage() {
       else params.set("week", week);
       return api<KpiPayload>(`/api/kpi?${params.toString()}`);
     },
+    staleTime: STALE.operational,
   });
 
+  const periodSynced = Boolean(
+    query.data && kpiPayloadMatchesSelection(query.data, periodType, week, month),
+  );
+  const showPeriodLoading = !periodSynced && (query.isLoading || query.isFetching);
+
   const selectedRecord = useMemo(() => {
-    if (!query.data) return null;
+    if (!query.data || !periodSynced) return null;
     if (agentFilter === "all") return null;
     return query.data.records.find((row) => row.agentId === agentFilter) ?? null;
-  }, [agentFilter, query.data]);
+  }, [agentFilter, periodSynced, query.data]);
 
   const activeScorecard = useMemo(() => {
-    if (!query.data) return null;
+    if (!query.data || !periodSynced) return null;
     if (selectedRecord?.scorecard) return selectedRecord.scorecard;
     if (agentFilter !== "all") return query.data.scorecardsByAgent?.[agentFilter] ?? null;
     return null;
-  }, [agentFilter, query.data, selectedRecord]);
+  }, [agentFilter, periodSynced, query.data, selectedRecord]);
 
   const summaryMetrics = useMemo(() => {
-    if (!query.data) return [];
+    if (!query.data || !periodSynced) return [];
     const useTeam = canViewTeamAggregate && agentFilter === "all";
     const focusedAgentId = agentFilter !== "all" ? agentFilter : selectedRecord?.agentId ?? null;
     const qaAgent = focusedAgentId ? query.data.qaByAgent[focusedAgentId] ?? null : null;
@@ -723,33 +742,34 @@ export function KpiPage() {
         qaTeamAgentCount: query.data.qaTeamAgentCount ?? 0,
       },
     );
-  }, [activeScorecard, agentFilter, canViewTeamAggregate, query.data, selectedRecord]);
+  }, [activeScorecard, agentFilter, canViewTeamAggregate, periodSynced, query.data, selectedRecord]);
 
   const workloadLabel = useMemo(() => {
-    if (!query.data) return null;
+    if (!query.data || !periodSynced) return null;
     const chats =
       agentFilter === "all"
         ? query.data.teamSummary?.ticketsHandled ?? totalChats(query.data.records)
         : selectedRecord?.ticketsHandled.value;
     if (chats == null) return null;
     return `${formatNumber(chats, 0)} chats handled`;
-  }, [agentFilter, query.data, selectedRecord]);
+  }, [agentFilter, periodSynced, query.data, selectedRecord]);
 
-  const agents = useMemo(() => query.data?.agents ?? [], [query.data]);
+  const agents = useMemo(() => (periodSynced ? query.data?.agents ?? [] : []), [periodSynced, query.data]);
 
   const displayRows = useMemo(() => {
-    if (!query.data || !teamView) return [];
+    if (!query.data || !periodSynced || !teamView) return [];
     const rows = buildKpiDisplayRows(agents, query.data.records).map((row) => ({
       ...row,
       scorecard: row.scorecard ?? query.data.scorecardsByAgent?.[row.agentId],
     }));
     if (agentFilter === "all") return rows;
     return rows.filter((row) => row.agentId === agentFilter);
-  }, [agentFilter, agents, query.data, teamView]);
+  }, [agentFilter, agents, periodSynced, query.data, teamView]);
 
   const showAgentKpiEmpty =
     showAgentFilter &&
     agentFilter !== "all" &&
+    periodSynced &&
     query.data != null &&
     !query.data.records.some((row) => row.agentId === agentFilter) &&
     (query.data.qaByAgentCounts?.[agentFilter] ?? 0) === 0;
@@ -858,10 +878,10 @@ export function KpiPage() {
         action={headerActions}
       />
 
-      {query.isLoading ? <LoadingBlock /> : null}
+      {showPeriodLoading ? <LoadingBlock label="Loading KPI data…" /> : null}
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
 
-      {query.data ? (
+      {query.data && periodSynced ? (
         <>
           {periodType === "weekly" ? (
             <p className="text-xs text-muted-foreground">

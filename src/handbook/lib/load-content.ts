@@ -13,13 +13,14 @@ export type LoadedHandbookDoc = {
 const rawByPath = import.meta.glob<string>("../content/**/*.md", {
   query: "?raw",
   import: "default",
-  eager: true,
+  eager: false,
 });
 
-export function loadMarkdownDoc(ref: SharedDocRef | PlaybookDocRef): LoadedHandbookDoc | null {
+export async function loadMarkdownDoc(ref: SharedDocRef | PlaybookDocRef): Promise<LoadedHandbookDoc | null> {
   const key = contentFileKey(ref);
-  const raw = rawByPath[key];
-  if (!raw) return null;
+  const loader = rawByPath[key];
+  if (!loader) return null;
+  const raw = await loader();
   const parsed = parseFrontmatter(raw);
   const data = parsed.data;
   return {

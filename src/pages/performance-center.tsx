@@ -1,6 +1,6 @@
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DateRangeDialog } from "@/components/date-range-dialog";
@@ -24,6 +24,7 @@ import type {
 } from "@/components/performance-center/types";
 import { PERIOD_PRESETS } from "@/components/performance-center/types";
 import { api } from "@/lib/api";
+import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
 import { formatCalendarDate, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -101,6 +102,7 @@ export function PerformanceCenterPage() {
   const [attentionAgent, setAttentionAgent] = useState("all");
   const [attentionCategory, setAttentionCategory] = useState("all");
   const [detailsState, setDetailsState] = useState<{ agentId: string; metric: MetricDrillDown } | null>(null);
+  const queryClient = useQueryClient();
 
   const defaultAgentId = agentOnly ? selfId : urlAgentId;
   const viewingAgentId = agentOnly ? selfId : defaultAgentId;
@@ -149,7 +151,7 @@ export function PerformanceCenterPage() {
     queryFn: ({ signal }) => api<TeamDashboard>(`/api/team-performance/dashboard?${periodQs}`, { signal }),
     enabled: showTeamOverview && periodReady,
     placeholderData: keepPreviousData,
-    staleTime: 0,
+    staleTime: STALE.workspace,
   });
 
   const agentQs = useMemo(
@@ -162,7 +164,7 @@ export function PerformanceCenterPage() {
     queryFn: ({ signal }) => api<AgentDashboard>(`/api/agent-activity/dashboard?${agentQs}`, { signal }),
     enabled: Boolean(viewingAgentId) && (canOwnActivity || canTeamActivity) && periodReady,
     placeholderData: keepPreviousData,
-    staleTime: 0,
+    staleTime: STALE.workspace,
   });
 
   const teamPeriodSynced =
@@ -189,7 +191,7 @@ export function PerformanceCenterPage() {
       (canOwnActivity || canTeamActivity) &&
       periodReady,
     placeholderData: keepPreviousData,
-    staleTime: 0,
+    staleTime: STALE.workspace,
   });
 
   const detailsData = detailsUsesMainAgent ? agentQ.data : detailsAgentQ.data;
@@ -197,6 +199,30 @@ export function PerformanceCenterPage() {
     ? agentQ.isLoading && !agentQ.data
     : detailsAgentQ.isLoading && !detailsAgentQ.data;
   const detailsFetching = detailsUsesMainAgent ? agentQ.isFetching : detailsAgentQ.isFetching;
+
+  const refreshDashboards = useCallback(async () => {
+    const tasks: Promise<unknown>[] = [];
+    if (showTeamOverview && periodReady) {
+      tasks.push(queryClient.refetchQueries({ queryKey: ["team-performance", periodQs] }));
+    }
+    if (viewingAgentId && (canOwnActivity || canTeamActivity) && periodReady) {
+      tasks.push(queryClient.refetchQueries({ queryKey: ["agent-activity-dashboard", agentQs] }));
+    }
+    await Promise.all(tasks);
+  }, [
+    agentQs,
+    canOwnActivity,
+    canTeamActivity,
+    periodQs,
+    periodReady,
+    queryClient,
+    showTeamOverview,
+    viewingAgentId,
+  ]);
+
+  const dashboardRefreshing =
+    (showTeamOverview && teamQ.isFetching && teamPeriodSynced) ||
+    (Boolean(viewingAgentId) && agentQ.isFetching && agentPeriodSynced);
 
   const attentionQ = useQuery({
     queryKey: ["team-attention"],
@@ -318,6 +344,8 @@ export function PerformanceCenterPage() {
         agentName={agentQ.data?.agent.name}
         showTeamButton={Boolean(viewingAgentId && canTeamDashboard)}
         onBackToTeam={backToTeam}
+        onRefresh={refreshDashboards}
+        isRefreshing={dashboardRefreshing}
       />
 
       <DateRangeDialog

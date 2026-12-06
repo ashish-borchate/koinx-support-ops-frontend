@@ -12,6 +12,7 @@ import { KnowledgeBaseEditor } from "@/components/knowledge-base-editor";
 import { KnowledgeBaseContent } from "@/lib/knowledge-base-html";
 import { ReportIssueButton } from "@/components/report-issue-dialog";
 import { api } from "@/lib/api";
+import { prefetchRecordHref } from "@/lib/route-prefetch";
 import { useAuth } from "@/lib/auth";
 import { formatWhen } from "@/lib/format";
 
@@ -57,6 +58,7 @@ export function KnowledgeBaseRoutes() {
 
 export function KnowledgeBaseLibraryPage() {
   const { can, canMutate, readOnly } = useAuth();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get("q") || "";
   const category = searchParams.get("category") || "";
@@ -224,6 +226,8 @@ export function KnowledgeBaseLibraryPage() {
                     <Link
                       to={`/knowledge-base/${article.id}`}
                       className="flex items-start gap-3 rounded-xl border border-border bg-card shadow-[var(--shadow-card)] px-4 py-3 hover:border-primary/30 hover:bg-primary/5"
+                      onMouseEnter={() => prefetchRecordHref(queryClient, `/knowledge-base/${article.id}`)}
+                      onFocus={() => prefetchRecordHref(queryClient, `/knowledge-base/${article.id}`)}
                     >
                       <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                       <div className="min-w-0 flex-1">

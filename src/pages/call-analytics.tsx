@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
 import { CallAnalyticsMyDay } from "@/components/call-analytics-my-day";
+import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerTimelinePanel } from "@/components/call-analytics-customer-timeline";
 import { toast } from "sonner";
@@ -561,7 +562,7 @@ export function CallAnalyticsPage() {
   const [from, setFrom] = useState(yesterday);
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [mainTab, setMainTab] = useState<"team" | "agent" | "compare">("team");
+  const [mainTab, setMainTab] = useState<"team" | "agent" | "compare" | "my_logs">("team");
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
@@ -637,7 +638,7 @@ export function CallAnalyticsPage() {
       }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
     placeholderData: keepPreviousData,
-    enabled: mainTab !== "compare",
+    enabled: mainTab !== "compare" && mainTab !== "my_logs",
   });
 
   const callSearchTrim = callSearch.trim();
@@ -657,7 +658,10 @@ export function CallAnalyticsPage() {
   const lines = metricsQ.data?.lines ?? [];
   const syncInfo = metricsQ.data?.sync;
 
-  const metricsInitialLoading = mainTab !== "compare" && (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
+  const metricsInitialLoading =
+    mainTab !== "compare" &&
+    mainTab !== "my_logs" &&
+    (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
 
   const supervisorOpenQ = useQuery({
     queryKey: ["call-analytics-supervisor-open"],
@@ -676,7 +680,7 @@ export function CallAnalyticsPage() {
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
     queryFn: () => api<ExotelSyncStatus>("/api/call-analytics/sync/status"),
-    enabled: mainTab !== "compare",
+    enabled: mainTab !== "compare" && mainTab !== "my_logs",
     staleTime: STALE.operational,
   });
 
@@ -699,6 +703,7 @@ export function CallAnalyticsPage() {
       void qc.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-supervisor-open"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-drill"] });
+      void qc.invalidateQueries({ queryKey: ["call-analytics-my-logs"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Could not start call"),
   });
@@ -877,6 +882,7 @@ export function CallAnalyticsPage() {
           canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
           dialBlockedReason={dialBlockedReason}
           dialCooldownExotelIds={dialCooldownIds}
+          onOpenMyLogs={() => setMainTab("my_logs")}
         />
       ) : null}
 
@@ -1025,12 +1031,13 @@ export function CallAnalyticsPage() {
         </section>
       ) : null}
 
-      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "team" | "agent" | "compare")} className="gap-4">
+      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "team" | "agent" | "compare" | "my_logs")} className="gap-4">
         <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Call analytics view">
           {(
             [
               { id: "team" as const, label: "Team" },
               { id: "agent" as const, label: "Agent" },
+              { id: "my_logs" as const, label: "My call logs" },
               { id: "compare" as const, label: "Compare" },
             ] as const
           ).map((mode) => (
@@ -1296,6 +1303,17 @@ export function CallAnalyticsPage() {
           ) : (
             <LoadingBlock label="Loading call analytics…" />
           )}
+        </TabsContent>
+
+        <TabsContent value="my_logs" className="mt-4">
+          <CallAnalyticsMyLogs
+            from={queryRange.from}
+            to={queryRange.to}
+            onDial={startDial}
+            canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
+            dialBlockedReason={dialBlockedReason}
+            dialCooldownExotelIds={dialCooldownIds}
+          />
         </TabsContent>
 
         <TabsContent value="compare" className="mt-4">

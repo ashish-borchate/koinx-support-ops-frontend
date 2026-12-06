@@ -37,11 +37,13 @@ export function CallAnalyticsMyDay({
   canDial,
   dialBlockedReason,
   dialCooldownExotelIds,
+  onOpenMyLogs,
 }: {
   onDial: (exotelId: string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
+  onOpenMyLogs?: () => void;
 }) {
   const [contextId, setContextId] = useState<string | null>(null);
 
@@ -84,7 +86,14 @@ export function CallAnalyticsMyDay({
     const t = q.data.teamSummary;
     return (
       <section className="rounded-lg border bg-card p-4 space-y-2">
-        <SectionHeader title="My day" className="mb-0" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SectionHeader title="My day" className="mb-0" />
+          {onOpenMyLogs ? (
+            <Button type="button" size="sm" variant="outline" className="h-8" onClick={onOpenMyLogs}>
+              My call logs
+            </Button>
+          ) : null}
+        </div>
         <p className="text-xs text-muted-foreground">
           Ask an admin to map your Exotel number. Team totals for {q.data.dateIst}:
         </p>
@@ -102,7 +111,14 @@ export function CallAnalyticsMyDay({
   const d = q.data;
   return (
     <section className="rounded-lg border bg-card p-4 space-y-3">
-      <SectionHeader title={`My day — ${d.agentName}`} className="mb-0" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionHeader title={`My day — ${d.agentName}`} className="mb-0" />
+        {onOpenMyLogs ? (
+          <Button type="button" size="sm" variant="outline" className="h-8" onClick={onOpenMyLogs}>
+            My call logs
+          </Button>
+        ) : null}
+      </div>
       <p className="text-xs text-muted-foreground">Today ({d.dateIst}) · open callbacks: {formatNumber(d.openCallbacksCount, 0)}</p>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
         <span>

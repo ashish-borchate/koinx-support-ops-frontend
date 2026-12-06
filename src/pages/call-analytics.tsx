@@ -20,7 +20,10 @@ import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
-import { CallAnalyticsComparePanel } from "@/components/call-analytics-compare-panel";
+import {
+  CallAnalyticsCompareRecordsButton,
+  CallAnalyticsCompareSheet,
+} from "@/components/call-analytics-compare-panel";
 import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
 import {
@@ -528,9 +531,9 @@ export function CallAnalyticsPage() {
   const [from, setFrom] = useState(yesterday);
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "compare" | "open_callbacks">(
-    "my_dashboard",
-  );
+  const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "open_callbacks">("my_dashboard");
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareContext, setCompareContext] = useState<"team" | "agent">("team");
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
@@ -627,7 +630,6 @@ export function CallAnalyticsPage() {
         phone: d.agentPhone ?? d.phone ?? null,
       })),
     staleTime: STALE.operational,
-    enabled: mainTab !== "compare",
   });
 
   const mappedPhone = mappedPhoneQ.data?.phone ?? null;
@@ -658,16 +660,13 @@ export function CallAnalyticsPage() {
       }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
     placeholderData: keepPreviousData,
-    enabled:
-      mainTab !== "compare" &&
-      mainTab !== "open_callbacks" &&
-      (!metricsNeedsMappedPhone || Boolean(mappedPhone)),
+    enabled: mainTab !== "open_callbacks" && (!metricsNeedsMappedPhone || Boolean(mappedPhone)),
   });
 
   const callSearchTrim = callSearch.trim();
 
   useEffect(() => {
-    if (mainTab === "my_dashboard" || mainTab === "compare" || mainTab === "open_callbacks") return;
+    if (mainTab === "my_dashboard" || mainTab === "open_callbacks") return;
     const digits = callSearchTrim.replace(/\D/g, "");
     if (digits.length >= 10) {
       setTimelinePhone(callSearchTrim);
@@ -691,9 +690,7 @@ export function CallAnalyticsPage() {
   const syncInfo = metricsQ.data?.sync;
 
   const metricsInitialLoading =
-    mainTab !== "compare" &&
-    mainTab !== "my_dashboard" &&
-    (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
+    mainTab !== "my_dashboard" && (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
 
   const myDashboardAgent = useMemo(() => {
     if (!mappedPhone) return null;
@@ -708,7 +705,7 @@ export function CallAnalyticsPage() {
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
     queryFn: () => api<ExotelSyncStatus>("/api/call-analytics/sync/status"),
-    enabled: mainTab !== "compare",
+    enabled: true,
     staleTime: STALE.operational,
   });
 
@@ -916,9 +913,7 @@ export function CallAnalyticsPage() {
       </p>
 
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
-        {mainTab === "compare" ? (
-          <p className="text-sm text-muted-foreground md:flex-1">Comparison uses its own date range on the Compare tab.</p>
-        ) : mainTab === "open_callbacks" ? (
+        {mainTab === "open_callbacks" ? (
           <p className="text-sm text-muted-foreground md:flex-1">
             Open callbacks are live team-wide — not tied to the date range below.
           </p>
@@ -933,7 +928,7 @@ export function CallAnalyticsPage() {
             aria-label="Search calls"
           />
         )}
-        {mainTab !== "compare" && mainTab !== "open_callbacks" ? (
+        {mainTab !== "open_callbacks" ? (
           <>
         <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
           <SelectTrigger className="h-9 w-full bg-card md:w-[10.5rem]">
@@ -996,7 +991,7 @@ export function CallAnalyticsPage() {
             ) : null}
           </>
         ) : null}
-        {canUpload && mainTab !== "compare" ? (
+        {canUpload ? (
           <Button size="sm" className="h-9 gap-1.5 w-full md:w-auto" onClick={() => setUploadOpen(true)}>
             <Upload className="size-4" />
             Upload CDR
@@ -1004,7 +999,7 @@ export function CallAnalyticsPage() {
         ) : null}
       </div>
 
-      {mainTab !== "compare" && callSearchTrim.length >= 3 ? (
+      {callSearchTrim.length >= 3 ? (
         <section className="rounded-lg border bg-card">
           {callsSearchQ.isLoading ? (
             <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>
@@ -1058,7 +1053,7 @@ export function CallAnalyticsPage() {
 
       <Tabs
         value={mainTab}
-        onValueChange={(v) => setMainTab(v as "my_dashboard" | "team" | "agent" | "compare" | "open_callbacks")}
+        onValueChange={(v) => setMainTab(v as "my_dashboard" | "team" | "agent" | "open_callbacks")}
         className="gap-4"
       >
         <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Call analytics view">
@@ -1067,7 +1062,6 @@ export function CallAnalyticsPage() {
               { id: "my_dashboard" as const, label: "My Dashboard" },
               { id: "team" as const, label: "Team" },
               { id: "agent" as const, label: "Agent" },
-              { id: "compare" as const, label: "Compare" },
               { id: "open_callbacks" as const, label: "Open Callbacks" },
             ] as const
           ).map((mode) => (
@@ -1098,7 +1092,15 @@ export function CallAnalyticsPage() {
       {!metricsInitialLoading && team ? (
         <>
           <section className="space-y-3">
-            <SectionHeader title="Team metrics" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SectionHeader title="Team metrics" className="mb-0" />
+              <CallAnalyticsCompareRecordsButton
+                onClick={() => {
+                  setCompareContext("team");
+                  setCompareOpen(true);
+                }}
+              />
+            </div>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
               <MetricCard label="Total calls" value={formatNumber(team.totalCalls, 0)} trend={team.trends?.totalCalls} definition="All inbound and outbound legs in the date range." formula="count(inbound) + count(outbound)" onDrill={() => openDrill("team_total_calls", "Total calls")} />
               <MetricCard label="Inbound calls" value={formatNumber(team.totalInbound, 0)} trend={team.trends?.totalInbound} definition="All inbound legs in the date range." formula="count(inbound)" onDrill={() => openDrill("team_total_inbound", "Inbound calls")} />
@@ -1125,7 +1127,15 @@ export function CallAnalyticsPage() {
         <TabsContent value="agent" className="mt-4 space-y-4">
           {!metricsInitialLoading ? (
             <>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employee metrics</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employee metrics</h4>
+            <CallAnalyticsCompareRecordsButton
+              onClick={() => {
+                setCompareContext("agent");
+                setCompareOpen(true);
+              }}
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Input
               placeholder="Search agent name or number…"
@@ -1287,10 +1297,19 @@ export function CallAnalyticsPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="compare" className="mt-4">
-          <CallAnalyticsComparePanel />
-        </TabsContent>
       </Tabs>
+
+      <CallAnalyticsCompareSheet
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        context={compareContext}
+        rangeLabel={dateRangeLabel}
+        team={team}
+        agents={agents}
+        initialAgentPhone={selectedAgentPhone || undefined}
+        loading={metricsInitialLoading}
+        errorMessage={metricsQ.isError ? (metricsQ.error as Error).message : null}
+      />
 
       {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}
 

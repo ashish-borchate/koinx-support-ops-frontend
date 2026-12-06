@@ -1,18 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ErrorBlock, LoadingBlock, SectionHeader } from "@/components/bits";
-import { IstDatePicker } from "@/components/ui/ist-date-picker";
+import { ArrowLeftRight, GitCompare, Users, User } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ErrorBlock, LoadingBlock } from "@/components/bits";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { api } from "@/lib/api";
-import {
-  addDays,
-  currentWeekStart,
-  formatNumber,
-  lastCompletedWeekStart,
-  monthKey,
-  previousMonthKey,
-} from "@/lib/format";
-import { STALE } from "@/lib/query-client";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { formatNumber } from "@/lib/format";
 
 type TeamMetrics = {
   inboundAnswerRate: number | null;
@@ -30,8 +23,6 @@ type AgentMetrics = {
   agentPhone: string;
   agentName: string;
   outbound: number;
-  meaningful?: number;
-  avgTalkTimeSec: number | null;
   inboundAnswerRate: number | null;
   missed: number;
   avgTimeToCallbackSec: number | null;
@@ -41,27 +32,89 @@ type AgentMetrics = {
 
 type CompareMode = "team_agent" | "agent_agent";
 
-type DatePreset = "yesterday" | "this_week" | "last_week" | "this_month" | "last_month" | "custom";
-
-const PRESET_LABELS: Record<DatePreset, string> = {
-  yesterday: "Yesterday",
-  this_week: "This week",
-  last_week: "Last week",
-  this_month: "This month",
-  last_month: "Last month",
-  custom: "Custom range",
+type CompareRow = {
+  label: string;
+  hint: "higher" | "lower" | "neutral";
+  leftTeam: (t: TeamMetrics) => string;
+  leftAgent: (a: AgentMetrics) => string;
+  rightTeam: (t: TeamMetrics) => string;
+  rightAgent: (a: AgentMetrics) => string;
 };
 
-function calendarDateIst(d = new Date()) {
-  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-function lastMonthRange() {
-  const mk = previousMonthKey(monthKey());
-  const [y, m] = mk.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(y!, m!, 0)).getUTCDate();
-  return { from: `${mk}-01`, to: `${mk}-${String(lastDay).padStart(2, "0")}` };
-}
+const COMPARE_ROWS: CompareRow[] = [
+  {
+    label: "Outbound calls",
+    hint: "neutral",
+    leftTeam: (t) => formatNumber(t.totalOutbound, 0),
+    leftAgent: (a) => formatNumber(a.outbound, 0),
+    rightTeam: (t) => formatNumber(t.totalOutbound, 0),
+    rightAgent: (a) => formatNumber(a.outbound, 0),
+  },
+  {
+    label: "Missed calls",
+    hint: "lower",
+    leftTeam: (t) => formatNumber(t.missed, 0),
+    leftAgent: (a) => formatNumber(a.missed, 0),
+    rightTeam: (t) => formatNumber(t.missed, 0),
+    rightAgent: (a) => formatNumber(a.missed, 0),
+  },
+  {
+    label: "Inbound answer rate",
+    hint: "higher",
+    leftTeam: (t) => fmtRate(t.inboundAnswerRate),
+    leftAgent: (a) => fmtRate(a.inboundAnswerRate),
+    rightTeam: (t) => fmtRate(t.inboundAnswerRate),
+    rightAgent: (a) => fmtRate(a.inboundAnswerRate),
+  },
+  {
+    label: "Outbound connect rate",
+    hint: "higher",
+    leftTeam: (t) => fmtRate(t.outboundConnectRate),
+    leftAgent: () => "—",
+    rightTeam: (t) => fmtRate(t.outboundConnectRate),
+    rightAgent: () => "—",
+  },
+  {
+    label: "IVR abandoned",
+    hint: "lower",
+    leftTeam: (t) => formatNumber(t.ivrAbandoned, 0),
+    leftAgent: () => "—",
+    rightTeam: (t) => formatNumber(t.ivrAbandoned, 0),
+    rightAgent: () => "—",
+  },
+  {
+    label: "Open callbacks",
+    hint: "lower",
+    leftTeam: (t) => formatNumber(t.openCallbacks, 0),
+    leftAgent: () => "—",
+    rightTeam: (t) => formatNumber(t.openCallbacks, 0),
+    rightAgent: () => "—",
+  },
+  {
+    label: "Callback rate",
+    hint: "higher",
+    leftTeam: (t) => fmtRate(t.teamCallbackRate),
+    leftAgent: () => "—",
+    rightTeam: (t) => fmtRate(t.teamCallbackRate),
+    rightAgent: () => "—",
+  },
+  {
+    label: "Avg time to callback",
+    hint: "lower",
+    leftTeam: (t) => fmtDuration(t.avgTimeToCallbackSec),
+    leftAgent: (a) => fmtDuration(a.avgTimeToCallbackSec),
+    rightTeam: (t) => fmtDuration(t.avgTimeToCallbackSec),
+    rightAgent: (a) => fmtDuration(a.avgTimeToCallbackSec),
+  },
+  {
+    label: "Short calls",
+    hint: "lower",
+    leftTeam: () => "—",
+    leftAgent: (a) => (a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "CSV"),
+    rightTeam: () => "—",
+    rightAgent: (a) => (a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "CSV"),
+  },
+];
 
 function fmtRate(v: number | null) {
   return v != null ? `${v}%` : "—";
@@ -75,132 +128,58 @@ function fmtDuration(sec: number | null) {
   return `${m}m ${s}s`;
 }
 
-function applyDatePreset(
-  p: DatePreset,
-  setPreset: (v: DatePreset) => void,
-  setFrom: (v: string) => void,
-  setTo: (v: string) => void,
-) {
-  setPreset(p);
-  const y = addDays(calendarDateIst(), -1);
-  if (p === "yesterday") {
-    setFrom(y);
-    setTo(y);
-    return;
-  }
-  if (p === "this_week") {
-    const weekStart = currentWeekStart();
-    const today = calendarDateIst();
-    setFrom(weekStart);
-    setTo(today < weekStart ? weekStart : today);
-    return;
-  }
-  if (p === "last_week") {
-    const w = lastCompletedWeekStart();
-    setFrom(w);
-    setTo(addDays(w, 6));
-    return;
-  }
-  if (p === "this_month") {
-    const monthStart = `${monthKey()}-01`;
-    const today = calendarDateIst();
-    setFrom(monthStart);
-    setTo(today < monthStart ? monthStart : today);
-    return;
-  }
-  if (p === "last_month") {
-    const r = lastMonthRange();
-    setFrom(r.from);
-    setTo(r.to);
-  }
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase();
 }
 
-type CompareRow = {
-  label: string;
-  leftTeam: (t: TeamMetrics) => string;
-  leftAgent: (a: AgentMetrics) => string;
-  rightTeam: (t: TeamMetrics) => string;
-  rightAgent: (a: AgentMetrics) => string;
-};
+function parseMetricNumber(text: string): number | null {
+  if (!text || text === "—" || text === "CSV") return null;
+  const pct = text.match(/^([\d.]+)%$/);
+  if (pct) return Number(pct[1]);
+  const sec = text.match(/^(\d+)s$/);
+  if (sec) return Number(sec[1]);
+  const minSec = text.match(/^(\d+)m\s*(\d+)s$/);
+  if (minSec) return Number(minSec[1]) * 60 + Number(minSec[2]);
+  const digits = text.replace(/,/g, "");
+  if (/^\d+$/.test(digits)) return Number(digits);
+  return null;
+}
 
-const COMPARE_ROWS: CompareRow[] = [
-  {
-    label: "Outbound calls",
-    leftTeam: (t) => formatNumber(t.totalOutbound, 0),
-    leftAgent: (a) => formatNumber(a.outbound, 0),
-    rightTeam: (t) => formatNumber(t.totalOutbound, 0),
-    rightAgent: (a) => formatNumber(a.outbound, 0),
-  },
-  {
-    label: "Missed calls",
-    leftTeam: (t) => formatNumber(t.missed, 0),
-    leftAgent: (a) => formatNumber(a.missed, 0),
-    rightTeam: (t) => formatNumber(t.missed, 0),
-    rightAgent: (a) => formatNumber(a.missed, 0),
-  },
-  {
-    label: "Inbound answer rate",
-    leftTeam: (t) => fmtRate(t.inboundAnswerRate),
-    leftAgent: (a) => fmtRate(a.inboundAnswerRate),
-    rightTeam: (t) => fmtRate(t.inboundAnswerRate),
-    rightAgent: (a) => fmtRate(a.inboundAnswerRate),
-  },
-  {
-    label: "Outbound connect rate",
-    leftTeam: (t) => fmtRate(t.outboundConnectRate),
-    leftAgent: () => "—",
-    rightTeam: (t) => fmtRate(t.outboundConnectRate),
-    rightAgent: () => "—",
-  },
-  {
-    label: "IVR abandoned",
-    leftTeam: (t) => formatNumber(t.ivrAbandoned, 0),
-    leftAgent: () => "—",
-    rightTeam: (t) => formatNumber(t.ivrAbandoned, 0),
-    rightAgent: () => "—",
-  },
-  {
-    label: "Open callbacks",
-    leftTeam: (t) => formatNumber(t.openCallbacks, 0),
-    leftAgent: () => "—",
-    rightTeam: (t) => formatNumber(t.openCallbacks, 0),
-    rightAgent: () => "—",
-  },
-  {
-    label: "Callback rate",
-    leftTeam: (t) => fmtRate(t.teamCallbackRate),
-    leftAgent: () => "—",
-    rightTeam: (t) => fmtRate(t.teamCallbackRate),
-    rightAgent: () => "—",
-  },
-  {
-    label: "Avg time to callback",
-    leftTeam: (t) => fmtDuration(t.avgTimeToCallbackSec),
-    leftAgent: (a) => fmtDuration(a.avgTimeToCallbackSec),
-    rightTeam: (t) => fmtDuration(t.avgTimeToCallbackSec),
-    rightAgent: (a) => fmtDuration(a.avgTimeToCallbackSec),
-  },
-  {
-    label: "Short calls",
-    leftTeam: () => "—",
-    leftAgent: (a) => (a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "CSV"),
-    rightTeam: () => "—",
-    rightAgent: (a) => (a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "CSV"),
-  },
-];
+function barWidths(left: string, right: string): { leftPct: number; rightPct: number } | null {
+  const a = parseMetricNumber(left);
+  const b = parseMetricNumber(right);
+  if (a == null || b == null) return null;
+  if (a === 0 && b === 0) return { leftPct: 50, rightPct: 50 };
+  const max = Math.max(a, b, 1);
+  return { leftPct: (a / max) * 100, rightPct: (b / max) * 100 };
+}
+
+function betterSide(
+  left: string,
+  right: string,
+  hint: CompareRow["hint"],
+): "left" | "right" | "tie" | null {
+  if (hint === "neutral") return null;
+  const a = parseMetricNumber(left);
+  const b = parseMetricNumber(right);
+  if (a == null || b == null || a === b) return a != null && b != null && a === b ? "tie" : null;
+  if (hint === "higher") return a > b ? "left" : "right";
+  return a < b ? "left" : "right";
+}
 
 function AgentSelect({
   agents,
   value,
   onChange,
   placeholder,
-  className,
 }: {
   agents: AgentMetrics[];
   value: string;
   onChange: (phone: string) => void;
   placeholder: string;
-  className?: string;
 }) {
   const safeValue = value && agents.some((a) => a.agentPhone === value) ? value : agents[0]?.agentPhone ?? "";
   if (!agents.length) {
@@ -211,10 +190,10 @@ function AgentSelect({
   }
   return (
     <Select value={safeValue || undefined} onValueChange={onChange}>
-      <SelectTrigger className={className ?? "h-9 w-full min-w-[10rem] max-w-md bg-card"}>
+      <SelectTrigger className="h-9 w-full bg-card">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="z-[320]">
         {agents.map((a) => (
           <SelectItem key={a.agentPhone} value={a.agentPhone}>
             {a.agentName}
@@ -225,27 +204,80 @@ function AgentSelect({
   );
 }
 
-export function CallAnalyticsComparePanel() {
-  const [mode, setMode] = useState<CompareMode>("team_agent");
-  const [preset, setPreset] = useState<DatePreset>("last_month");
-  const [from, setFrom] = useState(() => lastMonthRange().from);
-  const [to, setTo] = useState(() => lastMonthRange().to);
+function CompareColumnCard({
+  title,
+  subtitle,
+  tone,
+  icon,
+}: {
+  title: string;
+  subtitle?: string;
+  tone: "team" | "agentA" | "agentB";
+  icon: React.ReactNode;
+}) {
+  const toneClass =
+    tone === "team"
+      ? "border-sky-500/30 bg-gradient-to-br from-sky-500/15 to-sky-500/5"
+      : tone === "agentA"
+        ? "border-violet-500/30 bg-gradient-to-br from-violet-500/15 to-violet-500/5"
+        : "border-emerald-500/30 bg-gradient-to-br from-emerald-500/15 to-emerald-500/5";
+  return (
+    <div className={cn("flex min-w-0 flex-1 items-center gap-3 rounded-xl border p-3", toneClass)}>
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background/80 text-muted-foreground shadow-sm">
+        {icon}
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold leading-tight">{title}</p>
+        {subtitle ? <p className="truncate font-mono text-[10px] text-muted-foreground">{subtitle}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+export function CallAnalyticsCompareRecordsButton({
+  onClick,
+  className,
+}: {
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <Button type="button" variant="outline" size="sm" className={cn("h-9 gap-1.5", className)} onClick={onClick}>
+      <GitCompare className="size-3.5" />
+      Compare records
+    </Button>
+  );
+}
+
+export function CallAnalyticsCompareSheet({
+  open,
+  onOpenChange,
+  context,
+  rangeLabel,
+  team,
+  agents,
+  initialAgentPhone,
+  loading,
+  errorMessage,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  context: "team" | "agent";
+  rangeLabel: string;
+  team?: TeamMetrics;
+  agents: AgentMetrics[];
+  initialAgentPhone?: string;
+  loading?: boolean;
+  errorMessage?: string | null;
+}) {
+  const [mode, setMode] = useState<CompareMode>(context === "team" ? "team_agent" : "agent_agent");
   const [agentLeft, setAgentLeft] = useState("");
   const [agentRight, setAgentRight] = useState("");
 
-  const dateLabel = from === to ? from : `${from} → ${to}`;
-
-  const metricsQ = useQuery({
-    queryKey: ["call-analytics-metrics-compare", from, to],
-    queryFn: () =>
-      api<{ team: TeamMetrics; agents: AgentMetrics[] }>(
-        `/api/call-analytics/metrics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      ),
-    staleTime: STALE.operational,
-  });
-
-  const agents = metricsQ.data?.agents ?? [];
-  const team = metricsQ.data?.team;
+  useEffect(() => {
+    if (!open) return;
+    setMode(context === "team" ? "team_agent" : "agent_agent");
+  }, [open, context]);
 
   useEffect(() => {
     if (!agents.length) {
@@ -253,18 +285,20 @@ export function CallAnalyticsComparePanel() {
       setAgentRight("");
       return;
     }
-    if (!agents.some((a) => a.agentPhone === agentLeft)) {
-      setAgentLeft(agents[0]!.agentPhone);
-    }
+    const seed = initialAgentPhone && agents.some((a) => a.agentPhone === initialAgentPhone)
+      ? initialAgentPhone
+      : agents[0]!.agentPhone;
+    if (!agents.some((a) => a.agentPhone === agentLeft)) setAgentLeft(seed);
     if (!agents.some((a) => a.agentPhone === agentRight)) {
-      setAgentRight(agents[1]?.agentPhone ?? agents[0]!.agentPhone);
+      const other = agents.find((a) => a.agentPhone !== seed);
+      setAgentRight(other?.agentPhone ?? seed);
     }
-  }, [agents, agentLeft, agentRight]);
+  }, [agents, agentLeft, agentRight, initialAgentPhone]);
 
   const agentA = agents.find((a) => a.agentPhone === agentLeft) ?? null;
   const agentB = agents.find((a) => a.agentPhone === agentRight) ?? null;
 
-  const leftHeader = mode === "team_agent" ? "Team (all calls)" : agentA?.agentName ?? "Agent A";
+  const leftHeader = mode === "team_agent" ? "Team (all calls)" : (agentA?.agentName ?? "Agent A");
   const rightHeader = agentB?.agentName ?? "Agent";
 
   const tableRows = useMemo(() => {
@@ -273,118 +307,169 @@ export function CallAnalyticsComparePanel() {
     return COMPARE_ROWS.map((row) => {
       const leftText = leftIsTeam ? row.leftTeam(team) : agentA ? row.leftAgent(agentA) : "—";
       const rightText = agentB ? row.rightAgent(agentB) : "—";
-      return { label: row.label, leftText, rightText };
+      return {
+        label: row.label,
+        hint: row.hint,
+        leftText,
+        rightText,
+        bars: barWidths(leftText, rightText),
+        winner: betterSide(leftText, rightText, row.hint),
+      };
     });
   }, [agentA, agentB, mode, team]);
 
-  const metricsLoading = metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data);
-
   return (
-    <div className="space-y-4">
-      <SectionHeader title="Compare" />
-      <p className="text-sm text-muted-foreground">
-        Side-by-side metrics for the period below (independent of Team / Agent tab dates).
-      </p>
-
-      <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 md:flex-row md:flex-wrap md:items-center">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground shrink-0">Period</span>
-        <Select value={preset} onValueChange={(v) => applyDatePreset(v as DatePreset, setPreset, setFrom, setTo)}>
-          <SelectTrigger className="h-9 w-full bg-background md:w-[10.5rem]">
-            <SelectValue>{PRESET_LABELS[preset]}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="yesterday">Yesterday</SelectItem>
-            <SelectItem value="this_week">This week</SelectItem>
-            <SelectItem value="last_week">Last week</SelectItem>
-            <SelectItem value="this_month">This month</SelectItem>
-            <SelectItem value="last_month">Last month</SelectItem>
-            <SelectItem value="custom">Custom range</SelectItem>
-          </SelectContent>
-        </Select>
-        {preset === "custom" ? (
-          <>
-            <IstDatePicker
-              value={from}
-              onChange={(v) => {
-                setFrom(v);
-                setPreset("custom");
-              }}
-              className="h-9 w-full bg-background md:w-[10.5rem]"
-            />
-            <span className="hidden text-muted-foreground md:inline">→</span>
-            <IstDatePicker
-              value={to}
-              onChange={(v) => {
-                setTo(v);
-                setPreset("custom");
-              }}
-              className="h-9 w-full bg-background md:w-[10.5rem]"
-            />
-          </>
-        ) : (
-          <div className="flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm tabular-nums text-muted-foreground">
-            {dateLabel}
-          </div>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className={cn(
+          "flex h-full w-[min(96vw,42rem)] max-w-[42rem] flex-col gap-0 border-l p-0",
+          "sm:max-w-[42rem]",
         )}
+      >
+        <SheetHeader className="shrink-0 border-b bg-gradient-to-r from-primary/10 via-background to-background px-4 py-4 pr-12">
+          <SheetTitle className="flex items-center gap-2 text-lg">
+            <GitCompare className="size-5 text-primary" />
+            Compare records
+          </SheetTitle>
+          <p className="text-left text-sm text-muted-foreground">
+            Period: <span className="font-medium text-foreground">{rangeLabel}</span> (same as Team / Agent filters)
+          </p>
+        </SheetHeader>
 
-        <span className="hidden h-6 w-px bg-border md:block" aria-hidden />
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          <div className="flex flex-col gap-3 rounded-xl border bg-card/60 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Comparison type</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("team_agent")}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                  mode === "team_agent"
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border hover:bg-muted/50",
+                )}
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Users className="size-3.5" /> Team vs agent
+                </span>
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">Team totals against one agent</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("agent_agent")}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                  mode === "agent_agent"
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border hover:bg-muted/50",
+                )}
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  <ArrowLeftRight className="size-3.5" /> Agent vs agent
+                </span>
+                <span className="mt-0.5 block text-[11px] text-muted-foreground">Two agents side by side</span>
+              </button>
+            </div>
 
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground shrink-0">Comparison</span>
-        <Select value={mode} onValueChange={(v) => setMode(v as CompareMode)}>
-          <SelectTrigger className="h-9 w-full bg-background md:w-[14rem]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="team_agent">Team vs agent</SelectItem>
-            <SelectItem value="agent_agent">Agent vs agent</SelectItem>
-          </SelectContent>
-        </Select>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {mode === "agent_agent" ? (
+                <div className="space-y-1">
+                  <p className="text-[11px] font-medium text-muted-foreground">First agent</p>
+                  <AgentSelect agents={agents} value={agentLeft} onChange={setAgentLeft} placeholder="Agent A" />
+                </div>
+              ) : null}
+              <div className={cn("space-y-1", mode === "team_agent" && "sm:col-span-2 sm:max-w-md")}>
+                <p className="text-[11px] font-medium text-muted-foreground">
+                  {mode === "team_agent" ? "Compare to agent" : "Second agent"}
+                </p>
+                <AgentSelect agents={agents} value={agentRight} onChange={setAgentRight} placeholder="Agent" />
+              </div>
+            </div>
+          </div>
 
-        {mode === "agent_agent" ? (
-          <AgentSelect
-            agents={agents}
-            value={agentLeft}
-            onChange={setAgentLeft}
-            placeholder="First agent"
-            className="h-9 w-full md:w-[12rem]"
-          />
-        ) : null}
-        <AgentSelect
-          agents={agents}
-          value={agentRight}
-          onChange={setAgentRight}
-          placeholder="Compare agent"
-          className="h-9 w-full md:w-[12rem]"
-        />
-      </div>
+          {loading ? <LoadingBlock label="Loading metrics for comparison…" /> : null}
+          {errorMessage ? <ErrorBlock message={errorMessage} /> : null}
 
-      {metricsLoading ? <LoadingBlock label="Loading comparison…" /> : null}
-      {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
+          {team && tableRows.length && !loading ? (
+            <>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <CompareColumnCard
+                  title={leftHeader}
+                  subtitle={mode === "team_agent" ? "Team aggregate" : agentA?.agentPhone}
+                  tone={mode === "team_agent" ? "team" : "agentA"}
+                  icon={
+                    mode === "team_agent" ? (
+                      <Users className="size-4" />
+                    ) : (
+                      <span className="text-xs font-bold">{initials(leftHeader)}</span>
+                    )
+                  }
+                />
+                <CompareColumnCard
+                  title={rightHeader}
+                  subtitle={agentB?.agentPhone}
+                  tone="agentB"
+                  icon={<User className="size-4" />}
+                />
+              </div>
 
-      {team && tableRows.length && !metricsLoading ? (
-        <div className="overflow-auto rounded-lg border bg-card">
-          <table className="w-full min-w-[32rem] text-sm">
-            <thead>
-              <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-                <th className="px-4 py-2.5 font-medium">Metric</th>
-                <th className="px-4 py-2.5 font-medium">{leftHeader}</th>
-                <th className="px-4 py-2.5 font-medium">{rightHeader}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tableRows.map((row) => (
-                <tr key={row.label} className="border-b border-border/50">
-                  <td className="px-4 py-2.5 text-muted-foreground">{row.label}</td>
-                  <td className="px-4 py-2.5 tabular-nums font-medium">{row.leftText}</td>
-                  <td className="px-4 py-2.5 tabular-nums font-medium">{row.rightText}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              <ul className="space-y-2">
+                {tableRows.map((row) => (
+                  <li
+                    key={row.label}
+                    className="rounded-xl border bg-card/80 p-3 shadow-sm transition-colors hover:bg-card"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-foreground">{row.label}</span>
+                      {row.winner && row.winner !== "tie" ? (
+                        <span className="text-[10px] font-medium uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                          {row.winner === "left" ? "← better" : "better →"}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div
+                        className={cn(
+                          "rounded-lg border px-2.5 py-2 text-center tabular-nums text-sm font-semibold",
+                          row.winner === "left" && "border-emerald-500/40 bg-emerald-500/10",
+                        )}
+                      >
+                        {row.leftText}
+                      </div>
+                      <div
+                        className={cn(
+                          "rounded-lg border px-2.5 py-2 text-center tabular-nums text-sm font-semibold",
+                          row.winner === "right" && "border-emerald-500/40 bg-emerald-500/10",
+                        )}
+                      >
+                        {row.rightText}
+                      </div>
+                    </div>
+                    {row.bars ? (
+                      <div className="mt-2 flex h-1.5 gap-1 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="rounded-full bg-sky-500/70 transition-all"
+                          style={{ width: `${row.bars.leftPct}%` }}
+                        />
+                        <div
+                          className="rounded-full bg-emerald-500/70 transition-all"
+                          style={{ width: `${row.bars.rightPct}%` }}
+                        />
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : !loading && !errorMessage ? (
+            <p className="text-sm text-muted-foreground">
+              No metrics for this period. Change the date range on the main page or upload CDR.
+            </p>
+          ) : null}
         </div>
-      ) : !metricsLoading && !metricsQ.isError ? (
-        <p className="text-sm text-muted-foreground">No data for this period. Adjust the date range or upload CDR.</p>
-      ) : null}
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }

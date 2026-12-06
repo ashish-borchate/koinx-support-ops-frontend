@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
-import { Download, Info, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, Info, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
 import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { CallAnalyticsComparePanel } from "@/components/call-analytics-compare-panel";
 import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
@@ -239,10 +241,13 @@ function CallbackStatusBadge({
 }
 
 export function CallAnalyticsPage() {
-  const { canMutate, can } = useAuth();
+  const qc = useQueryClient();
+  const { canMutate, can, readOnly } = useAuth();
   const canUpload = canMutate("call_analytics.upload");
   const canViewTeam = can("call_analytics.view_team");
+  const canSyncCalls = canViewTeam && !readOnly;
   const yesterday = addDays(calendarDateIst(), -1);
+  const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
 
   const [preset, setPreset] = useState<
     "yesterday" | "today" | "this_week" | "last_week" | "this_month" | "last_month" | "custom"
@@ -343,6 +348,29 @@ export function CallAnalyticsPage() {
     enabled: mainTab === "agent",
   });
 
+  const exotelSyncQ = useQuery({
+    queryKey: ["call-analytics-sync-status"],
+    queryFn: () => api<ExotelSyncStatus>("/api/call-analytics/sync/status"),
+    enabled: canViewTeam,
+    staleTime: STALE.operational,
+  });
+
+  const syncCallsMutation = useMutation({
+    mutationFn: () =>
+      api<{ mode: string; skipped?: boolean; upserted: number; fetched: number; durationMs: number }>(
+        "/api/call-analytics/sync/run",
+        { method: "POST" },
+      ),
+    onSuccess: (out) => {
+      void qc.invalidateQueries({ queryKey: ["call-analytics-sync-status"] });
+      void qc.invalidateQueries({ queryKey: ["call-analytics-metrics"] });
+      void qc.invalidateQueries({ queryKey: ["call-analytics-open-callbacks"] });
+      if (out.skipped) toast.message("Exotel sync skipped", { description: "Another sync is already running." });
+      else toast.success(`Exotel sync finished — ${out.upserted} rows upserted (${out.fetched} fetched).`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Exotel sync failed"),
+  });
+
   const supervisorOpenQ = useQuery({
     queryKey: ["call-analytics-supervisor-open"],
     queryFn: () => api<{ items: (OpenCallbackItem & { overdue24h: boolean })[] }>("/api/call-analytics/callbacks/open/supervisor"),
@@ -404,7 +432,34 @@ export function CallAnalyticsPage() {
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <PageHeader title="Call Analytics" className="mb-0" />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <PageHeader title="Call Analytics" className="mb-0" />
+        {canViewTeam ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {canSyncCalls ? (
+              <Button
+                size="sm"
+                className="h-9"
+                disabled={syncCallsMutation.isPending || !exotelSyncQ.data?.enabled}
+                onClick={() => syncCallsMutation.mutate()}
+              >
+                {syncCallsMutation.isPending ? "Syncing…" : "Sync calls"}
+              </Button>
+            ) : null}
+            <Popover open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5">
+                  Sync history
+                  {syncDetailsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="z-[200] w-[min(24rem,calc(100vw-2rem))] p-3">
+                <CallAnalyticsExotelSyncPanel status={exotelSyncQ.data} />
+              </PopoverContent>
+            </Popover>
+          </div>
+        ) : null}
+      </div>
       <p className="text-xs text-muted-foreground">
         Live Exotel sync + daily CSV · Mon–Sun IST weeks
         {syncInfo?.lastSuccessAt ? (

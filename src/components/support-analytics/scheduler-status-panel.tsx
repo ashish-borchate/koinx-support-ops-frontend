@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
 import { incrementalPhaseRunHistoryLabel } from "@/lib/support-analytics-incremental-phase";
 import { buildSchedulerAttention } from "@/lib/support-analytics-scheduler-diagnostics";
 import { cn } from "@/lib/utils";
@@ -51,11 +52,13 @@ export function SupportAnalyticsSchedulerStatusPanel({
   inOperationalWindow,
   ticketsStored,
   lastSyncTicketIncrementalPhase,
+  exotelSync,
 }: {
   display?: FreshnessDisplay | null;
   inOperationalWindow?: boolean;
   ticketsStored?: number;
   lastSyncTicketIncrementalPhase?: string | null;
+  exotelSync?: ExotelSyncStatus | null;
 }) {
   if (!display) return null;
 
@@ -101,6 +104,7 @@ export function SupportAnalyticsSchedulerStatusPanel({
           </SyncDetailRow>
         ) : null}
       </dl>
+      {exotelSync ? <CallAnalyticsExotelSyncPanel status={exotelSync} /> : null}
     </div>
   );
 }

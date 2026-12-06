@@ -179,6 +179,7 @@ export function SupportAnalyticsPage() {
       api<{ run: { status: string; message: string } }>("/api/support-analytics/sync/run", { method: "POST" }),
     onSuccess: (payload) => {
       qc.invalidateQueries({ queryKey: ["support-analytics"] });
+      qc.invalidateQueries({ queryKey: ["call-analytics-sync-status"] });
       void syncStatus.refetch();
       const run = payload?.run;
       if (run?.message) {
@@ -204,6 +205,7 @@ export function SupportAnalyticsPage() {
   }
 
   const canSync = canMutate("support_analytics.sync");
+  const canViewExotelSync = can("call_analytics.view_team");
   const canPresencePolicy = can("support_analytics.presence.manage_settings");
   const canHistoricalImport = can("support_analytics.import") && !readOnly;
   const syncPreviewInViewAs = readOnly && can("support_analytics.sync") && mainTab === "live";
@@ -219,6 +221,12 @@ export function SupportAnalyticsPage() {
       : "Freshdesk sync failed.";
 
   const showSyncHistory = mainTab === "live" && Boolean(freshness?.display);
+  const exotelSyncStatus = useQuery({
+    queryKey: ["call-analytics-sync-status"],
+    queryFn: () => api<import("@/components/call-analytics-exotel-sync-panel").ExotelSyncStatus>("/api/call-analytics/sync/status"),
+    enabled: showSyncHistory && canViewExotelSync,
+    staleTime: STALE.operational,
+  });
   const incrementalPhaseLabel = incrementalPhaseProgressLabel(
     (freshness?.ticketIncrementalPhase ?? "") as "" | "initial" | "catchup",
   );
@@ -279,6 +287,7 @@ export function SupportAnalyticsPage() {
                       inOperationalWindow={freshness!.schedule?.inQuietHours === false}
                       ticketsStored={freshness!.ticketsStored}
                       lastSyncTicketIncrementalPhase={freshness!.lastSyncTicketIncrementalPhase}
+                      exotelSync={exotelSyncStatus.data ?? null}
                     />
                   </PopoverContent>
                 </Popover>

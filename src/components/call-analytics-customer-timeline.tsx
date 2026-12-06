@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { LoadingBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -59,6 +60,42 @@ function fmtIst(iso: string | null) {
   return new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 }
 
+function fmtWhenTwoLines(iso: string) {
+  const d = new Date(iso);
+  return {
+    date: d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric" }),
+    time: d.toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    }),
+  };
+}
+
+function shortDir(direction: string) {
+  const d = direction.toLowerCase();
+  if (d === "inbound") return "In";
+  if (d === "outbound") return "Out";
+  return direction.slice(0, 3);
+}
+
+function shortOutcome(status: string, outcome: string): string {
+  const raw = (status || outcome || "").trim();
+  if (!raw) return "—";
+  const lower = raw.toLowerCase().replace(/_/g, " ");
+  if (lower === "completed" || lower === "complete") return "Done";
+  if (outcome === "missed_by_agent" || lower.includes("missed")) return "Missed";
+  if (outcome === "connected" || lower === "connected") return "Conn.";
+  if (lower.includes("failed") || lower === "no-answer" || lower === "no answer") return "No ans";
+  if (lower.includes("busy")) return "Busy";
+  if (lower.includes("after hours")) return "After hrs";
+  if (lower.includes("ivr")) return "IVR";
+  if (raw.length <= 10) return raw;
+  return `${raw.slice(0, 9)}…`;
+}
+
 function TimelineBody({
   phone,
   onReview,
@@ -84,8 +121,10 @@ function TimelineBody({
   if (!q.data) return null;
 
   const s = q.data.summary;
+  const fd = q.data.freshdesk;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 pt-0">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 pt-0">
       <div className="grid gap-2 text-sm sm:grid-cols-2">
         <p>
           <span className="text-muted-foreground">First seen:</span> {fmtIst(s.firstSeenAt)}
@@ -107,15 +146,18 @@ function TimelineBody({
         </p>
       </div>
 
-      {q.data.freshdesk.available ? (
+      {fd.available ? (
         <section className="rounded border bg-muted/20 p-3 text-sm space-y-2">
           <p className="font-medium">
-            Freshdesk{q.data.freshdesk.contactName ? ` · ${q.data.freshdesk.contactName}` : " · no contact match"}
-            {q.data.freshdesk.cached ? <span className="ml-2 text-xs text-muted-foreground">(cached)</span> : null}
+            Freshdesk
+            {fd.contactName ? ` · ${fd.contactName}` : null}
+            {fd.cached ? <span className="ml-2 text-xs font-normal text-muted-foreground">(cached)</span> : null}
           </p>
-          {q.data.freshdesk.tickets?.length ? (
+          {!fd.contactName ? (
+            <p className="text-xs text-muted-foreground">No Freshdesk contact for this number</p>
+          ) : fd.tickets?.length ? (
             <ul className="space-y-1 text-xs text-muted-foreground">
-              {q.data.freshdesk.tickets.map((t) => (
+              {fd.tickets.map((t) => (
                 <li key={t.id}>
                   <a href={t.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
                     #{t.id}
@@ -128,8 +170,8 @@ function TimelineBody({
             <p className="text-xs text-muted-foreground">No recent tickets for this contact.</p>
           )}
         </section>
-      ) : q.data.freshdesk.reason ? (
-        <p className="text-xs text-muted-foreground">{q.data.freshdesk.reason}</p>
+      ) : fd.reason ? (
+        <p className="text-xs text-muted-foreground">{fd.reason}</p>
       ) : null}
 
       {q.data.callbacks.length ? (
@@ -148,64 +190,105 @@ function TimelineBody({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">All calls</h4>
-        <table className="w-full table-auto text-sm">
+        <table className="w-full table-fixed border-collapse text-sm">
+          <colgroup>
+            <col className="w-[17%]" />
+            <col className="w-[7%]" />
+            <col className="w-[18%]" />
+            <col className="w-[12%]" />
+            <col className="w-[10%]" />
+            <col className="w-[16%]" />
+            <col className="w-[20%]" />
+          </colgroup>
           <thead>
-            <tr className="border-b text-left text-xs text-muted-foreground">
-              <th className="px-2 py-1">When</th>
-              <th className="px-2 py-1">Dir</th>
-              <th className="px-2 py-1">Agent</th>
-              <th className="px-2 py-1">Outcome</th>
-              <th className="px-2 py-1">Talk</th>
-              <th className="px-2 py-1">Line</th>
-              <th className="px-2 py-1" />
+            <tr className="border-b text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+              <th className="px-1.5 py-1.5 font-semibold">When</th>
+              <th className="px-1 py-1.5 font-semibold">Dir</th>
+              <th className="px-1.5 py-1.5 font-semibold">Agent</th>
+              <th className="px-1 py-1.5 font-semibold">Outcome</th>
+              <th className="px-1 py-1.5 font-semibold">Talk</th>
+              <th className="px-1 py-1.5 font-semibold">Rec / Rev</th>
+              <th className="px-1 py-1.5 font-semibold">Call</th>
             </tr>
           </thead>
           <tbody>
-            {q.data.calls.map((c) => (
-              <tr key={c.exotelId} className="border-b border-border/40">
-                <td className="px-2 py-1 text-xs whitespace-nowrap tabular-nums">{fmtIst(c.startAt)}</td>
-                <td className="px-2 py-1 capitalize">{c.direction}</td>
-                <td className="px-2 py-1">{c.agentName ?? "—"}</td>
-                <td className="px-2 py-1">{c.status || c.outcome}</td>
-                <td className="px-2 py-1 tabular-nums">{fmtDuration(c.talkTimeSec)}</td>
-                <td className="px-2 py-1 text-xs">{c.appName || "—"}</td>
-                <td className="px-2 py-1">
-                  <div className="flex flex-wrap gap-1">
-                    {c.recordingUrl ? (
-                      <a className="text-xs text-primary underline" href={c.recordingUrl} target="_blank" rel="noreferrer">
-                        Recording
-                      </a>
-                    ) : null}
-                    {onReview ? (
-                      <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => onReview(c.exotelId)}>
-                        Review
-                      </Button>
-                    ) : null}
+            {q.data.calls.map((c) => {
+              const when = fmtWhenTwoLines(c.startAt);
+              return (
+                <tr key={c.exotelId} className="border-b border-border/40 align-top">
+                  <td className="px-1.5 py-1.5 text-xs tabular-nums leading-snug">
+                    <span className="block">{when.date}</span>
+                    <span className="block text-muted-foreground">{when.time}</span>
+                  </td>
+                  <td className="px-1 py-1.5 text-xs">{shortDir(c.direction)}</td>
+                  <td className="px-1.5 py-1.5 text-xs leading-snug break-words">
+                    {c.agentName ?? "—"}
+                  </td>
+                  <td className="px-1 py-1.5 text-xs leading-snug" title={c.status || c.outcome}>
+                    {shortOutcome(c.status, c.outcome)}
+                  </td>
+                  <td className="px-1.5 py-1.5 text-xs tabular-nums">{fmtDuration(c.talkTimeSec)}</td>
+                  <td className="px-1 py-1.5">
+                    <div className="flex flex-col gap-0.5">
+                      {c.recordingUrl ? (
+                        <a
+                          className="text-[11px] text-primary underline leading-tight"
+                          href={c.recordingUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Rec
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground">—</span>
+                      )}
+                      {onReview ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="link"
+                          className="h-auto justify-start p-0 text-[11px]"
+                          onClick={() => onReview(c.exotelId)}
+                        >
+                          Review
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="px-1 py-1.5">
                     {c.canDial && onDial ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-7 gap-1"
+                        className="h-7 gap-0.5 px-2 text-[11px]"
                         disabled={!canDial}
                         title={!canDial ? dialBlockedReason ?? undefined : undefined}
                         onClick={() => onDial(c.exotelId)}
                       >
                         <Phone className="size-3" /> Call
                       </Button>
-                    ) : null}
-                  </div>
-                </td>
-              </tr>
-            ))}
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground">—</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
     </div>
   );
 }
+
+/** Overrides default Sheet max-width (sm:max-w-sm) for a wide timeline drawer. */
+const TIMELINE_SHEET_CLASS =
+  "flex h-full max-w-none flex-col gap-0 border-l p-0 " +
+  "!w-[90vw] sm:!max-w-[90vw] " +
+  "xl:!w-[50vw] xl:!min-w-[640px] xl:!max-w-[960px]";
 
 export function CustomerTimelineSheet({
   open,
@@ -227,12 +310,11 @@ export function CustomerTimelineSheet({
   const digits = phone?.replace(/\D/g, "") ?? "";
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex h-full w-1/2 max-w-none flex-col gap-0 border-l p-0 sm:max-w-[50vw]"
-      >
-        <SheetHeader className="border-b p-4">
-          <SheetTitle>Customer timeline{digits.length >= 10 ? ` · ${phone}` : ""}</SheetTitle>
+      <SheetContent side="right" className={cn(TIMELINE_SHEET_CLASS)}>
+        <SheetHeader className="shrink-0 border-b p-4 pr-12">
+          <SheetTitle className="text-base leading-snug">
+            Customer timeline{digits.length >= 10 ? ` · ${phone}` : ""}
+          </SheetTitle>
         </SheetHeader>
         {digits.length >= 10 && phone ? (
           <TimelineBody

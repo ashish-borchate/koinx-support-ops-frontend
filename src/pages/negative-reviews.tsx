@@ -26,6 +26,9 @@ import { moduleIndexSegment } from "@/lib/module-nav";
 import { canAccessDailyDsat, canCorrectDailyDsat } from "@/lib/dsat-daily-access";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 
+const AUTO_FETCH_SUMMARY_PLACEHOLDER = "Auto-fetched Data - Review it";
+const PENDING_SENIOR_REVIEW_LABEL = "Pending Senior Review";
+
 const ROOT_CAUSES = [
   "Agent Issue",
   "Product Issue",
@@ -56,14 +59,14 @@ type ReviewRow = {
   agentName: string;
   summaryOfIssue: string;
   summaryPreview: string;
-  rootCause: string;
-  softSkillsMissing: boolean;
+  rootCause: string | null;
+  softSkillsMissing: boolean | null;
   softSkillsCategories: string[];
-  coachingNeeded: boolean;
-  coachingStatus: string;
+  coachingNeeded: boolean | null;
+  coachingStatus: string | null;
   coachingNotes: string;
-  acknowledgedByAgent: boolean;
-  reviewDate: string;
+  acknowledgedByAgent: boolean | null;
+  reviewDate: string | null;
   supervisorReviewPending?: boolean;
   linkedCoaching?: { id: string; status: string; href: string } | null;
   actions?: { edit: boolean; markCoachingDone: boolean; acknowledge: boolean };
@@ -713,18 +716,39 @@ export function NrTrackerPage() {
                     className="max-w-[14rem]"
                   />
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap">{row.rootCause}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{row.softSkillsMissing ? "Yes" : "No"}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{row.coachingNeeded ? "Yes" : "No"}</td>
+                <td className="px-3 py-3 whitespace-nowrap">
+                  {row.supervisorReviewPending ? "—" : row.rootCause ?? "—"}
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap">
+                  {row.supervisorReviewPending || row.softSkillsMissing == null
+                    ? "—"
+                    : row.softSkillsMissing
+                      ? "Yes"
+                      : "No"}
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap">
+                  {row.supervisorReviewPending || row.coachingNeeded == null ? "—" : row.coachingNeeded ? "Yes" : "No"}
+                </td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   {row.supervisorReviewPending ? (
-                    <StatusBadge value="Supervisor pending" className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100" />
+                    <StatusBadge
+                      value={PENDING_SENIOR_REVIEW_LABEL}
+                      className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                    />
                   ) : (
-                    <StatusPill value={row.coachingStatus} />
+                    <StatusPill value={row.coachingStatus ?? "Not Required"} />
                   )}
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap">{row.acknowledgedByAgent ? "Yes" : "No"}</td>
-                <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">{row.reviewDate}</td>
+                <td className="px-3 py-3 whitespace-nowrap">
+                  {row.supervisorReviewPending || row.acknowledgedByAgent == null
+                    ? "—"
+                    : row.acknowledgedByAgent
+                      ? "Yes"
+                      : "No"}
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
+                  {row.supervisorReviewPending ? "—" : (row.reviewDate ?? "—")}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -777,25 +801,36 @@ function ReviewFormDialog({
   const [agentId, setAgentId] = useState("");
   const [summary, setSummary] = useState("");
   const [rootCause, setRootCause] = useState<string>(ROOT_CAUSES[0]);
-  const [softMissing, setSoftMissing] = useState(false);
+  const [softMissing, setSoftMissing] = useState<boolean | null>(false);
   const [categories, setCategories] = useState<string[]>([]);
-  const [coachingNeeded, setCoachingNeeded] = useState(false);
+  const [coachingNeeded, setCoachingNeeded] = useState<boolean | null>(false);
   const [coachingNotes, setCoachingNotes] = useState("");
   const [reviewDate, setReviewDate] = useState("");
 
   useEffect(() => {
     if (!open) return;
     if (initial) {
+      const pendingSenior = Boolean(editId && initial.supervisorReviewPending);
       setTicketDate(initial.ticketDate || "");
       setTicketNumber(initial.ticketNumber || "");
       setAgentId(initial.agentId || "");
-      setSummary(initial.summaryOfIssue || "");
-      setRootCause(initial.rootCause || ROOT_CAUSES[0]);
-      setSoftMissing(Boolean(initial.softSkillsMissing));
-      setCategories(initial.softSkillsCategories || []);
-      setCoachingNeeded(Boolean(initial.coachingNeeded));
-      setCoachingNotes(initial.coachingNotes || "");
-      setReviewDate(initial.reviewDate || "");
+      if (pendingSenior) {
+        setSummary("");
+        setRootCause("");
+        setSoftMissing(null);
+        setCategories([]);
+        setCoachingNeeded(null);
+        setCoachingNotes("");
+        setReviewDate("");
+      } else {
+        setSummary(initial.summaryOfIssue || "");
+        setRootCause(initial.rootCause || ROOT_CAUSES[0]);
+        setSoftMissing(Boolean(initial.softSkillsMissing));
+        setCategories(initial.softSkillsCategories || []);
+        setCoachingNeeded(Boolean(initial.coachingNeeded));
+        setCoachingNotes(initial.coachingNotes || "");
+        setReviewDate(initial.reviewDate || "");
+      }
       return;
     }
     setTicketDate("");
@@ -808,17 +843,28 @@ function ReviewFormDialog({
     setCoachingNeeded(false);
     setCoachingNotes("");
     setReviewDate("");
-  }, [open, initial]);
+  }, [open, initial, editId]);
 
-  const pendingSupervisorReview = Boolean(editId && initial?.supervisorReviewPending);
-  const rootCauseBlocksPendingCompletion = pendingSupervisorReview && rootCause === "Other";
+  const pendingSeniorReview = Boolean(editId && initial?.supervisorReviewPending);
+  const summaryTrimmed = summary.trim();
+  const pendingReviewComplete =
+    !pendingSeniorReview ||
+    (summaryTrimmed.length > 0 &&
+      summaryTrimmed !== AUTO_FETCH_SUMMARY_PLACEHOLDER &&
+      rootCause !== "" &&
+      softMissing !== null &&
+      coachingNeeded !== null &&
+      reviewDate !== "" &&
+      (!softMissing || categories.length > 0) &&
+      (!coachingNeeded || coachingNotes.trim().length > 0));
 
   const save = useMutation({
     mutationFn: () => {
-      if (rootCauseBlocksPendingCompletion) {
-        throw new Error(
-          "Select a root cause other than Other to complete supervisor review of this DSAT record.",
-        );
+      if (pendingSeniorReview && !pendingReviewComplete) {
+        throw new Error("Complete all DSAT review fields before saving.");
+      }
+      if (softMissing === null || coachingNeeded === null) {
+        throw new Error("Select soft skills and coaching decisions before saving.");
       }
       const body = {
         ticketDate,
@@ -826,9 +872,9 @@ function ReviewFormDialog({
         agentId,
         summaryOfIssue: summary,
         rootCause,
-        softSkillsMissing: softMissing,
+        softSkillsMissing: softMissing as boolean,
         softSkillsCategories: softMissing ? categories : [],
-        coachingNeeded,
+        coachingNeeded: coachingNeeded as boolean,
         coachingNotes: coachingNeeded ? coachingNotes : "",
         reviewDate,
       };
@@ -894,16 +940,25 @@ function ReviewFormDialog({
               rows={3}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="Briefly summarize the customer's issue and what happened."
+              placeholder={
+                pendingSeniorReview
+                  ? `Write your DSAT review summary (replace the auto-fetch placeholder: "${AUTO_FETCH_SUMMARY_PLACEHOLDER}").`
+                  : "Briefly summarize the customer's issue and what happened."
+              }
               required
               className="min-h-[4.5rem] resize-y"
             />
+            {pendingSeniorReview ? (
+              <p className="text-xs text-muted-foreground">
+                Ticket context was auto-fetched. Enter your review summary after investigating the ticket.
+              </p>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             <Label className={fieldLabel}>Root cause of DSAT</Label>
-            <Select value={rootCause} onValueChange={setRootCause}>
+            <Select value={rootCause || undefined} onValueChange={setRootCause}>
               <SelectTrigger className="w-full">
-                <SelectValue />
+                <SelectValue placeholder={pendingSeniorReview ? "Select root cause" : undefined} />
               </SelectTrigger>
               <SelectContent>
                 {ROOT_CAUSES.map((item) => (
@@ -913,17 +968,12 @@ function ReviewFormDialog({
                 ))}
               </SelectContent>
             </Select>
-            {rootCauseBlocksPendingCompletion ? (
-              <p className="text-xs text-amber-800 dark:text-amber-200">
-                This DSAT was auto-created from CSAT. Choose a specific root cause (not Other) before saving.
-              </p>
-            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className={fieldLabel}>Soft skills missing?</Label>
               <Select
-                value={softMissing ? "yes" : "no"}
+                value={softMissing === null ? undefined : softMissing ? "yes" : "no"}
                 onValueChange={(v) => {
                   const yes = v === "yes";
                   setSoftMissing(yes);
@@ -931,7 +981,7 @@ function ReviewFormDialog({
                 }}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue />
+                  <SelectValue placeholder={pendingSeniorReview ? "Select" : undefined} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="no">No</SelectItem>
@@ -941,9 +991,12 @@ function ReviewFormDialog({
             </div>
             <div className="space-y-1.5">
               <Label className={fieldLabel}>Coaching needed?</Label>
-              <Select value={coachingNeeded ? "yes" : "no"} onValueChange={(v) => setCoachingNeeded(v === "yes")}>
+              <Select
+                value={coachingNeeded === null ? undefined : coachingNeeded ? "yes" : "no"}
+                onValueChange={(v) => setCoachingNeeded(v === "yes")}
+              >
                 <SelectTrigger className="w-full">
-                  <SelectValue />
+                  <SelectValue placeholder={pendingSeniorReview ? "Select" : undefined} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="no">No</SelectItem>
@@ -990,7 +1043,7 @@ function ReviewFormDialog({
           <Button
             type="button"
             onClick={() => save.mutate()}
-            disabled={save.isPending || rootCauseBlocksPendingCompletion}
+            disabled={save.isPending || (pendingSeniorReview && !pendingReviewComplete)}
           >
             Save
           </Button>
@@ -1054,7 +1107,8 @@ function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
                     Ticket <FreshdeskTicketLink ticketRef={item.ticketNumber} className="text-xl" />
                   </DialogTitle>
                   <DialogDescription className="mt-1 text-sm">
-                    {item.agentName} · Review {item.reviewDate}
+                    {item.agentName}
+                    {item.supervisorReviewPending ? " · Pending senior review" : ` · Review ${item.reviewDate ?? "—"}`}
                   </DialogDescription>
                 </DialogHeader>
               </div>
@@ -1078,11 +1132,19 @@ function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
                     />
                     <div className="flex items-center justify-between gap-4 px-4 py-3">
                       <dt className="text-sm text-muted-foreground">Root cause</dt>
-                      <dd className="text-sm font-medium text-foreground">{item.rootCause}</dd>
+                      <dd className="text-sm font-medium text-foreground">
+                        {item.supervisorReviewPending ? "—" : (item.rootCause ?? "—")}
+                      </dd>
                     </div>
                     <div className="flex items-center justify-between gap-4 px-4 py-3">
                       <dt className="text-sm text-muted-foreground">Soft skills missing</dt>
-                      <dd className="text-sm font-medium text-foreground">{item.softSkillsMissing ? "Yes" : "No"}</dd>
+                      <dd className="text-sm font-medium text-foreground">
+                        {item.supervisorReviewPending || item.softSkillsMissing == null
+                          ? "—"
+                          : item.softSkillsMissing
+                            ? "Yes"
+                            : "No"}
+                      </dd>
                     </div>
                     {item.softSkillsCategories.length ? (
                       <div className="flex items-center justify-between gap-4 px-4 py-3">
@@ -1094,25 +1156,40 @@ function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
                     ) : null}
                     <div className="flex items-center justify-between gap-4 px-4 py-3">
                       <dt className="text-sm text-muted-foreground">Coaching needed</dt>
-                      <dd className="text-sm font-medium text-foreground">{item.coachingNeeded ? "Yes" : "No"}</dd>
+                      <dd className="text-sm font-medium text-foreground">
+                        {item.supervisorReviewPending || item.coachingNeeded == null
+                          ? "—"
+                          : item.coachingNeeded
+                            ? "Yes"
+                            : "No"}
+                      </dd>
                     </div>
                     <div className="flex items-center justify-between gap-4 px-4 py-3">
                       <dt className="shrink-0 text-sm text-muted-foreground">Coaching status</dt>
                       <dd className="m-0 shrink-0 text-right">
                         {item.supervisorReviewPending ? (
-                          <StatusBadge value="Supervisor pending" className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100" />
+                          <StatusBadge
+                            value={PENDING_SENIOR_REVIEW_LABEL}
+                            className="bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                          />
                         ) : item.linkedCoaching ? (
                           <Link className="text-sm font-medium text-primary hover:underline" to={item.linkedCoaching.href}>
                             {item.linkedCoaching.status} →
                           </Link>
                         ) : (
-                          <StatusPill value={item.coachingStatus} />
+                          <StatusPill value={item.coachingStatus ?? "Not Required"} />
                         )}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-4 px-4 py-3">
                       <dt className="text-sm text-muted-foreground">Acknowledged</dt>
-                      <dd className="text-sm font-medium text-foreground">{item.acknowledgedByAgent ? "Yes" : "No"}</dd>
+                      <dd className="text-sm font-medium text-foreground">
+                        {item.supervisorReviewPending || item.acknowledgedByAgent == null
+                          ? "—"
+                          : item.acknowledgedByAgent
+                            ? "Yes"
+                            : "No"}
+                      </dd>
                     </div>
                   </dl>
                 </section>

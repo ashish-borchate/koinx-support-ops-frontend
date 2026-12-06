@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
@@ -190,6 +191,145 @@ function MetricCard({
   return inner;
 }
 
+const PRESET_LABELS: Record<string, string> = {
+  yesterday: "Yesterday",
+  this_week: "This week",
+  last_week: "Last week",
+  this_month: "This month",
+  last_month: "Last month",
+  custom: "Custom range",
+};
+
+function HourlyChartPanel({
+  title,
+  chart,
+  chartView,
+  setChartView,
+  chartDay,
+  setChartDay,
+  chartHour,
+  setChartHour,
+  onDrill,
+  drillAgentPhone,
+}: {
+  title: string;
+  chart: ChartSeries | undefined;
+  chartView: "period" | "day" | "hour_across" | "day_hour";
+  setChartView: (v: "period" | "day" | "hour_across" | "day_hour") => void;
+  chartDay: string;
+  setChartDay: (v: string) => void;
+  chartHour: string;
+  setChartHour: (v: string) => void;
+  onDrill: (key: string, title: string, extra?: { hour?: number; chartDate?: string; agentPhone?: string }) => void;
+  drillAgentPhone?: string;
+}) {
+  const drillExtra = drillAgentPhone ? { agentPhone: drillAgentPhone } : undefined;
+  return (
+    <section className="space-y-3 rounded-lg border bg-card p-4">
+      <div className="flex flex-wrap items-end gap-2">
+        <SectionHeader title={title} className="mb-0 flex-1" />
+        <Select value={chartView} onValueChange={(v) => setChartView(v as typeof chartView)}>
+          <SelectTrigger className="h-9 w-[14rem] bg-card">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="period">Entire period (by hour)</SelectItem>
+            <SelectItem value="day">Single day (by hour)</SelectItem>
+            <SelectItem value="hour_across">One hour slot (by day)</SelectItem>
+            <SelectItem value="day_hour">Single day + hour</SelectItem>
+          </SelectContent>
+        </Select>
+        {chartView === "day" || chartView === "day_hour" ? (
+          <IstDatePicker value={chartDay} onChange={setChartDay} className="h-9 w-[11rem]" />
+        ) : null}
+        {chartView === "hour_across" || chartView === "day_hour" ? (
+          <Select value={chartHour} onValueChange={setChartHour}>
+            <SelectTrigger className="h-9 w-[6rem] bg-card">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Array.from({ length: 24 }, (_, h) => (
+                <SelectItem key={h} value={String(h)}>
+                  {h}:00
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </div>
+      <div className="h-72">
+        {chart?.mode === "period_hourly" || chart?.mode === "day_hourly" ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chart.hourly}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} />
+              <YAxis fontSize={11} />
+              <RechartsTooltip />
+              <Legend />
+              <Bar
+                dataKey="inbound"
+                name="Inbound"
+                fill={CHART_INBOUND}
+                className="cursor-pointer"
+                onClick={(d) => {
+                  const hour = (d as { payload?: { hour: number } }).payload?.hour;
+                  if (hour === undefined) return;
+                  onDrill("team_hour_inbound", `Inbound ${hour}:00`, {
+                    hour,
+                    chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
+                    ...drillExtra,
+                  });
+                }}
+              />
+              <Bar
+                dataKey="outbound"
+                name="Outbound"
+                fill={CHART_OUTBOUND}
+                className="cursor-pointer"
+                onClick={(d) => {
+                  const hour = (d as { payload?: { hour: number } }).payload?.hour;
+                  if (hour === undefined) return;
+                  onDrill("team_hour_outbound", `Outbound ${hour}:00`, {
+                    hour,
+                    chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
+                    ...drillExtra,
+                  });
+                }}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        ) : null}
+        {chart?.mode === "hour_by_day" ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chart.days}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="dateIst" fontSize={10} />
+              <YAxis fontSize={11} />
+              <RechartsTooltip />
+              <Legend />
+              <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
+              <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
+            </BarChart>
+          </ResponsiveContainer>
+        ) : null}
+        {chart?.mode === "day_hour_slot" ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={[{ label: `${chart.date} ${chart.hour}:00`, inbound: chart.inbound, outbound: chart.outbound }]}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey="label" fontSize={11} />
+              <YAxis fontSize={11} />
+              <RechartsTooltip />
+              <Legend />
+              <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
+              <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
+            </BarChart>
+          </ResponsiveContainer>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export function CallAnalyticsPage() {
   const { canMutate } = useAuth();
   const canUpload = canMutate("call_analytics.upload");
@@ -201,11 +341,14 @@ export function CallAnalyticsPage() {
   const [from, setFrom] = useState(yesterday);
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [mainTab, setMainTab] = useState<"team" | "agent">("team");
+  const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
   const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
 
-  const [chartView, setChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
+  const [teamChartView, setTeamChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
+  const [agentChartView, setAgentChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
   const [chartDay, setChartDay] = useState(yesterday);
   const [chartHour, setChartHour] = useState("10");
 
@@ -242,19 +385,34 @@ export function CallAnalyticsPage() {
 
   const metricsQs = useMemo(() => {
     const p = new URLSearchParams({ from, to });
+    const chartView = mainTab === "agent" ? agentChartView : teamChartView;
     if (chartView === "day") p.set("chartDate", chartDay);
     if (chartView === "hour_across") p.set("chartHour", chartHour);
     if (chartView === "day_hour") {
       p.set("chartDate", chartDay);
       p.set("chartHour", chartHour);
     }
+    if (mainTab === "agent" && selectedAgentPhone) {
+      p.set("chartAgentPhone", selectedAgentPhone);
+    }
     return p.toString();
-  }, [chartDay, chartHour, chartView, from, to]);
+  }, [agentChartView, chartDay, chartHour, from, mainTab, selectedAgentPhone, teamChartView, to]);
 
   const metricsQ = useQuery({
     queryKey: ["call-analytics-metrics", metricsQs],
     queryFn: () =>
       api<{ team: TeamMetrics; chart: ChartSeries; agents: AgentMetrics[] }>(`/api/call-analytics/metrics?${metricsQs}`),
+    staleTime: STALE.operational,
+  });
+
+  const callSearchTrim = callSearch.trim();
+  const callsSearchQ = useQuery({
+    queryKey: ["call-analytics-calls-search", from, to, callSearchTrim],
+    queryFn: () =>
+      api<{ total: number; items: CallRecord[] }>(
+        `/api/call-analytics/calls?from=${from}&to=${to}&search=${encodeURIComponent(callSearchTrim)}&limit=50`,
+      ),
+    enabled: callSearchTrim.length >= 3,
     staleTime: STALE.operational,
   });
 
@@ -304,58 +462,149 @@ export function CallAnalyticsPage() {
   const openDrill = (key: string, title: string, extra?: Partial<typeof drill>) =>
     setDrill({ key, title, ...extra });
 
-  const dateToolbar = (
-    <div className="flex flex-wrap items-end gap-2">
-      <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
-        <SelectTrigger className="h-9 w-[11rem] bg-card">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="yesterday">Yesterday</SelectItem>
-          <SelectItem value="this_week">This week</SelectItem>
-          <SelectItem value="last_week">Last week</SelectItem>
-          <SelectItem value="this_month">This month</SelectItem>
-          <SelectItem value="last_month">Last month</SelectItem>
-          <SelectItem value="custom">Custom range</SelectItem>
-        </SelectContent>
-      </Select>
-      {preset === "custom" ? (
-        <>
-          <IstDatePicker value={from} onChange={(v) => { setFrom(v); setPreset("custom"); }} className="h-9 w-[11rem]" />
-          <IstDatePicker value={to} onChange={(v) => { setTo(v); setPreset("custom"); }} className="h-9 w-[11rem]" />
-        </>
-      ) : (
-        <span className="pb-2 text-sm text-muted-foreground whitespace-nowrap">{from === to ? from : `${from} → ${to}`}</span>
-      )}
-    </div>
-  );
+  const dateRangeLabel = from === to ? from : `${from} → ${to}`;
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <PageHeader
-        title="Call Analytics"
-        className="mb-0 gap-3 sm:items-start"
-        secondaryAction={dateToolbar}
-        action={
-          canUpload ? (
-            <Button size="sm" className="h-9 gap-1.5" onClick={() => setUploadOpen(true)}>
-              <Upload className="size-4" />
-              Upload CDR
-            </Button>
-          ) : null
-        }
-      />
+      <PageHeader title="Call Analytics" className="mb-0" />
       <p className="text-xs text-muted-foreground">
         Exotel CDR · Mon–Sun IST weeks · daily uploads accumulate by call Id.
       </p>
 
-      {metricsQ.isLoading ? <LoadingBlock /> : null}
-      {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+        <Input
+          className="min-w-0 bg-card md:min-w-[12rem] md:flex-1"
+          placeholder="Search customer phone, agent name, or number"
+          value={callSearch}
+          onChange={(e) => setCallSearch(e.target.value)}
+          aria-label="Search calls"
+        />
+        <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
+          <SelectTrigger className="h-9 w-full bg-card md:w-[10.5rem]">
+            <SelectValue>{PRESET_LABELS[preset]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="yesterday">Yesterday</SelectItem>
+            <SelectItem value="this_week">This week</SelectItem>
+            <SelectItem value="last_week">Last week</SelectItem>
+            <SelectItem value="this_month">This month</SelectItem>
+            <SelectItem value="last_month">Last month</SelectItem>
+            <SelectItem value="custom">Custom range</SelectItem>
+          </SelectContent>
+        </Select>
+        {preset === "custom" ? (
+          <>
+            <IstDatePicker
+              value={from}
+              onChange={(v) => {
+                setFrom(v);
+                setPreset("custom");
+              }}
+              className="h-9 w-full bg-card md:w-[10.5rem]"
+            />
+            <span className="hidden text-muted-foreground md:inline" aria-hidden>
+              →
+            </span>
+            <IstDatePicker
+              value={to}
+              onChange={(v) => {
+                setTo(v);
+                setPreset("custom");
+              }}
+              className="h-9 w-full bg-card md:w-[10.5rem]"
+            />
+          </>
+        ) : (
+          <div
+            className="flex h-9 w-full items-center rounded-md border border-input bg-card px-3 text-sm tabular-nums text-muted-foreground md:w-auto"
+            title="Date range (IST)"
+          >
+            {dateRangeLabel}
+          </div>
+        )}
+        {canUpload ? (
+          <Button size="sm" className="h-9 gap-1.5 w-full md:w-auto" onClick={() => setUploadOpen(true)}>
+            <Upload className="size-4" />
+            Upload CDR
+          </Button>
+        ) : null}
+      </div>
 
+      {callSearchTrim.length >= 3 ? (
+        <section className="rounded-lg border bg-card">
+          {callsSearchQ.isLoading ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>
+          ) : callsSearchQ.data?.items.length ? (
+            <>
+              <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+                {callsSearchQ.data.total} match{callsSearchQ.data.total === 1 ? "" : "es"} in range · showing up to 50
+              </p>
+              <div className="max-h-56 overflow-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs text-muted-foreground">
+                      <th className="px-3 py-2">When (IST)</th>
+                      <th className="px-3 py-2">Agent</th>
+                      <th className="px-3 py-2">Customer</th>
+                      <th className="px-3 py-2">Direction</th>
+                      <th className="px-3 py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {callsSearchQ.data.items.map((r) => (
+                      <tr key={r.id} className="border-b border-border/40">
+                        <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs">
+                          {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                        </td>
+                        <td className="px-3 py-2">{r.agentName ?? "—"}</td>
+                        <td className="px-3 py-2 font-mono text-xs">{r.customerPhone}</td>
+                        <td className="px-3 py-2 capitalize">{r.direction}</td>
+                        <td className="px-3 py-2">{r.status || r.outcome}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="px-4 py-3 text-sm text-muted-foreground">No calls match this search in the selected range.</p>
+          )}
+        </section>
+      ) : null}
+
+      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "team" | "agent")} className="gap-4">
+        <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Call analytics view">
+          {(
+            [
+              { id: "team" as const, label: "Team" },
+              { id: "agent" as const, label: "Agent" },
+            ] as const
+          ).map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              aria-pressed={mainTab === mode.id}
+              onClick={() => setMainTab(mode.id)}
+              className={cn(
+                "rounded-lg border px-3.5 py-2 text-sm font-medium motion-safe:transition-colors",
+                mainTab === mode.id
+                  ? "border-primary bg-primary/10 text-primary shadow-sm"
+                  : "border-border text-muted-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-foreground",
+              )}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </nav>
+
+        {metricsQ.isLoading ? <LoadingBlock /> : null}
+        {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
+
+        <TabsContent value="team" className="mt-4 space-y-4">
       {team ? (
         <>
           <section className="space-y-3">
-            <SectionHeader title="Team" />
+            <SectionHeader title="Team metrics" />
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
               <MetricCard label="Total inbound" value={formatNumber(team.totalInbound, 0)} definition="All inbound legs." formula="count(inbound)" onDrill={() => openDrill("team_total_inbound", "Inbound")} />
               <MetricCard label="Total outbound" value={formatNumber(team.totalOutbound, 0)} definition="All outbound legs." formula="count(outbound)" onDrill={() => openDrill("team_total_outbound", "Outbound")} />
@@ -374,139 +623,58 @@ export function CallAnalyticsPage() {
             </div>
           </section>
 
-          <section className="space-y-3 rounded-lg border bg-card p-4">
-            <div className="flex flex-wrap items-end gap-2">
-              <SectionHeader title="Calls by hour (IST)" className="mb-0 flex-1" />
-              <Select value={chartView} onValueChange={(v) => setChartView(v as typeof chartView)}>
-                <SelectTrigger className="h-9 w-[14rem]"><SelectValue /></SelectTrigger>
+          <HourlyChartPanel
+            title="Calls by hour (IST) — team"
+            chart={chart}
+            chartView={teamChartView}
+            setChartView={setTeamChartView}
+            chartDay={chartDay}
+            setChartDay={setChartDay}
+            chartHour={chartHour}
+            setChartHour={setChartHour}
+            onDrill={openDrill}
+          />
+        </>
+      ) : null}
+        </TabsContent>
+
+        <TabsContent value="agent" className="mt-4 space-y-4">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employee metrics</h4>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              placeholder="Search agent name or number…"
+              value={agentSearch}
+              onChange={(e) => setAgentSearch(e.target.value)}
+              className="h-9 w-full max-w-xs bg-card"
+              aria-label="Search agents"
+            />
+            {filteredAgents.length > 1 ? (
+              <Select value={selectedAgentPhone} onValueChange={setSelectedAgentPhone}>
+                <SelectTrigger className="h-9 w-full min-w-[12rem] max-w-md bg-card">
+                  <SelectValue placeholder="Select agent" />
+                </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="period">Entire period (by hour)</SelectItem>
-                  <SelectItem value="day">Single day (by hour)</SelectItem>
-                  <SelectItem value="hour_across">One hour slot (by day)</SelectItem>
-                  <SelectItem value="day_hour">Single day + hour</SelectItem>
+                  {filteredAgents.map((a) => (
+                    <SelectItem key={a.agentPhone} value={a.agentPhone}>
+                      {a.agentName}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              {chartView === "day" || chartView === "day_hour" ? (
-                <IstDatePicker value={chartDay} onChange={setChartDay} className="h-9 w-[11rem]" />
-              ) : null}
-              {chartView === "hour_across" || chartView === "day_hour" ? (
-                <Select value={chartHour} onValueChange={setChartHour}>
-                  <SelectTrigger className="h-9 w-[6rem]"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {Array.from({ length: 24 }, (_, h) => (
-                      <SelectItem key={h} value={String(h)}>{h}:00</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
-            </div>
-            <div className="h-72">
-              {chart?.mode === "period_hourly" || chart?.mode === "day_hourly" ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chart.hourly}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} />
-                    <YAxis fontSize={11} />
-                    <RechartsTooltip />
-                    <Legend />
-                    <Bar
-                      dataKey="inbound"
-                      name="Inbound"
-                      fill={CHART_INBOUND}
-                      className="cursor-pointer"
-                      onClick={(d) => {
-                        const hour = (d as { payload?: { hour: number } }).payload?.hour;
-                        if (hour === undefined) return;
-                        openDrill("team_hour_inbound", `Inbound ${hour}:00`, {
-                          hour,
-                          chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
-                        });
-                      }}
-                    />
-                    <Bar
-                      dataKey="outbound"
-                      name="Outbound"
-                      fill={CHART_OUTBOUND}
-                      className="cursor-pointer"
-                      onClick={(d) => {
-                        const hour = (d as { payload?: { hour: number } }).payload?.hour;
-                        if (hour === undefined) return;
-                        openDrill("team_hour_outbound", `Outbound ${hour}:00`, {
-                          hour,
-                          chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
-                        });
-                      }}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : null}
-              {chart?.mode === "hour_by_day" ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chart.days}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="dateIst" fontSize={10} />
-                    <YAxis fontSize={11} />
-                    <RechartsTooltip />
-                    <Legend />
-                    <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
-                    <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : null}
-              {chart?.mode === "day_hour_slot" ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={[{ label: `${chart.date} ${chart.hour}:00`, inbound: chart.inbound, outbound: chart.outbound }]}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="label" fontSize={11} />
-                    <YAxis fontSize={11} />
-                    <RechartsTooltip />
-                    <Legend />
-                    <Bar dataKey="inbound" name="Inbound" fill={CHART_INBOUND} />
-                    <Bar dataKey="outbound" name="Outbound" fill={CHART_OUTBOUND} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : null}
-            </div>
-          </section>
+            ) : null}
+          </div>
 
-          <section className="space-y-4">
-            <SectionHeader title="Agent performance" />
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                placeholder="Search name or number…"
-                value={agentSearch}
-                onChange={(e) => setAgentSearch(e.target.value)}
-                className="h-9 w-full max-w-xs bg-card"
-                aria-label="Search agents"
-              />
-              {filteredAgents.length > 1 ? (
-                <Select value={selectedAgentPhone} onValueChange={setSelectedAgentPhone}>
-                  <SelectTrigger className="h-9 w-full min-w-[12rem] max-w-md bg-card">
-                    <SelectValue placeholder="Select agent" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {filteredAgents.map((a) => (
-                      <SelectItem key={a.agentPhone} value={a.agentPhone}>
-                        {a.agentName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
-            </div>
-
-            {!selectedAgent ? (
-              <p className="text-sm text-muted-foreground">No agents in this period. Widen the date range or upload CDR data.</p>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">{selectedAgent.agentName}</h3>
-                  <span className="font-mono text-xs text-muted-foreground">{selectedAgent.agentPhone}</span>
-                  <span className="text-xs text-muted-foreground">
-                    First {selectedAgent.firstCallIst ?? "—"} · Last {selectedAgent.lastCallIst ?? "—"} · Longest{" "}
-                    {selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
-                  </span>
-                </div>
+          {!selectedAgent ? (
+            <p className="text-sm text-muted-foreground">No agents in this period. Widen the date range or upload CDR data.</p>
+          ) : (
+            <div className="space-y-4">
+              <article className="space-y-3 rounded-lg border bg-muted/20 p-4">
+                <h3 className="text-lg font-semibold tracking-tight">{selectedAgent.agentName}</h3>
+                <p className="font-mono text-xs text-muted-foreground">{selectedAgent.agentPhone}</p>
+                <p className="text-xs text-muted-foreground">
+                  First {selectedAgent.firstCallIst ?? "—"} · Last {selectedAgent.lastCallIst ?? "—"} · Longest{" "}
+                  {selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
+                </p>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
                   <AgentKpiCard
                     label="Calls received"
@@ -562,11 +730,24 @@ export function CallAnalyticsPage() {
                     onClick={() => openDrill("agent_short_calls", "Short calls", { agentPhone: selectedAgent.agentPhone })}
                   />
                 </div>
-              </div>
-            )}
-          </section>
-        </>
-      ) : null}
+              </article>
+
+              <HourlyChartPanel
+                title={`Calls by hour (IST) — ${selectedAgent.agentName}`}
+                chart={chart}
+                chartView={agentChartView}
+                setChartView={setAgentChartView}
+                chartDay={chartDay}
+                setChartDay={setChartDay}
+                chartHour={chartHour}
+                setChartHour={setChartHour}
+                onDrill={openDrill}
+                drillAgentPhone={selectedAgent.agentPhone}
+              />
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
 
       {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}
 

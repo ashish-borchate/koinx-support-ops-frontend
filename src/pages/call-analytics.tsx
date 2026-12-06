@@ -1,28 +1,31 @@
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import { Download, Info, Upload } from "lucide-react";
 import { DataTableShell, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
+import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { api, apiFormData } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { addDays, currentWeekStart, formatNumber, lastCompletedWeekStart, monthKey } from "@/lib/format";
+import {
+  addDays,
+  currentWeekStart,
+  formatNumber,
+  lastCompletedWeekStart,
+  monthKey,
+  previousMonthKey,
+} from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 
 type TeamMetrics = {
   totalInbound: number;
   totalOutbound: number;
   connected: number;
-  outboundConnected: number;
-  inboundConnected: number;
   outboundConnectRate: number | null;
   inboundAnswerRate: number | null;
   missed: number;
@@ -34,15 +37,17 @@ type TeamMetrics = {
   totalTalkTimeSec: number;
   avgTalkTimeSec: number | null;
   repeatCallers: number;
-  hourly: Array<{ hour: number; inbound: number; outbound: number }>;
 };
 
 type AgentMetrics = TeamMetrics & {
-  hubAgentId: string;
+  agentPhone: string;
   agentName: string;
   callsReceived: number;
   callsAnswered: number;
+  inboundAnswerRate: number | null;
   outbound: number;
+  outboundConnected: number;
+  outboundConnectRate: number | null;
   callbacksByAgent: number;
   missedClosedByTeammate: number;
   agentCallbackRate: number | null;
@@ -52,43 +57,30 @@ type AgentMetrics = TeamMetrics & {
   lastCallIst: string | null;
 };
 
-type MetricsPayload = {
-  from: string;
-  to: string;
-  team: TeamMetrics;
-  agents: AgentMetrics[];
-};
+type ChartSeries =
+  | { mode: "period_hourly"; hourly: Array<{ hour: number; inbound: number; outbound: number }> }
+  | { mode: "day_hourly"; date: string; hourly: Array<{ hour: number; inbound: number; outbound: number }> }
+  | { mode: "hour_by_day"; hour: number; days: Array<{ dateIst: string; inbound: number; outbound: number }> }
+  | { mode: "day_hour_slot"; date: string; hour: number; inbound: number; outbound: number };
 
 type CallRecord = {
   id: string;
-  dateIst: string;
-  direction: string;
-  outcome: string;
+  agentPhone: string | null;
   agentName: string | null;
   customerPhone: string;
   startAt: string;
-  talkTimeSec: number;
+  direction: string;
+  outcome: string;
   status: string;
+  talkTimeSec: number;
   appName: string;
   disconnectedBy: string;
   recordingUrl: string | null;
-  agentCallback: boolean;
-  teamCallback: boolean;
   callbackAt: string | null;
-  timeToCallbackSec: number | null;
-};
-
-type SuggestedMapping = {
-  phone: string;
-  exotelName: string;
-  suggestedHubUserId: string;
-  suggestedHubUserName: string;
-  confidence: string;
 };
 
 function calendarDateIst(d = new Date()) {
-  const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
-  return ist.toISOString().slice(0, 10);
+  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 function fmtDuration(sec: number) {
@@ -102,50 +94,11 @@ function fmtRate(v: number | null) {
   return v != null ? `${v}%` : "—";
 }
 
-function istTime(iso: string) {
-  return new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "medium" });
-}
-
-function exportCsv(rows: CallRecord[], filename: string) {
-  const headers = [
-    "date",
-    "time",
-    "agent",
-    "customer",
-    "direction",
-    "status",
-    "outcome",
-    "talk_time_sec",
-    "app",
-    "disconnected_by",
-    "recording",
-    "callback_at",
-    "callback_sec",
-  ];
-  const lines = rows.map((r) =>
-    [
-      r.dateIst,
-      r.startAt,
-      r.agentName ?? "",
-      r.customerPhone,
-      r.direction,
-      r.status,
-      r.outcome,
-      r.talkTimeSec,
-      r.appName,
-      r.disconnectedBy,
-      r.recordingUrl ?? "",
-      r.callbackAt ?? "",
-      r.timeToCallbackSec ?? "",
-    ]
-      .map((c) => `"${String(c).replace(/"/g, '""')}"`)
-      .join(","),
-  );
-  const blob = new Blob([[headers.join(","), ...lines].join("\n")], { type: "text/csv" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
+function lastMonthRange() {
+  const mk = previousMonthKey(monthKey());
+  const [y, m] = mk.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y!, m!, 0)).getUTCDate();
+  return { from: `${mk}-01`, to: `${mk}-${String(lastDay).padStart(2, "0")}` };
 }
 
 function MetricInfo({ definition, formula }: { definition: string; formula: string }) {
@@ -188,7 +141,7 @@ function MetricCard({
   );
   if (onDrill) {
     return (
-      <button type="button" onClick={onDrill} className="cursor-pointer transition hover:ring-2 hover:ring-primary/30 rounded-lg">
+      <button type="button" onClick={onDrill} className="cursor-pointer rounded-lg transition hover:ring-2 hover:ring-primary/30">
         {inner}
       </button>
     );
@@ -197,45 +150,23 @@ function MetricCard({
 }
 
 export function CallAnalyticsPage() {
-  const { can, canMutate, readOnly } = useAuth();
-  const teamView = can("call_analytics.view_team");
+  const { canMutate } = useAuth();
   const canUpload = canMutate("call_analytics.upload");
-  const canMap = can("call_analytics.manage_mappings");
-
   const yesterday = addDays(calendarDateIst(), -1);
-  const [preset, setPreset] = useState<"yesterday" | "this_week" | "last_week" | "this_month" | "custom">("yesterday");
+
+  const [preset, setPreset] = useState<
+    "yesterday" | "this_week" | "last_week" | "this_month" | "last_month" | "custom"
+  >("yesterday");
   const [from, setFrom] = useState(yesterday);
   const [to, setTo] = useState(yesterday);
-  const [agentId, setAgentId] = useState("all");
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [mapPhone, setMapPhone] = useState("");
-  const [mapUserId, setMapUserId] = useState("");
-  const [drill, setDrill] = useState<{ key: string; title: string; hour?: number } | null>(null);
-  const [sortCol, setSortCol] = useState<keyof AgentMetrics>("callsReceived");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [pendingSuggestions, setPendingSuggestions] = useState<SuggestedMapping[]>([]);
-  const [uploadPhase, setUploadPhase] = useState<"idle" | "uploading" | "processing">("idle");
-  const qc = useQueryClient();
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [agentSearch, setAgentSearch] = useState("");
+  const [expandedPhone, setExpandedPhone] = useState<string | null>(null);
+  const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
 
-  async function waitForUploadJob(uploadId: string) {
-    const deadline = Date.now() + 15 * 60 * 1000;
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const st = await api<{
-        status: string;
-        error: string | null;
-        dateFrom: string;
-        dateTo: string;
-        rowCount: number;
-        rowsSkipped: number;
-        unknownAgentPhones: string[];
-        suggestedMappings: SuggestedMapping[];
-      }>(`/api/call-analytics/uploads/${uploadId}`);
-      if (st.status === "complete") return st;
-      if (st.status === "failed") throw new Error(st.error || "Import failed on the server.");
-    }
-    throw new Error("Import is still running — check Upload history in a minute or try again.");
-  }
+  const [chartView, setChartView] = useState<"period" | "day" | "hour_across" | "day_hour">("period");
+  const [chartDay, setChartDay] = useState(yesterday);
+  const [chartHour, setChartHour] = useState("10");
 
   function applyPreset(p: typeof preset) {
     setPreset(p);
@@ -259,113 +190,73 @@ export function CallAnalyticsPage() {
     if (p === "this_month") {
       setFrom(`${monthKey()}-01`);
       setTo(y);
+      return;
+    }
+    if (p === "last_month") {
+      const r = lastMonthRange();
+      setFrom(r.from);
+      setTo(r.to);
     }
   }
 
-  const qs = useMemo(() => new URLSearchParams({ from, to }).toString(), [from, to]);
+  const metricsQs = useMemo(() => {
+    const p = new URLSearchParams({ from, to });
+    if (chartView === "day") p.set("chartDate", chartDay);
+    if (chartView === "hour_across") p.set("chartHour", chartHour);
+    if (chartView === "day_hour") {
+      p.set("chartDate", chartDay);
+      p.set("chartHour", chartHour);
+    }
+    return p.toString();
+  }, [chartDay, chartHour, chartView, from, to]);
 
   const metricsQ = useQuery({
-    queryKey: ["call-analytics-metrics", qs],
-    queryFn: () => api<MetricsPayload>(`/api/call-analytics/metrics?${qs}`),
+    queryKey: ["call-analytics-metrics", metricsQs],
+    queryFn: () =>
+      api<{ team: TeamMetrics; chart: ChartSeries; agents: AgentMetrics[] }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
   });
 
+  const team = metricsQ.data?.team;
+  const chart = metricsQ.data?.chart;
   const agents = metricsQ.data?.agents ?? [];
-  const selectedAgent = agentId === "all" ? null : agents.find((a) => a.hubAgentId === agentId);
+
+  const filteredAgents = useMemo(() => {
+    const q = agentSearch.trim().toLowerCase();
+    if (!q) return agents;
+    return agents.filter(
+      (a) =>
+        a.agentName.toLowerCase().includes(q) ||
+        a.agentPhone.includes(q) ||
+        q.split(/\s+/).every((part) => a.agentName.toLowerCase().includes(part)),
+    );
+  }, [agentSearch, agents]);
+
+  const expanded = expandedPhone ? agents.find((a) => a.agentPhone === expandedPhone) : null;
 
   const drillQs = useMemo(() => {
     if (!drill) return "";
     const p = new URLSearchParams({ from, to });
-    const agentScope = drill.key.startsWith("agent_") ? (agentId !== "all" ? agentId : selectedAgent?.hubAgentId) : undefined;
-    if (agentScope) p.set("agentId", agentScope);
+    if (drill.agentPhone) p.set("agentPhone", drill.agentPhone);
     if (drill.hour !== undefined) p.set("hour", String(drill.hour));
+    if (drill.chartDate) p.set("chartDate", drill.chartDate);
     return p.toString();
-  }, [agentId, drill, from, selectedAgent?.hubAgentId, to]);
+  }, [drill, from, to]);
 
   const drillQ = useQuery({
     queryKey: ["call-analytics-drill", drill?.key, drillQs],
-    queryFn: () =>
-      api<{ total: number; items: CallRecord[] }>(`/api/call-analytics/metrics/${drill!.key}/records?${drillQs}`),
+    queryFn: () => api<{ total: number; items: CallRecord[] }>(`/api/call-analytics/metrics/${drill!.key}/records?${drillQs}`),
     enabled: Boolean(drill),
     staleTime: STALE.operational,
   });
 
-  const mapsQ = useQuery({
-    queryKey: ["call-analytics-maps"],
-    queryFn: () => api<{ maps: Array<{ id: string; phone: string; hubUserId: string; hubUserName: string; active: boolean }> }>("/api/call-analytics/agent-maps"),
-    enabled: canMap,
-    staleTime: STALE.catalog,
-  });
+  const openDrill = (key: string, title: string, extra?: Partial<typeof drill>) =>
+    setDrill({ key, title, ...extra });
 
-  const rosterQ = useQuery({
-    queryKey: ["call-analytics-roster"],
-    queryFn: () => api<{ agents: Array<{ id: string; name: string }> }>("/api/agent-activity/roster"),
-    enabled: teamView || canMap,
-    staleTime: STALE.catalog,
-  });
-
-  const uploadM = useMutation({
-    mutationFn: async () => {
-      if (!uploadFile) throw new Error("Choose a CSV file.");
-      setUploadPhase("uploading");
-      const fd = new FormData();
-      fd.append("file", uploadFile);
-      try {
-        const started = await apiFormData<{ uploadId: string; status: string }>("/api/call-analytics/uploads", fd);
-        setUploadPhase("processing");
-        return waitForUploadJob(started.uploadId);
-      } finally {
-        setUploadPhase("idle");
-      }
-    },
-    onSuccess: (data) => {
-      toast.success(`Imported ${data.rowCount} rows (${data.dateFrom} → ${data.dateTo}). Skipped ${data.rowsSkipped ?? 0} non-tracked agent rows.`);
-      if (data.unknownAgentPhones?.length) {
-        toast.message(`${data.unknownAgentPhones.length} unmapped agent number(s).`);
-      }
-      if (data.suggestedMappings?.length) {
-        setPendingSuggestions(data.suggestedMappings);
-        toast.message(`${data.suggestedMappings.length} suggested agent mapping(s) — review below.`);
-      }
-      setUploadFile(null);
-      void qc.invalidateQueries({ queryKey: ["call-analytics"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const mapM = useMutation({
-    mutationFn: (body: { phone: string; hubUserId: string }) =>
-      api("/api/call-analytics/agent-maps", { method: "PUT", body: JSON.stringify(body) }),
-    onSuccess: () => {
-      toast.success("Mapping saved (existing calls updated).");
-      setMapPhone("");
-      setMapUserId("");
-      void qc.invalidateQueries({ queryKey: ["call-analytics"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const team = metricsQ.data?.team;
-
-  const sortedAgents = useMemo(() => {
-    const rows = [...agents];
-    rows.sort((a, b) => {
-      const av = a[sortCol] as number | string | null;
-      const bv = b[sortCol] as number | string | null;
-      const na = typeof av === "number" ? av : 0;
-      const nb = typeof bv === "number" ? bv : 0;
-      return sortDir === "asc" ? na - nb : nb - na;
-    });
-    return rows;
-  }, [agents, sortCol, sortDir]);
-
-  const presetBar = (
+  const dateToolbar = (
     <div className="flex flex-wrap items-end gap-2">
-      <Select
-        value={preset}
-        onValueChange={(v) => applyPreset(v as typeof preset)}
-      >
-        <SelectTrigger className="h-9 w-[11rem]">
+      <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
+        <SelectTrigger className="h-9 w-[11rem] bg-card">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -373,6 +264,7 @@ export function CallAnalyticsPage() {
           <SelectItem value="this_week">This week</SelectItem>
           <SelectItem value="last_week">Last week</SelectItem>
           <SelectItem value="this_month">This month</SelectItem>
+          <SelectItem value="last_month">Last month</SelectItem>
           <SelectItem value="custom">Custom range</SelectItem>
         </SelectContent>
       </Select>
@@ -382,513 +274,277 @@ export function CallAnalyticsPage() {
           <IstDatePicker value={to} onChange={(v) => { setTo(v); setPreset("custom"); }} className="h-9 w-[11rem]" />
         </>
       ) : (
-        <span className="pb-2 text-sm text-muted-foreground">
-          {from === to ? from : `${from} → ${to}`}
-        </span>
+        <span className="pb-2 text-sm text-muted-foreground whitespace-nowrap">{from === to ? from : `${from} → ${to}`}</span>
       )}
     </div>
   );
-
-  const openDrill = (key: string, title: string, hour?: number) => setDrill({ key, title, hour });
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Call Analytics"
         description="Exotel CDR — team and agent calling metrics (Mon–Sun IST weeks). Daily CSV uploads accumulate by call Id."
-        secondaryAction={presetBar}
+        descriptionClassName="whitespace-nowrap text-xs sm:text-sm max-w-none overflow-x-auto"
+        secondaryAction={dateToolbar}
+        action={
+          canUpload ? (
+            <Button size="sm" className="h-9 gap-1.5" onClick={() => setUploadOpen(true)}>
+              <Upload className="size-4" />
+              Upload CDR
+            </Button>
+          ) : null
+        }
       />
 
-      <Tabs defaultValue="analytics">
-        <TabsList>
-          <TabsTrigger value="analytics">Team &amp; Agent</TabsTrigger>
-          {canUpload ? <TabsTrigger value="upload">Upload</TabsTrigger> : null}
-          {canMap ? <TabsTrigger value="maps">Agent maps</TabsTrigger> : null}
-        </TabsList>
+      {metricsQ.isLoading ? <LoadingBlock /> : null}
+      {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
 
-        <TabsContent value="analytics" className="mt-4 space-y-8">
-          {metricsQ.isLoading ? <LoadingBlock /> : null}
-          {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
-          {team ? (
-            <>
-              <section className="space-y-3">
-                <SectionHeader title="Team" />
-                <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
-                  <MetricCard
-                    label="Total inbound calls"
-                    value={formatNumber(team.totalInbound, 0)}
-                    definition="All inbound legs in the date range."
-                    formula="count(direction=inbound)"
-                    onDrill={() => openDrill("team_total_inbound", "Total inbound")}
-                  />
-                  <MetricCard
-                    label="Total outbound calls"
-                    value={formatNumber(team.totalOutbound, 0)}
-                    definition="All outbound legs in the date range."
-                    formula="count(direction=outbound)"
-                    onDrill={() => openDrill("team_total_outbound", "Total outbound")}
-                  />
-                  <MetricCard
-                    label="Connected calls"
-                    value={formatNumber(team.connected, 0)}
-                    definition="Completed conversations."
-                    formula="count(Status=completed AND ConversationDuration>0)"
-                    onDrill={() => openDrill("team_connected", "Connected calls")}
-                  />
-                  <MetricCard
-                    label="Outbound connect rate"
-                    value={fmtRate(team.outboundConnectRate)}
-                    definition="Share of outbound calls that connected."
-                    formula="connected outbound / total outbound"
-                  />
-                  <MetricCard
-                    label="Inbound answer rate"
-                    value={fmtRate(team.inboundAnswerRate)}
-                    definition="Answered inbound vs missed by agent."
-                    formula="connected inbound / (connected inbound + missed_by_agent)"
-                  />
-                  <MetricCard
-                    label="Missed calls"
-                    value={formatNumber(team.missed, 0)}
-                    definition="Inbound missed-call rows."
-                    formula="count(inbound missed-call)"
-                    onDrill={() => openDrill("team_missed", "Missed calls")}
-                  />
-                  <MetricCard
-                    label="IVR abandoned"
-                    value={formatNumber(team.ivrAbandoned, 0)}
-                    definition="Inbound call-attempt with no agent."
-                    formula="count(call-attempt)"
-                    onDrill={() => openDrill("team_ivr_abandoned", "IVR abandoned")}
-                  />
-                  <MetricCard
-                    label="Callbacks done (team)"
-                    value={formatNumber(team.callbacksDone, 0)}
-                    definition="Missed calls with same-day team callback."
-                    formula="count(missed AND teamCallback=true)"
-                    onDrill={() => openDrill("team_callbacks_done", "Callbacks done")}
-                  />
-                  <MetricCard
-                    label="Open callbacks"
-                    value={formatNumber(team.openCallbacks, 0)}
-                    definition="Missed with no same-day outbound to customer."
-                    formula="count(missed AND teamCallback=false)"
-                    onDrill={() => openDrill("team_open_callbacks", "Open callbacks")}
-                  />
-                  <MetricCard
-                    label="Team callback rate"
-                    value={fmtRate(team.teamCallbackRate)}
-                    definition="Missed calls closed by any agent same day."
-                    formula="callbacks done / missed calls"
-                  />
-                  <MetricCard
-                    label="Avg time to callback"
-                    value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"}
-                    definition="Average seconds from miss to first outbound callback."
-                    formula="avg(callback StartTime - missed StartTime)"
-                  />
-                  <MetricCard
-                    label="Total talk time"
-                    value={fmtDuration(team.totalTalkTimeSec)}
-                    definition="Sum of talk time on connected calls."
-                    formula="sum(ConversationDuration) connected"
-                    onDrill={() => openDrill("team_total_talk_time", "Connected (talk time)")}
-                  />
-                  <MetricCard
-                    label="Avg talk time"
-                    value={team.avgTalkTimeSec != null ? fmtDuration(team.avgTalkTimeSec) : "—"}
-                    definition="Average talk time per connected call."
-                    formula="total talk time / connected calls"
-                  />
-                  <MetricCard
-                    label="Repeat callers"
-                    value={formatNumber(team.repeatCallers, 0)}
-                    definition="Inbound from customers with 2+ inbound same IST day."
-                    formula="count inbound where customer 2+ inbound/day"
-                    onDrill={() => openDrill("team_repeat_callers", "Repeat caller inbound legs")}
-                  />
-                </div>
-                <div className="rounded-lg border bg-card p-4">
-                  <p className="mb-3 text-sm font-medium">Calls by hour (IST)</p>
-                  <p className="mb-2 text-xs text-muted-foreground">Click a bar to drill down that hour.</p>
-                  <div className="h-64">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={team.hourly}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} />
-                        <YAxis fontSize={11} />
-                        <RechartsTooltip />
-                        <Legend />
-                        <Bar
-                          dataKey="inbound"
-                          name="Inbound"
-                          fill="hsl(var(--primary))"
-                          onClick={(d) => {
-                            const hour = (d as { payload?: { hour: number } }).payload?.hour;
-                            if (hour !== undefined) openDrill("team_hour_inbound", `Inbound hour ${hour}:00`, hour);
-                          }}
-                          className="cursor-pointer"
-                        />
-                        <Bar
-                          dataKey="outbound"
-                          name="Outbound"
-                          fill="hsl(var(--muted-foreground))"
-                          onClick={(d) => {
-                            const hour = (d as { payload?: { hour: number } }).payload?.hour;
-                            if (hour !== undefined) openDrill("team_hour_outbound", `Outbound hour ${hour}:00`, hour);
-                          }}
-                          className="cursor-pointer"
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              </section>
-
-              <section className="space-y-3">
-                <SectionHeader title="Agent" />
-                <Select value={agentId} onValueChange={setAgentId}>
-                  <SelectTrigger className="h-9 w-[14rem]">
-                    <SelectValue placeholder="All agents" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All agents (comparison)</SelectItem>
-                    {agents.map((a) => (
-                      <SelectItem key={a.hubAgentId} value={a.hubAgentId}>{a.agentName}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                {selectedAgent ? (
-                  <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
-                    <MetricCard
-                      label="Calls received"
-                      value={formatNumber(selectedAgent.callsReceived, 0)}
-                      definition="Inbound routed to agent (answered + missed)."
-                      formula="count(inbound connected OR missed for agent)"
-                      onDrill={() => openDrill("agent_calls_received", "Calls received")}
-                    />
-                    <MetricCard
-                      label="Calls answered"
-                      value={formatNumber(selectedAgent.callsAnswered, 0)}
-                      definition="Connected inbound for agent."
-                      formula="count(inbound connected for agent)"
-                      onDrill={() => openDrill("agent_calls_answered", "Calls answered")}
-                    />
-                    <MetricCard
-                      label="Missed calls"
-                      value={formatNumber(selectedAgent.missed, 0)}
-                      definition="Inbound missed for agent."
-                      formula="count(inbound missed for agent)"
-                      onDrill={() => openDrill("agent_missed", "Missed calls")}
-                    />
-                    <MetricCard
-                      label="Outbound calls"
-                      value={formatNumber(selectedAgent.outbound, 0)}
-                      definition="Outbound placed by agent."
-                      formula="count(outbound for agent)"
-                      onDrill={() => openDrill("agent_outbound", "Outbound")}
-                    />
-                    <MetricCard
-                      label="Connected outbound"
-                      value={formatNumber(selectedAgent.outboundConnected, 0)}
-                      definition="Outbound connected."
-                      formula="count(outbound connected for agent)"
-                      onDrill={() => openDrill("agent_outbound_connected", "Connected outbound")}
-                    />
-                    <MetricCard
-                      label="Connect rate"
-                      value={fmtRate(selectedAgent.outboundConnectRate)}
-                      definition="Outbound connect rate for agent."
-                      formula="connected outbound / total outbound"
-                    />
-                    <MetricCard
-                      label="Callbacks by agent"
-                      value={formatNumber(selectedAgent.callbacksByAgent, 0)}
-                      definition="Same agent called back same day after miss."
-                      formula="count(missed AND agentCallback=true)"
-                      onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks by agent")}
-                    />
-                    <MetricCard
-                      label="Missed closed by teammate"
-                      value={formatNumber(selectedAgent.missedClosedByTeammate, 0)}
-                      definition="Teammate closed miss same day."
-                      formula="teamCallback=true AND agentCallback=false"
-                      onDrill={() => openDrill("agent_missed_closed_by_teammate", "Closed by teammate")}
-                    />
-                    <MetricCard
-                      label="Agent callback rate"
-                      value={fmtRate(selectedAgent.agentCallbackRate)}
-                      definition="Agent own callback rate."
-                      formula="callbacks by agent / missed calls"
-                    />
-                    <MetricCard
-                      label="Avg time to callback"
-                      value={selectedAgent.avgTimeToCallbackSec != null ? fmtDuration(selectedAgent.avgTimeToCallbackSec) : "—"}
-                      definition="Avg miss-to-callback for agent."
-                      formula="avg(callback StartTime - missed StartTime)"
-                    />
-                    <MetricCard
-                      label="Total talk time"
-                      value={fmtDuration(selectedAgent.totalTalkTimeSec)}
-                      definition="Sum talk time connected."
-                      formula="sum(ConversationDuration)"
-                    />
-                    <MetricCard
-                      label="Avg talk time"
-                      value={selectedAgent.avgTalkTimeSec != null ? fmtDuration(selectedAgent.avgTalkTimeSec) : "—"}
-                      definition="Avg per connected call."
-                      formula="total talk / connected"
-                    />
-                    <MetricCard
-                      label="Longest call"
-                      value={selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
-                      definition="Longest connected conversation."
-                      formula="max(ConversationDuration) connected"
-                    />
-                    <MetricCard
-                      label="Short calls"
-                      value={formatNumber(selectedAgent.shortCalls, 0)}
-                      definition="Connected calls under 15s."
-                      formula="count(connected AND duration<15s)"
-                      onDrill={() => openDrill("agent_short_calls", "Short calls")}
-                    />
-                    <MetricCard
-                      label="First call"
-                      value={selectedAgent.firstCallIst ?? "—"}
-                      definition="Earliest call start (IST) in range."
-                      formula="min(StartTime) per agent in range"
-                    />
-                    <MetricCard
-                      label="Last call"
-                      value={selectedAgent.lastCallIst ?? "—"}
-                      definition="Latest call start (IST) in range."
-                      formula="max(StartTime) per agent in range"
-                    />
-                  </div>
-                ) : (
-                  <DataTableShell>
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b text-left text-xs text-muted-foreground">
-                          {(
-                            [
-                              ["agentName", "Agent"],
-                              ["callsReceived", "Received"],
-                              ["callsAnswered", "Answered"],
-                              ["missed", "Missed"],
-                              ["outbound", "Outbound"],
-                              ["outboundConnected", "Out conn."],
-                              ["outboundConnectRate", "Out rate"],
-                              ["callbacksByAgent", "Callbacks"],
-                              ["agentCallbackRate", "CB rate"],
-                              ["totalTalkTimeSec", "Talk"],
-                            ] as const
-                          ).map(([col, label]) => (
-                            <th
-                              key={col}
-                              className="cursor-pointer px-3 py-2 hover:text-foreground"
-                              onClick={() => {
-                                if (sortCol === col) setSortDir(sortDir === "asc" ? "desc" : "asc");
-                                else {
-                                  setSortCol(col);
-                                  setSortDir("desc");
-                                }
-                              }}
-                            >
-                              {label}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sortedAgents.map((a) => (
-                          <tr key={a.hubAgentId} className="border-b border-border/50">
-                            <td className="px-3 py-2 font-medium">{a.agentName}</td>
-                            <td className="px-3 py-2 tabular-nums">{a.callsReceived}</td>
-                            <td className="px-3 py-2 tabular-nums">{a.callsAnswered}</td>
-                            <td className="px-3 py-2 tabular-nums">{a.missed}</td>
-                            <td className="px-3 py-2 tabular-nums">{a.outbound}</td>
-                            <td className="px-3 py-2 tabular-nums">{a.outboundConnected}</td>
-                            <td className="px-3 py-2 tabular-nums">{fmtRate(a.outboundConnectRate)}</td>
-                            <td className="px-3 py-2 tabular-nums">{a.callbacksByAgent}</td>
-                            <td className="px-3 py-2 tabular-nums">{fmtRate(a.agentCallbackRate)}</td>
-                            <td className="px-3 py-2 tabular-nums">{fmtDuration(a.totalTalkTimeSec)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </DataTableShell>
-                )}
-              </section>
-            </>
-          ) : null}
-        </TabsContent>
-
-        {canUpload ? (
-          <TabsContent value="upload" className="mt-4 max-w-2xl space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Upload Exotel CDR exports (one or many IST days per file). Rows upsert by call Id — daily files accumulate without double counting. Only tracked support agents are imported.
-            </p>
-            <div className="space-y-2">
-              <Label>CSV file</Label>
-              <Input type="file" accept=".csv,text/csv" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)} />
+      {team ? (
+        <>
+          <section className="space-y-3">
+            <SectionHeader title="Team" />
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+              <MetricCard label="Total inbound" value={formatNumber(team.totalInbound, 0)} definition="All inbound legs." formula="count(inbound)" onDrill={() => openDrill("team_total_inbound", "Inbound")} />
+              <MetricCard label="Total outbound" value={formatNumber(team.totalOutbound, 0)} definition="All outbound legs." formula="count(outbound)" onDrill={() => openDrill("team_total_outbound", "Outbound")} />
+              <MetricCard label="Connected" value={formatNumber(team.connected, 0)} definition="Completed conversations." formula="Status=completed AND duration>0" onDrill={() => openDrill("team_connected", "Connected")} />
+              <MetricCard label="Outbound connect rate" value={fmtRate(team.outboundConnectRate)} definition="Outbound that connected." formula="connected outbound / outbound" />
+              <MetricCard label="Inbound answer rate" value={fmtRate(team.inboundAnswerRate)} definition="Answered vs missed." formula="connected in / (connected in + missed)" />
+              <MetricCard label="Missed" value={formatNumber(team.missed, 0)} definition="Inbound missed-call." formula="count(missed)" onDrill={() => openDrill("team_missed", "Missed")} />
+              <MetricCard label="IVR abandoned" value={formatNumber(team.ivrAbandoned, 0)} definition="IVR drop." formula="count(call-attempt)" onDrill={() => openDrill("team_ivr_abandoned", "IVR")} />
+              <MetricCard label="Callbacks done" value={formatNumber(team.callbacksDone, 0)} definition="Team closed missed same day." formula="teamCallback=true" onDrill={() => openDrill("team_callbacks_done", "Callbacks done")} />
+              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} definition="Missed without callback." formula="teamCallback=false" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} />
+              <MetricCard label="Team callback rate" value={fmtRate(team.teamCallbackRate)} definition="Share of missed closed." formula="callbacks done / missed" />
+              <MetricCard label="Avg time to callback" value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"} definition="Miss to callback." formula="avg delta" />
+              <MetricCard label="Total talk time" value={fmtDuration(team.totalTalkTimeSec)} definition="Connected talk sum." formula="sum(duration)" onDrill={() => openDrill("team_total_talk_time", "Talk time")} />
+              <MetricCard label="Avg talk time" value={team.avgTalkTimeSec != null ? fmtDuration(team.avgTalkTimeSec) : "—"} definition="Per connected call." formula="talk / connected" />
+              <MetricCard label="Repeat callers" value={formatNumber(team.repeatCallers, 0)} definition="2+ inbound same day." formula="repeat inbound" onDrill={() => openDrill("team_repeat_callers", "Repeat callers")} />
             </div>
-            <Button disabled={!uploadFile || readOnly || uploadM.isPending} onClick={() => uploadM.mutate()} className="gap-2">
-              <Upload className="size-4" />
-              {uploadPhase === "uploading"
-                ? "Sending file…"
-                : uploadPhase === "processing"
-                  ? "Processing on server…"
-                  : uploadM.isPending
-                    ? "Working…"
-                    : "Upload & import"}
-            </Button>
-            {uploadPhase === "processing" ? (
-              <p className="text-xs text-muted-foreground">Large multi-day files can take 1–2 minutes. This page will update when import finishes.</p>
-            ) : null}
-            {pendingSuggestions.length ? (
-              <section className="space-y-2 rounded-lg border p-3">
-                <SectionHeader title="Suggested mappings" />
-                <p className="text-xs text-muted-foreground">Confirm each mapping in Agent maps (applies to existing calls immediately).</p>
-                <ul className="space-y-2 text-sm">
-                  {pendingSuggestions.map((s) => (
-                    <li key={s.phone} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                      <span>
-                        <span className="font-mono">{s.phone}</span> · {s.exotelName} → {s.suggestedHubUserName}{" "}
-                        <span className="text-muted-foreground">({s.confidence})</span>
-                      </span>
-                      {canMap ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={readOnly || mapM.isPending}
-                          onClick={() => mapM.mutate({ phone: s.phone, hubUserId: s.suggestedHubUserId })}
-                        >
-                          Confirm
-                        </Button>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-          </TabsContent>
-        ) : null}
+          </section>
 
-        {canMap ? (
-          <TabsContent value="maps" className="mt-4 space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Map Exotel agent numbers to Hub users. Changes backfill hubAgentId on all matching calls and recompute callbacks — no re-upload needed.
-            </p>
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                mapM.mutate({ phone: mapPhone, hubUserId: mapUserId });
-              }}
-            >
-              <div>
-                <Label>Phone</Label>
-                <Input value={mapPhone} onChange={(e) => setMapPhone(e.target.value)} className="w-40" />
-              </div>
-              <div>
-                <Label>Hub user</Label>
-                <Select value={mapUserId} onValueChange={setMapUserId}>
-                  <SelectTrigger className="h-9 w-[14rem]"><SelectValue placeholder="Select user" /></SelectTrigger>
+          <section className="space-y-3 rounded-lg border bg-card p-4">
+            <div className="flex flex-wrap items-end gap-2">
+              <SectionHeader title="Calls by hour (IST)" className="mb-0 flex-1" />
+              <Select value={chartView} onValueChange={(v) => setChartView(v as typeof chartView)}>
+                <SelectTrigger className="h-9 w-[14rem]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="period">Entire period (by hour)</SelectItem>
+                  <SelectItem value="day">Single day (by hour)</SelectItem>
+                  <SelectItem value="hour_across">One hour slot (by day)</SelectItem>
+                  <SelectItem value="day_hour">Single day + hour</SelectItem>
+                </SelectContent>
+              </Select>
+              {chartView === "day" || chartView === "day_hour" ? (
+                <IstDatePicker value={chartDay} onChange={setChartDay} className="h-9 w-[11rem]" />
+              ) : null}
+              {chartView === "hour_across" || chartView === "day_hour" ? (
+                <Select value={chartHour} onValueChange={setChartHour}>
+                  <SelectTrigger className="h-9 w-[6rem]"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {(rosterQ.data?.agents ?? []).map((a) => (
-                      <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                    {Array.from({ length: 24 }, (_, h) => (
+                      <SelectItem key={h} value={String(h)}>{h}:00</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <Button type="submit" disabled={readOnly || mapM.isPending || !mapPhone || !mapUserId}>Save mapping</Button>
-            </form>
-            {mapsQ.data ? (
-              <DataTableShell>
-                <table className="w-full text-sm">
+              ) : null}
+            </div>
+            <div className="h-72">
+              {chart?.mode === "period_hourly" || chart?.mode === "day_hourly" ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chart.hourly}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} />
+                    <YAxis fontSize={11} />
+                    <RechartsTooltip />
+                    <Legend />
+                    <Bar
+                      dataKey="inbound"
+                      name="Inbound"
+                      fill="hsl(var(--primary))"
+                      className="cursor-pointer"
+                      onClick={(d) => {
+                        const hour = (d as { payload?: { hour: number } }).payload?.hour;
+                        if (hour === undefined) return;
+                        openDrill("team_hour_inbound", `Inbound ${hour}:00`, {
+                          hour,
+                          chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
+                        });
+                      }}
+                    />
+                    <Bar
+                      dataKey="outbound"
+                      name="Outbound"
+                      fill="hsl(var(--muted-foreground))"
+                      className="cursor-pointer"
+                      onClick={(d) => {
+                        const hour = (d as { payload?: { hour: number } }).payload?.hour;
+                        if (hour === undefined) return;
+                        openDrill("team_hour_outbound", `Outbound ${hour}:00`, {
+                          hour,
+                          chartDate: chart.mode === "day_hourly" ? chart.date : undefined,
+                        });
+                      }}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : null}
+              {chart?.mode === "hour_by_day" ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chart.days}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="dateIst" fontSize={10} />
+                    <YAxis fontSize={11} />
+                    <RechartsTooltip />
+                    <Legend />
+                    <Bar dataKey="inbound" name="Inbound" fill="hsl(var(--primary))" />
+                    <Bar dataKey="outbound" name="Outbound" fill="hsl(var(--muted-foreground))" />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : null}
+              {chart?.mode === "day_hour_slot" ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={[{ label: `${chart.date} ${chart.hour}:00`, inbound: chart.inbound, outbound: chart.outbound }]}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="label" fontSize={11} />
+                    <YAxis fontSize={11} />
+                    <RechartsTooltip />
+                    <Legend />
+                    <Bar dataKey="inbound" name="Inbound" fill="hsl(var(--primary))" />
+                    <Bar dataKey="outbound" name="Outbound" fill="hsl(var(--muted-foreground))" />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <SectionHeader title="Agents" className="mb-0" />
+              <Input
+                placeholder="Search agent name or phone…"
+                value={agentSearch}
+                onChange={(e) => setAgentSearch(e.target.value)}
+                className="h-9 max-w-xs"
+              />
+            </div>
+            <DataTableShell>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1100px] text-sm">
                   <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="px-3 py-2">Phone</th>
-                      <th className="px-3 py-2">Hub user</th>
-                      <th className="px-3 py-2">Active</th>
+                    <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                      <th className="px-2 py-2">Agent</th>
+                      <th className="px-2 py-2">Phone</th>
+                      <th className="px-2 py-2">Received</th>
+                      <th className="px-2 py-2">Answered</th>
+                      <th className="px-2 py-2">In ans %</th>
+                      <th className="px-2 py-2">Missed</th>
+                      <th className="px-2 py-2">Outbound</th>
+                      <th className="px-2 py-2">Out conn.</th>
+                      <th className="px-2 py-2">Out rate</th>
+                      <th className="px-2 py-2">Callbacks</th>
+                      <th className="px-2 py-2">Teammate CB</th>
+                      <th className="px-2 py-2">CB rate</th>
+                      <th className="px-2 py-2">Talk</th>
+                      <th className="px-2 py-2">Avg talk</th>
+                      <th className="px-2 py-2">Short</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {mapsQ.data.maps.map((m) => (
-                      <tr key={m.id} className="border-b border-border/50">
-                        <td className="px-3 py-2 font-mono">{m.phone}</td>
-                        <td className="px-3 py-2">{m.hubUserName}</td>
-                        <td className="px-3 py-2">{m.active ? "Yes" : "No"}</td>
+                    {filteredAgents.map((a) => (
+                      <tr
+                        key={a.agentPhone}
+                        className={`border-b border-border/50 cursor-pointer hover:bg-muted/40 ${expandedPhone === a.agentPhone ? "bg-muted/30" : ""}`}
+                        onClick={() => setExpandedPhone((p) => (p === a.agentPhone ? null : a.agentPhone))}
+                      >
+                        <td className="px-2 py-2 font-medium">{a.agentName}</td>
+                        <td className="px-2 py-2 font-mono text-xs">{a.agentPhone}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.callsReceived}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.callsAnswered}</td>
+                        <td className="px-2 py-2 tabular-nums">{fmtRate(a.inboundAnswerRate)}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.missed}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.outbound}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.outboundConnected}</td>
+                        <td className="px-2 py-2 tabular-nums">{fmtRate(a.outboundConnectRate)}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.callbacksByAgent}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.missedClosedByTeammate}</td>
+                        <td className="px-2 py-2 tabular-nums">{fmtRate(a.agentCallbackRate)}</td>
+                        <td className="px-2 py-2 tabular-nums">{fmtDuration(a.totalTalkTimeSec)}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.avgTalkTimeSec != null ? fmtDuration(a.avgTalkTimeSec) : "—"}</td>
+                        <td className="px-2 py-2 tabular-nums">{a.shortCalls}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </DataTableShell>
+              </div>
+            </DataTableShell>
+            {!filteredAgents.length ? <p className="text-sm text-muted-foreground">No agents match your search in this date range.</p> : null}
+
+            {expanded ? (
+              <div className="rounded-lg border bg-muted/20 p-4">
+                <p className="mb-2 text-sm font-medium">
+                  {expanded.agentName} · {expanded.agentPhone}
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    First {expanded.firstCallIst ?? "—"} · Last {expanded.lastCallIst ?? "—"} · Longest {expanded.longestCallSec != null ? fmtDuration(expanded.longestCallSec) : "—"}
+                  </span>
+                </p>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                  <MetricCard label="Received" value={String(expanded.callsReceived)} definition="" formula="" onDrill={() => openDrill("agent_calls_received", "Received", { agentPhone: expanded.agentPhone })} />
+                  <MetricCard label="Answered" value={String(expanded.callsAnswered)} definition="" formula="" onDrill={() => openDrill("agent_calls_answered", "Answered", { agentPhone: expanded.agentPhone })} />
+                  <MetricCard label="Missed" value={String(expanded.missed)} definition="" formula="" onDrill={() => openDrill("agent_missed", "Missed", { agentPhone: expanded.agentPhone })} />
+                  <MetricCard label="Callbacks" value={String(expanded.callbacksByAgent)} definition="" formula="" onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks", { agentPhone: expanded.agentPhone })} />
+                </div>
+              </div>
             ) : null}
-          </TabsContent>
-        ) : null}
-      </Tabs>
+          </section>
+        </>
+      ) : null}
+
+      {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}
 
       <Dialog open={Boolean(drill)} onOpenChange={(o) => !o && setDrill(null)}>
-        <DialogContent className="max-w-5xl max-h-[85vh] overflow-hidden flex flex-col">
-          <DialogHeader className="flex flex-row items-center justify-between gap-2 pr-8">
+        <DialogContent className="max-w-5xl max-h-[85vh] flex flex-col overflow-hidden">
+          <DialogHeader className="flex flex-row items-center justify-between pr-8">
             <DialogTitle>{drill?.title}</DialogTitle>
             {drillQ.data?.items?.length ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="gap-1"
-                onClick={() => exportCsv(drillQ.data!.items, `call-analytics-${drill!.key}.csv`)}
-              >
-                <Download className="size-3.5" />
-                CSV
+              <Button size="sm" variant="outline" className="gap-1" onClick={() => {
+                const rows = drillQ.data!.items;
+                const header = "date,time,agent,phone,customer,direction,status,talk\n";
+                const body = rows.map((r) =>
+                  [r.startAt.slice(0, 10), r.startAt, r.agentName, r.agentPhone, r.customerPhone, r.direction, r.status, r.talkTimeSec].join(","),
+                ).join("\n");
+                const blob = new Blob([header + body], { type: "text/csv" });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = "call-records.csv";
+                a.click();
+              }}>
+                <Download className="size-3.5" /> CSV
               </Button>
             ) : null}
           </DialogHeader>
           {drillQ.isLoading ? <LoadingBlock /> : null}
-          {drillQ.data ? (
-            <p className="text-xs text-muted-foreground">{drillQ.data.total} record(s)</p>
-          ) : null}
+          {drillQ.data ? <p className="text-xs text-muted-foreground">{drillQ.data.total} records</p> : null}
           <div className="min-h-0 flex-1 overflow-auto">
             {drillQ.data ? (
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="p-2">Date / time</th>
-                    <th className="p-2">Agent</th>
-                    <th className="p-2">Customer</th>
-                    <th className="p-2">Dir</th>
-                    <th className="p-2">Status</th>
-                    <th className="p-2">Talk</th>
-                    <th className="p-2">App</th>
-                    <th className="p-2">Disc.</th>
-                    <th className="p-2">Callback</th>
-                    <th className="p-2">Rec.</th>
+                  <tr className="border-b text-muted-foreground">
+                    <th className="p-2 text-left">When</th>
+                    <th className="p-2 text-left">Agent</th>
+                    <th className="p-2 text-left">Customer</th>
+                    <th className="p-2 text-left">Dir</th>
+                    <th className="p-2 text-left">Status</th>
+                    <th className="p-2 text-left">Talk</th>
                   </tr>
                 </thead>
                 <tbody>
                   {drillQ.data.items.map((r) => (
                     <tr key={r.id} className="border-b border-border/40">
-                      <td className="p-2 whitespace-nowrap">{istTime(r.startAt)}</td>
-                      <td className="p-2">{r.agentName ?? "—"}</td>
+                      <td className="p-2 whitespace-nowrap">{new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</td>
+                      <td className="p-2">{r.agentName}</td>
                       <td className="p-2 font-mono">{r.customerPhone}</td>
                       <td className="p-2">{r.direction}</td>
                       <td className="p-2">{r.status || r.outcome}</td>
-                      <td className="p-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
-                      <td className="p-2">{r.appName || "—"}</td>
-                      <td className="p-2">{r.disconnectedBy || "—"}</td>
-                      <td className="p-2 whitespace-nowrap">
-                        {r.callbackAt ? istTime(r.callbackAt) : "—"}
-                      </td>
-                      <td className="p-2">
-                        {r.recordingUrl ? (
-                          <a href={r.recordingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">↗</a>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
+                      <td className="p-2">{fmtDuration(r.talkTimeSec)}</td>
                     </tr>
                   ))}
                 </tbody>

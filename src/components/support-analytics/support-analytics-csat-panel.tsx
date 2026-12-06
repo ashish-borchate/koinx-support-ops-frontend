@@ -263,9 +263,9 @@ export function SupportAnalyticsCsatPanel() {
                   onClick={() => setDrill({ title: "Positive (CSAT) ratings", classification: "positive" })}
                 />
                 <StatCard
-                  label="Negative (DSAT)"
+                  label="Negative ratings"
                   value={String(company.negative)}
-                  onClick={() => setDrill({ title: "Negative (DSAT) ratings", classification: "negative" })}
+                  onClick={() => setDrill({ title: "Negative ratings", classification: "negative" })}
                 />
                 <StatCard
                   label="Neutral"

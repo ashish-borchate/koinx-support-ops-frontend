@@ -1930,6 +1930,76 @@ function applyScoringConfigToForm(config: KpiScoringConfig, setters: {
   setters.setWQa(String(config.weights.qaPercent));
 }
 
+function KpiDurationTargetField({
+  label,
+  hoursValue,
+  onHoursChange,
+}: {
+  label: string;
+  hoursValue: string;
+  onHoursChange: (hours: string) => void;
+}) {
+  const hoursNum = Number(hoursValue);
+  const [unit, setUnit] = useState<"hours" | "minutes">("hours");
+
+  useEffect(() => {
+    if (hoursValue !== "" && Number.isFinite(hoursNum) && hoursNum > 0 && hoursNum < 1) {
+      setUnit("minutes");
+    }
+  }, [hoursValue, hoursNum]);
+
+  const displayValue =
+    unit === "minutes"
+      ? hoursValue === "" || !Number.isFinite(hoursNum)
+        ? ""
+        : String(Math.round(hoursNum * 60 * 1000) / 1000)
+      : hoursValue;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <Label>{label}</Label>
+        <div className="inline-flex shrink-0 rounded-md border border-border bg-muted/30 p-0.5 text-[10px] font-medium">
+          <button
+            type="button"
+            className={cn("rounded px-2 py-0.5", unit === "hours" && "bg-background shadow-sm")}
+            onClick={() => setUnit("hours")}
+          >
+            Hours
+          </button>
+          <button
+            type="button"
+            className={cn("rounded px-2 py-0.5", unit === "minutes" && "bg-background shadow-sm")}
+            onClick={() => setUnit("minutes")}
+          >
+            Minutes
+          </button>
+        </div>
+      </div>
+      <Input
+        inputMode="decimal"
+        value={displayValue}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (unit === "minutes") {
+            if (raw === "") onHoursChange("");
+            else {
+              const minutes = Number(raw);
+              if (!Number.isFinite(minutes)) return;
+              onHoursChange(String(minutes / 60));
+            }
+          } else {
+            onHoursChange(raw);
+          }
+        }}
+      />
+      {unit === "minutes" && hoursValue !== "" && Number.isFinite(hoursNum) ? (
+        <p className="text-[10px] tabular-nums text-muted-foreground">Stored as {hoursNum} h for scoring</p>
+      ) : null}
+    </div>
+  );
+}
+
 const KPI_TARGET_LABELS: Record<string, string> = {
   firstResponseHours: "FRT (hours)",
   averageResponseHours: "ART (hours)",
@@ -2144,9 +2214,9 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
 
   const targetFields = (
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="space-y-1.5"><Label>First response (hours)</Label><Input inputMode="decimal" value={frt} onChange={(e) => setFrt(e.target.value)} /></div>
-      <div className="space-y-1.5"><Label>Average response (hours)</Label><Input inputMode="decimal" value={art} onChange={(e) => setArt(e.target.value)} /></div>
-      <div className="space-y-1.5"><Label>Resolution (hours)</Label><Input inputMode="decimal" value={resolution} onChange={(e) => setResolution(e.target.value)} /></div>
+      <KpiDurationTargetField label="First response" hoursValue={frt} onHoursChange={setFrt} />
+      <KpiDurationTargetField label="Average response" hoursValue={art} onHoursChange={setArt} />
+      <KpiDurationTargetField label="Resolution" hoursValue={resolution} onHoursChange={setResolution} />
       <div className="space-y-1.5"><Label>SLA (%)</Label><Input inputMode="decimal" value={sla} onChange={(e) => setSla(e.target.value)} /></div>
       <div className="space-y-1.5"><Label>CSAT (%)</Label><Input inputMode="decimal" value={csat} onChange={(e) => setCsat(e.target.value)} /></div>
       <div className="space-y-1.5"><Label>QA score (%)</Label><Input inputMode="decimal" value={qa} onChange={(e) => setQa(e.target.value)} /></div>

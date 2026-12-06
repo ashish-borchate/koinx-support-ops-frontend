@@ -73,25 +73,25 @@ const METRIC_TONE_STYLES: Record<
   { card: string; value: string; badge: string; label: string }
 > = {
   met: {
-    card: "border-emerald-200/90 bg-emerald-50/50 dark:border-emerald-900/50 dark:bg-emerald-950/25",
+    card: "border-2 border-emerald-400/70 bg-emerald-50/50 shadow-sm dark:border-emerald-700/80 dark:bg-emerald-950/25",
     value: "text-emerald-900 dark:text-emerald-100",
     badge: "border-emerald-200/90 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
     label: "On target",
   },
   miss: {
-    card: "border-amber-200/90 bg-amber-50/55 dark:border-amber-900/45 dark:bg-amber-950/25",
+    card: "border-2 border-amber-400/70 bg-amber-50/55 shadow-sm dark:border-amber-700/70 dark:bg-amber-950/25",
     value: "text-amber-950 dark:text-amber-100",
     badge: "border-amber-200/90 bg-amber-500/10 text-amber-900 dark:text-amber-100",
     label: "Below target",
   },
   na: {
-    card: "border-border/55 bg-muted/15",
+    card: "border-2 border-border/80 bg-muted/15 shadow-sm",
     value: "text-muted-foreground",
     badge: "border-border/60 bg-muted/35 text-muted-foreground",
     label: "No data",
   },
   neutral: {
-    card: "border-border/55 bg-card",
+    card: "border-2 border-border/80 bg-card shadow-sm",
     value: "text-foreground",
     badge: "border-border/60 bg-muted/30 text-muted-foreground",
     label: "",
@@ -156,7 +156,7 @@ function MetricCard({
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "relative flex min-h-[4.25rem] w-full flex-col justify-between overflow-hidden rounded-lg border px-2.5 py-2 text-left",
+        "relative flex min-h-[4.25rem] w-full flex-col justify-between overflow-hidden rounded-lg px-2.5 py-2 text-left",
         styles.card,
         onClick &&
           "cursor-pointer transition-colors hover:bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

@@ -261,7 +261,8 @@ export function KpiFreshdeskImportDialog({
                   }}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Use Freshdesk filters Last Week, This Week, Last Month, or This Month. Imported data becomes the source of
+                  Use Freshdesk filters Last/This Week or Last/This Month, or a custom Date Range with explicit start/end dates
+                  (for older weeks). Imported data becomes the source of
                   truth for that reporting period when you apply. Preview covers Activity, Time, SLA, and CSAT before you
                   commit.
                 </p>

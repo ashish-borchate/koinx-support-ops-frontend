@@ -42,7 +42,14 @@ export async function apiFormData<T>(path: string, formData: FormData): Promise<
   if (viewAs) headers.set("X-View-As", viewAs);
   const response = await fetch(apiUrl(path), { method: "POST", body: formData, headers });
   const text = await response.text();
-  const data = text ? (JSON.parse(text) as { error?: string }) : {};
+  let data: { error?: string } = {};
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new ApiError(response.status, "Upload failed — unexpected server response.");
+    }
+  }
   if (!response.ok) {
     throw new ApiError(response.status, data.error || "Upload failed.");
   }

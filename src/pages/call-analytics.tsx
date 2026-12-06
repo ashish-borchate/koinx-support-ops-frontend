@@ -214,7 +214,28 @@ export function CallAnalyticsPage() {
   const [sortCol, setSortCol] = useState<keyof AgentMetrics>("callsReceived");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [pendingSuggestions, setPendingSuggestions] = useState<SuggestedMapping[]>([]);
+  const [uploadPhase, setUploadPhase] = useState<"idle" | "uploading" | "processing">("idle");
   const qc = useQueryClient();
+
+  async function waitForUploadJob(uploadId: string) {
+    const deadline = Date.now() + 15 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const st = await api<{
+        status: string;
+        error: string | null;
+        dateFrom: string;
+        dateTo: string;
+        rowCount: number;
+        rowsSkipped: number;
+        unknownAgentPhones: string[];
+        suggestedMappings: SuggestedMapping[];
+      }>(`/api/call-analytics/uploads/${uploadId}`);
+      if (st.status === "complete") return st;
+      if (st.status === "failed") throw new Error(st.error || "Import failed on the server.");
+    }
+    throw new Error("Import is still running — check Upload history in a minute or try again.");
+  }
 
   function applyPreset(p: typeof preset) {
     setPreset(p);
@@ -286,16 +307,16 @@ export function CallAnalyticsPage() {
   const uploadM = useMutation({
     mutationFn: async () => {
       if (!uploadFile) throw new Error("Choose a CSV file.");
+      setUploadPhase("uploading");
       const fd = new FormData();
       fd.append("file", uploadFile);
-      return apiFormData<{
-        dateFrom: string;
-        dateTo: string;
-        rowCount: number;
-        rowsSkipped: number;
-        unknownAgentPhones: string[];
-        suggestedMappings: SuggestedMapping[];
-      }>("/api/call-analytics/uploads", fd);
+      try {
+        const started = await apiFormData<{ uploadId: string; status: string }>("/api/call-analytics/uploads", fd);
+        setUploadPhase("processing");
+        return waitForUploadJob(started.uploadId);
+      } finally {
+        setUploadPhase("idle");
+      }
     },
     onSuccess: (data) => {
       toast.success(`Imported ${data.rowCount} rows (${data.dateFrom} → ${data.dateTo}). Skipped ${data.rowsSkipped ?? 0} non-tracked agent rows.`);
@@ -715,8 +736,17 @@ export function CallAnalyticsPage() {
             </div>
             <Button disabled={!uploadFile || readOnly || uploadM.isPending} onClick={() => uploadM.mutate()} className="gap-2">
               <Upload className="size-4" />
-              {uploadM.isPending ? "Uploading…" : "Upload & import"}
+              {uploadPhase === "uploading"
+                ? "Sending file…"
+                : uploadPhase === "processing"
+                  ? "Processing on server…"
+                  : uploadM.isPending
+                    ? "Working…"
+                    : "Upload & import"}
             </Button>
+            {uploadPhase === "processing" ? (
+              <p className="text-xs text-muted-foreground">Large multi-day files can take 1–2 minutes. This page will update when import finishes.</p>
+            ) : null}
             {pendingSuggestions.length ? (
               <section className="space-y-2 rounded-lg border p-3">
                 <SectionHeader title="Suggested mappings" />

@@ -284,7 +284,20 @@ export function CalendarSettingsSheet({
                 <SummaryBlock
                   actions={
                     !readOnly ? (
-                      <Button type="button" size="sm" variant="outline" onClick={() => setWeeklyEditing(true)}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          if (activeWeekly.length) {
+                            setOffFrom(activeWeekly[0].effectiveFromIst);
+                            setOffDays([...new Set(activeWeekly.map((r) => r.dayOfWeek))].sort((a, b) => a - b));
+                          } else {
+                            resetWeeklyForm();
+                          }
+                          setWeeklyEditing(true);
+                        }}
+                      >
                         {activeWeekly.length ? "Edit Details" : "Configure"}
                       </Button>
                     ) : null
@@ -293,7 +306,11 @@ export function CalendarSettingsSheet({
                   {activeWeekly.length ? (
                     <>
                       <p className="font-medium text-foreground">
-                        Current weekly off — {activeWeekly.map((r) => DOW_FULL[r.dayOfWeek]).join(", ")}
+                        Current weekly off —{" "}
+                        {[...new Set(activeWeekly.map((r) => r.dayOfWeek))]
+                          .sort((a, b) => a - b)
+                          .map((dow) => DOW_FULL[dow])
+                          .join(", ")}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         Effective from {formatCalendarDate(activeWeekly[0].effectiveFromIst)}

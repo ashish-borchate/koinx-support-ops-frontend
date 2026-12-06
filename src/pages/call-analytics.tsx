@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -16,7 +16,7 @@ import {
 } from "recharts";
 import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
 import { CallAnalyticsMyDashboard } from "@/components/call-analytics-my-dashboard";
-import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
+import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-callbacks-tab";
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
@@ -373,20 +373,6 @@ function CallAnalyticsCharts({
   );
 }
 
-type OpenCallbackItem = CallRecord & {
-  afterHours?: boolean;
-  ivrDrop?: boolean;
-  afterHoursLabel?: string | null;
-  late: boolean;
-  lateLabel: string | null;
-  customerInboundCount: number;
-  callbackAttempts: number;
-  callbackReached: boolean;
-  attemptLabel: string;
-  reachedLabel: string;
-  ageHours: number;
-};
-
 type CallRecord = {
   id: string;
   exotelId?: string;
@@ -509,31 +495,6 @@ function MetricCard({
   return inner;
 }
 
-function CallbackStatusBadge({
-  lateLabel,
-  reachedLabel,
-  attemptLabel,
-}: {
-  lateLabel: string | null;
-  reachedLabel: string;
-  attemptLabel: string;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-xs text-muted-foreground">{attemptLabel} attempts</span>
-      <span
-        className={cn(
-          "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
-          reachedLabel === "Reached" ? "bg-emerald-500/15 text-emerald-700" : "bg-muted text-muted-foreground",
-        )}
-      >
-        {reachedLabel}
-      </span>
-      {lateLabel ? <span className="text-xs font-medium text-destructive">{lateLabel}</span> : null}
-    </div>
-  );
-}
-
 const PRESET_LABELS: Record<string, string> = {
   yesterday: "Yesterday",
   today: "Today (live)",
@@ -561,7 +522,9 @@ export function CallAnalyticsPage() {
   const [from, setFrom] = useState(yesterday);
   const [to, setTo] = useState(yesterday);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "compare">("my_dashboard");
+  const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "compare" | "open_callbacks">(
+    "my_dashboard",
+  );
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
@@ -570,7 +533,6 @@ export function CallAnalyticsPage() {
   const [drillStatus, setDrillStatus] = useState("all");
   const [drillAgent, setDrillAgent] = useState("all");
   const [drillDirection, setDrillDirection] = useState("all");
-  const [contextExotelId, setContextExotelId] = useState<string | null>(null);
   const [dialCooldownIds, setDialCooldownIds] = useState<Set<string>>(() => new Set());
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
@@ -660,13 +622,14 @@ export function CallAnalyticsPage() {
     placeholderData: keepPreviousData,
     enabled:
       mainTab !== "compare" &&
+      mainTab !== "open_callbacks" &&
       (!metricsNeedsMappedPhone || Boolean(mappedPhone)),
   });
 
   const callSearchTrim = callSearch.trim();
 
   useEffect(() => {
-    if (mainTab === "my_dashboard" || mainTab === "compare") return;
+    if (mainTab === "my_dashboard" || mainTab === "compare" || mainTab === "open_callbacks") return;
     const digits = callSearchTrim.replace(/\D/g, "");
     if (digits.length >= 10) {
       setTimelinePhone(callSearchTrim);
@@ -703,13 +666,6 @@ export function CallAnalyticsPage() {
     mainTab === "my_dashboard" &&
     Boolean(mappedPhone) &&
     (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
-
-  const supervisorOpenQ = useQuery({
-    queryKey: ["call-analytics-supervisor-open"],
-    queryFn: () => api<{ items: (OpenCallbackItem & { overdue24h: boolean })[] }>("/api/call-analytics/callbacks/open/supervisor"),
-    staleTime: STALE.operational,
-    enabled: mainTab === "team" && canViewCalls,
-  });
 
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
@@ -913,6 +869,10 @@ export function CallAnalyticsPage() {
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
         {mainTab === "compare" ? (
           <p className="text-sm text-muted-foreground md:flex-1">Comparison uses its own date range on the Compare tab.</p>
+        ) : mainTab === "open_callbacks" ? (
+          <p className="text-sm text-muted-foreground md:flex-1">
+            Open callbacks are live team-wide — not tied to the date range below.
+          </p>
         ) : mainTab === "my_dashboard" ? (
           <p className="text-sm text-muted-foreground md:flex-1">Date range filters your call log list on My Dashboard.</p>
         ) : (
@@ -924,7 +884,7 @@ export function CallAnalyticsPage() {
             aria-label="Search calls"
           />
         )}
-        {mainTab !== "compare" ? (
+        {mainTab !== "compare" && mainTab !== "open_callbacks" ? (
           <>
         <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
           <SelectTrigger className="h-9 w-full bg-card md:w-[10.5rem]">
@@ -1047,7 +1007,11 @@ export function CallAnalyticsPage() {
         </section>
       ) : null}
 
-      <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "my_dashboard" | "team" | "agent" | "compare")} className="gap-4">
+      <Tabs
+        value={mainTab}
+        onValueChange={(v) => setMainTab(v as "my_dashboard" | "team" | "agent" | "compare" | "open_callbacks")}
+        className="gap-4"
+      >
         <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Call analytics view">
           {(
             [
@@ -1055,6 +1019,7 @@ export function CallAnalyticsPage() {
               { id: "team" as const, label: "Team" },
               { id: "agent" as const, label: "Agent" },
               { id: "compare" as const, label: "Compare" },
+              { id: "open_callbacks" as const, label: "Open Callbacks" },
             ] as const
           ).map((mode) => (
             <button
@@ -1102,87 +1067,6 @@ export function CallAnalyticsPage() {
           </section>
 
           <CallAnalyticsCharts charts={charts} onDrill={openDrill} />
-
-          {canViewCalls ? (
-            <section className="space-y-2 rounded-lg border bg-card p-4">
-              <SectionHeader title="Open callbacks" className="mb-0" />
-              {supervisorOpenQ.isLoading ? <LoadingBlock label="Loading open callbacks…" /> : null}
-              {supervisorOpenQ.data?.items.length ? (
-                <div className="overflow-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left text-xs text-muted-foreground">
-                        <th className="px-2 py-2">Agent</th>
-                        <th className="px-2 py-2">Customer</th>
-                        <th className="px-2 py-2">Missed (IST)</th>
-                        <th className="px-2 py-2">Callback</th>
-                        <th className="px-2 py-2">Age</th>
-                        <th className="px-2 py-2">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {supervisorOpenQ.data.items.map((r) => (
-                        <Fragment key={r.id}>
-                        <tr
-                          className={cn(
-                            "border-b border-border/40",
-                            (r.afterHours || r.ivrDrop) && "bg-sky-500/10",
-                            r.overdue24h && "bg-destructive/10 text-destructive",
-                          )}
-                        >
-                          <td className="px-2 py-2">{r.agentName ?? "—"}</td>
-                          <td className="px-2 py-2">
-                            <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
-                          </td>
-                          <td className="px-2 py-2 whitespace-nowrap text-xs tabular-nums">
-                            {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-                          </td>
-                          <td className="px-2 py-2">
-                            <CallbackStatusBadge
-                              lateLabel={r.lateLabel}
-                              reachedLabel={r.reachedLabel}
-                              attemptLabel={r.attemptLabel}
-                            />
-                          </td>
-                          <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
-                          <td className="px-2 py-2">
-                            <div className="flex flex-wrap gap-1">
-                              {mappedPhoneQ.data?.canClickToCall && r.exotelId && !readOnly ? (
-                                <Button type="button" size="sm" variant="outline" className="h-7 gap-1" onClick={() => startDial(r.exotelId)}>
-                                  <Phone className="size-3" /> Call
-                                </Button>
-                              ) : null}
-                              {r.exotelId ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 text-xs"
-                                  onClick={() => setContextExotelId(contextExotelId === r.exotelId ? null : r.exotelId ?? null)}
-                                >
-                                  Context
-                                </Button>
-                              ) : null}
-                            </div>
-                          </td>
-                        </tr>
-                        {r.exotelId && contextExotelId === r.exotelId ? (
-                          <tr key={`${r.id}-ctx`}>
-                            <td colSpan={6} className="px-2 pb-2">
-                              <CallbackContextPanel exotelId={r.exotelId} open />
-                            </td>
-                          </tr>
-                        ) : null}
-                        </Fragment>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : !supervisorOpenQ.isLoading ? (
-                <p className="text-sm text-muted-foreground">No open callbacks across the team.</p>
-              ) : null}
-            </section>
-          ) : null}
         </>
       ) : !metricsInitialLoading ? (
         <p className="text-sm text-muted-foreground">No team metrics for this range.</p>
@@ -1337,7 +1221,22 @@ export function CallAnalyticsPage() {
             dialCooldownExotelIds={dialCooldownIds}
             onOpenCustomerTimeline={openCustomerTimeline}
             onDrill={openDrill}
+            onViewTeamOpenCallbacks={() => setMainTab("open_callbacks")}
           />
+        </TabsContent>
+
+        <TabsContent value="open_callbacks" className="mt-4">
+          {canViewCalls ? (
+            <CallAnalyticsOpenCallbacksTab
+              onDial={startDial}
+              canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
+              dialBlockedReason={dialBlockedReason}
+              dialCooldownExotelIds={dialCooldownIds}
+              onOpenCustomerTimeline={openCustomerTimeline}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">You do not have access to call analytics callbacks.</p>
+          )}
         </TabsContent>
 
         <TabsContent value="compare" className="mt-4">

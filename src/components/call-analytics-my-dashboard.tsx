@@ -19,6 +19,7 @@ export function CallAnalyticsMyDashboard({
   dialCooldownExotelIds,
   onOpenCustomerTimeline,
   onDrill,
+  onViewTeamOpenCallbacks,
 }: {
   from: string;
   to: string;
@@ -32,6 +33,7 @@ export function CallAnalyticsMyDashboard({
   dialCooldownExotelIds?: Set<string>;
   onOpenCustomerTimeline: (phone: string) => void;
   onDrill?: (key: string, title: string, extra?: { agentPhone?: string }) => void;
+  onViewTeamOpenCallbacks?: () => void;
 }) {
   return (
     <div className="space-y-6">
@@ -49,6 +51,7 @@ export function CallAnalyticsMyDashboard({
         canDial={canDial}
         dialBlockedReason={dialBlockedReason}
         dialCooldownExotelIds={dialCooldownExotelIds}
+        onViewTeamQueue={onViewTeamOpenCallbacks}
       />
 
       <CallAnalyticsMyAgentMetrics

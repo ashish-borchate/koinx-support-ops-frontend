@@ -24,11 +24,13 @@ export function CallAnalyticsOpenCallbackQueue({
   canDial,
   dialBlockedReason,
   dialCooldownExotelIds,
+  onViewTeamQueue,
 }: {
   onDial: (exotelId: string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
+  onViewTeamQueue?: () => void;
 }) {
   const [contextId, setContextId] = useState<string | null>(null);
 
@@ -54,7 +56,14 @@ export function CallAnalyticsOpenCallbackQueue({
 
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4">
-      <SectionHeader title="Open callback queue" className="mb-0" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionHeader title="Open callback queue" className="mb-0" />
+        {onViewTeamQueue ? (
+          <Button type="button" size="sm" variant="outline" className="h-8" onClick={onViewTeamQueue}>
+            All team open callbacks
+          </Button>
+        ) : null}
+      </div>
       <p className="text-xs text-muted-foreground">
         {agent
           ? `Today (${agent.dateIst}) · ${formatNumber(agent.openCallbacksCount, 0)} open · ${agent.agentPhone}`

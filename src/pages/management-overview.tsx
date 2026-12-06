@@ -17,7 +17,6 @@ import {
   ScorecardBreakdownPanel,
 } from "@/components/kpi/scorecard-breakdown-panel";
 import { KpiBreakdownDialog, type KpiBreakdownRequest } from "@/components/kpi-breakdown-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -74,27 +73,27 @@ const METRIC_TONE_STYLES: Record<
   { card: string; value: string; badge: string; label: string }
 > = {
   met: {
-    card: "border-emerald-300/80 bg-gradient-to-br from-emerald-50/90 via-card to-card dark:border-emerald-800/60 dark:from-emerald-950/35",
+    card: "border-emerald-200/90 bg-emerald-50/50 dark:border-emerald-900/50 dark:bg-emerald-950/25",
     value: "text-emerald-900 dark:text-emerald-100",
-    badge: "border-emerald-300/80 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100",
+    badge: "border-emerald-200/90 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
     label: "On target",
   },
   miss: {
-    card: "border-amber-300/80 bg-gradient-to-br from-amber-50/90 via-card to-card dark:border-amber-800/60 dark:from-amber-950/35",
+    card: "border-amber-200/90 bg-amber-50/55 dark:border-amber-900/45 dark:bg-amber-950/25",
     value: "text-amber-950 dark:text-amber-100",
-    badge: "border-amber-300/80 bg-amber-500/10 text-amber-950 dark:text-amber-100",
+    badge: "border-amber-200/90 bg-amber-500/10 text-amber-900 dark:text-amber-100",
     label: "Below target",
   },
   na: {
-    card: "border-border/60 bg-card",
+    card: "border-border/55 bg-muted/15",
     value: "text-muted-foreground",
-    badge: "border-border/70 bg-muted/40 text-muted-foreground",
+    badge: "border-border/60 bg-muted/35 text-muted-foreground",
     label: "No data",
   },
   neutral: {
-    card: "border-primary/25 bg-gradient-to-br from-primary/5 via-card to-card",
+    card: "border-border/55 bg-card",
     value: "text-foreground",
-    badge: "border-border/70 bg-muted/30 text-muted-foreground",
+    badge: "border-border/60 bg-muted/30 text-muted-foreground",
     label: "",
   },
 };
@@ -150,33 +149,36 @@ function MetricCard({
   onClick?: () => void;
 }) {
   const Wrapper = onClick ? "button" : "div";
-  const hasDetails = Boolean(earned || delta || (target && !targetBadge));
+  const hasDetails = Boolean(earned || delta || footnote || target);
   const styles = METRIC_TONE_STYLES[tone];
   return (
     <Wrapper
       type={onClick ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "relative w-full overflow-hidden rounded-2xl border p-4 text-left shadow-sm",
+        "relative flex min-h-[4.25rem] w-full flex-col justify-between overflow-hidden rounded-lg border px-2.5 py-2 text-left",
         styles.card,
-        onClick && "cursor-pointer transition-all hover:shadow-md hover:brightness-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        onClick &&
+          "cursor-pointer transition-colors hover:bg-muted/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">{title}</p>
-          {styles.label ? (
-            <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold", styles.badge)}>
-              {styles.label}
-            </span>
-          ) : null}
+      <div className="flex items-start justify-between gap-1">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{title}</p>
+            {styles.label ? (
+              <span
+                className={cn(
+                  "inline-flex shrink-0 rounded-full border px-1.5 py-px text-[9px] font-semibold leading-none",
+                  styles.badge,
+                )}
+              >
+                {styles.label}
+              </span>
+            ) : null}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {targetBadge ? (
-            <Badge variant="outline" className="h-5 border-border/70 bg-background/80 px-1.5 text-[10px] font-medium tabular-nums">
-              {targetBadge}
-            </Badge>
-          ) : null}
+        <div className="flex shrink-0 items-center gap-0.5">
           {hasDetails ? (
             <Popover>
               <PopoverTrigger asChild>
@@ -184,15 +186,16 @@ function MetricCard({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  className="size-6 text-muted-foreground"
+                  className="size-5 text-muted-foreground/80"
                   aria-label={`${title} details`}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <Info className="size-3.5" />
+                  <Info className="size-3" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-56 space-y-1 text-xs" onClick={(e) => e.stopPropagation()}>
-                <p className="text-muted-foreground">{target}</p>
+                <p className="text-muted-foreground">{footnote ?? target}</p>
+                {footnote && target !== footnote ? <p className="text-muted-foreground">{target}</p> : null}
                 {earned ? <p className="text-muted-foreground">{earned}</p> : null}
                 {delta ? <p className="font-medium text-foreground">vs prior period: {delta}</p> : null}
               </PopoverContent>
@@ -200,10 +203,20 @@ function MetricCard({
           ) : null}
         </div>
       </div>
-      <p className={cn("mt-3 font-bold tabular-nums tracking-tight", styles.value, prominent ? "text-3xl" : "text-2xl")}>
-        {value}
-      </p>
-      {footnote ? <p className="mt-2 text-xs leading-snug text-muted-foreground">{footnote}</p> : null}
+      <div className="mt-1 flex items-end justify-between gap-2">
+        <p
+          className={cn(
+            "font-semibold tabular-nums leading-none tracking-tight",
+            styles.value,
+            prominent ? "text-xl sm:text-2xl" : "text-lg sm:text-xl",
+          )}
+        >
+          {value}
+        </p>
+        {targetBadge ? (
+          <span className="shrink-0 text-[9px] font-medium tabular-nums text-muted-foreground">{targetBadge}</span>
+        ) : null}
+      </div>
     </Wrapper>
   );
 }
@@ -453,9 +466,9 @@ export function ManagementOverviewPage() {
         Compared with {data.period.previousLabel}
       </p>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">Overall team performance</h2>
-        <div className="grid gap-3 lg:grid-cols-4">
+      <section className="space-y-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Overall team performance</h2>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           <MetricCard
             title="Overall KPI Score"
             value={data.team.scorecard?.compositeDisplay ?? "N/A"}
@@ -477,7 +490,7 @@ export function ManagementOverviewPage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="space-y-3 pt-1">
         <h2 className="text-sm font-semibold text-foreground">Agent performance</h2>
         <p className="text-xs text-muted-foreground">
           Team summary above stays unchanged when filtering agents. Click a row to expand metric details.

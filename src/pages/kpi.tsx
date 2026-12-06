@@ -659,17 +659,11 @@ export function KpiPage() {
     agentId?: string;
   }) => {
     setAddOpen(false);
-    const agentId =
-      prefill?.agentId ??
-      (agentFilter !== "all" ? agentFilter : null) ??
-      query.data?.agents?.[0]?.id ??
-      query.data?.records[0]?.agentId ??
-      "";
     setEditPrefill({
       periodType: prefill?.periodType ?? periodType,
       week: prefill?.week ?? week,
       month: prefill?.month ?? month,
-      agentId,
+      agentId: prefill?.agentId ?? "",
     });
     setEditOpen(true);
   };
@@ -1409,10 +1403,21 @@ function KpiDataEntryDialog({
   const [periodType, setPeriodType] = useState(dashboardPeriodType);
   const [week, setWeek] = useState(dashboardWeek);
   const [month, setMonth] = useState(dashboardMonth);
-  const [agentId, setAgentId] = useState(initialAgentId || agents[0]?.id || "");
+  const editStartsOnForm = mode === "edit" && Boolean(initialAgentId);
+  const [editStep, setEditStep] = useState<"choose-agent" | "form">(editStartsOnForm ? "form" : "choose-agent");
+  const [agentId, setAgentId] = useState(() =>
+    mode === "edit" ? initialAgentId || "" : initialAgentId || agents[0]?.id || "",
+  );
 
   useEffect(() => {
-    if (mode === "edit" && initialAgentId) setAgentId(initialAgentId);
+    if (mode !== "edit") return;
+    if (initialAgentId) {
+      setAgentId(initialAgentId);
+      setEditStep("form");
+    } else {
+      setAgentId("");
+      setEditStep("choose-agent");
+    }
   }, [initialAgentId, mode]);
   useEffect(() => {
     setPeriodType(dashboardPeriodType);
@@ -1448,7 +1453,9 @@ function KpiDataEntryDialog({
   );
 
   const periodLabel = periodType === "weekly" ? formatWeek(week) : formatMonth(month);
-  const agentLockedForEdit = mode === "edit";
+  const agentLockedForEdit = mode === "edit" && editStep === "form";
+  const kpiSelectEmphasis = "border-ring ring-3 ring-ring/50";
+  const showEditMetrics = mode === "add" || editStep === "form";
 
   useEffect(() => {
     const setters = {
@@ -1559,6 +1566,20 @@ function KpiDataEntryDialog({
     onError: (error) => toast.error(error.message),
   });
 
+  function continueEditAfterAgentPick() {
+    if (!agentId) {
+      toast.error("Select an agent");
+      return;
+    }
+    if (periodRecordsQuery.isLoading) return;
+    if (!existingRecord) {
+      toast.error(`No KPI data for this agent in ${periodLabel}. Use Add KPI Data to create a new record.`);
+      return;
+    }
+    setFormError("");
+    setEditStep("form");
+  }
+
   function submitEntry() {
     if (!agentId) {
       toast.error("Select an agent");
@@ -1588,7 +1609,9 @@ function KpiDataEntryDialog({
           <p className="text-xs text-muted-foreground">
             {mode === "add"
               ? "Create a new KPI record for an agent and reporting period. Existing records must be updated via Edit KPI Data."
-              : "Update an existing KPI record. The agent is locked while this dialog is open — close it to edit someone else."}
+              : editStep === "choose-agent"
+                ? "Choose the agent and reporting period for the KPI record you want to update."
+                : "Update an existing KPI record. Use Change agent below to pick a different person."}
             {" "}QA scores come from the QA module; CSAT and DSAT are calculated from survey counts.
           </p>
         </DialogHeader>
@@ -1629,18 +1652,19 @@ function KpiDataEntryDialog({
                     </Select>
                   )}
                 </div>
-                <div
-                  className={cn(
-                    "space-y-1.5 sm:col-span-1 rounded-md p-1.5 -m-1.5",
-                    agentLockedForEdit && "kpi-agent-edit-pulse",
-                  )}
-                >
-                  <Label className={cn(agentLockedForEdit && "font-semibold text-primary")}>Agent</Label>
-                  <Select value={agentId} onValueChange={setAgentId} disabled={agentLockedForEdit}>
+                <div className="space-y-1.5 sm:col-span-1">
+                  <Label>Agent</Label>
+                  <Select
+                    value={agentId}
+                    onValueChange={setAgentId}
+                    disabled={agentLockedForEdit}
+                  >
                     <SelectTrigger
                       className={cn(
                         "w-full",
-                        agentLockedForEdit && "border-primary/60 bg-primary/5 font-semibold text-primary",
+                        (mode === "edit" && editStep === "choose-agent") || agentLockedForEdit
+                          ? kpiSelectEmphasis
+                          : null,
                       )}
                       aria-readonly={agentLockedForEdit}
                     >
@@ -1652,9 +1676,24 @@ function KpiDataEntryDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  {agentLockedForEdit ? (
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => {
+                        setEditStep("choose-agent");
+                        setFormError("");
+                      }}
+                    >
+                      Change agent
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             </section>
+            {showEditMetrics ? (
+            <>
             <section className="space-y-3">
               <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Freshdesk metrics</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -1763,23 +1802,40 @@ function KpiDataEntryDialog({
                 ) : null}
               </div>
             ) : null}
-            {missingForEdit ? (
+            </>
+            ) : null}
+            {showEditMetrics && missingForEdit ? (
               <p className="text-sm text-muted-foreground" role="status">
                 No KPI data for this agent in {periodLabel}. Use Add KPI Data to create a new record.
               </p>
             ) : null}
             {formError ? <p className="text-xs text-destructive" role="alert">{formError}</p> : null}
+            {mode === "edit" && editStep === "choose-agent" && agentId && !periodRecordsQuery.isLoading && !existingRecord ? (
+              <p className="text-sm text-muted-foreground" role="status">
+                No KPI data for this agent in {periodLabel}. Use Add KPI Data to create a new record.
+              </p>
+            ) : null}
           </div>
         </div>
         <DialogFooter className="!mx-0 !mb-0 shrink-0 rounded-b-xl border-t border-border bg-background px-5 py-4">
           <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
-          <Button
-            type="button"
-            disabled={save.isPending || !agentId || duplicateForAdd || Boolean(missingForEdit)}
-            onClick={submitEntry}
-          >
-            {mode === "add" ? "Add KPI Data" : "Save changes"}
-          </Button>
+          {mode === "edit" && editStep === "choose-agent" ? (
+            <Button
+              type="button"
+              disabled={!agentId || periodRecordsQuery.isLoading || !existingRecord}
+              onClick={continueEditAfterAgentPick}
+            >
+              Continue
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              disabled={save.isPending || !agentId || duplicateForAdd || Boolean(missingForEdit)}
+              onClick={submitEntry}
+            >
+              {mode === "add" ? "Add KPI Data" : "Save changes"}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -565,10 +565,22 @@ function CardButton({ label, value, onClick }: { label: string; value: number; o
 }
 
 export function NrTrackerPage() {
+  const { canMutate, readOnly } = useAuth();
+  const canReviewRecords = canMutate("negative_reviews.manage") && !readOnly;
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(searchParams.get("q") || "");
   const [detailId, setDetailId] = useState<string | null>(searchParams.get("id"));
+  const [editFromList, setEditFromList] = useState<ReviewRow | null>(null);
   const [page, setPage] = useState(Number(searchParams.get("page") || 1));
+
+  function openRecord(row: ReviewRow) {
+    setDetailId(row.id);
+  }
+
+  function startReview(row: ReviewRow) {
+    setDetailId(null);
+    setEditFromList(row);
+  }
 
   useEffect(() => {
     const reviewId = searchParams.get("review");
@@ -695,16 +707,23 @@ export function NrTrackerPage() {
           </thead>
           <tbody>
             {list.data?.items.map((row) => (
-              <tr key={row.id} className="border-t border-border hover:bg-muted/40">
+              <tr
+                key={row.id}
+                className="border-t border-border hover:bg-muted/40 cursor-pointer"
+                onClick={() => openRecord(row)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openRecord(row);
+                  }
+                }}
+                tabIndex={0}
+                role="link"
+                aria-label={`Open negative review for ticket ${row.ticketNumber}`}
+              >
                 <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{row.ticketDate}</td>
-                <td className="px-3 py-3 whitespace-nowrap">
-                  <button
-                    type="button"
-                    className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-                    onClick={() => setDetailId(row.id)}
-                  >
-                    <FreshdeskTicketLink ticketRef={row.ticketNumber} />
-                  </button>
+                <td className="px-3 py-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  <FreshdeskTicketLink ticketRef={row.ticketNumber} />
                 </td>
                 <td className="max-w-[10rem] truncate px-3 py-3 whitespace-nowrap">{row.agentName}</td>
                 <td className="px-3 py-3">
@@ -746,8 +765,16 @@ export function NrTrackerPage() {
                       ? "Yes"
                       : "No"}
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap text-muted-foreground">
-                  {row.supervisorReviewPending ? "—" : (row.reviewDate ?? "—")}
+                <td className="px-3 py-3 whitespace-nowrap text-muted-foreground" onClick={(e) => e.stopPropagation()}>
+                  {row.supervisorReviewPending && canReviewRecords ? (
+                    <Button type="button" size="sm" variant="default" onClick={() => startReview(row)}>
+                      Review
+                    </Button>
+                  ) : row.supervisorReviewPending ? (
+                    "—"
+                  ) : (
+                    (row.reviewDate ?? "—")
+                  )}
                 </td>
               </tr>
             ))}
@@ -774,7 +801,24 @@ export function NrTrackerPage() {
           </Button>
         </div>
       ) : null}
-      <ReviewDetailDialog id={detailId} onClose={() => setDetailId(null)} />
+      <ReviewDetailDialog
+        id={detailId}
+        onClose={() => setDetailId(null)}
+        onStartReview={(row) => {
+          setDetailId(null);
+          setEditFromList(row);
+        }}
+      />
+      {editFromList ? (
+        <ReviewFormDialog
+          open={Boolean(editFromList)}
+          onOpenChange={(open) => {
+            if (!open) setEditFromList(null);
+          }}
+          editId={editFromList.id}
+          initial={editFromList}
+        />
+      ) : null}
     </div>
   );
 }
@@ -902,7 +946,13 @@ function ReviewFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg">
         <DialogHeader className="px-6 pt-5 pb-2 text-left">
-          <DialogTitle>{editId ? "Edit negative review" : "Add negative review"}</DialogTitle>
+          <DialogTitle>
+            {editId && initial?.supervisorReviewPending
+              ? "Complete DSAT review"
+              : editId
+                ? "Edit negative review"
+                : "Add negative review"}
+          </DialogTitle>
         </DialogHeader>
         <div className="max-h-[min(70vh,34rem)] space-y-4 overflow-y-auto px-6 pb-6 text-sm">
           <div className="grid grid-cols-2 gap-3">
@@ -1053,7 +1103,15 @@ function ReviewFormDialog({
   );
 }
 
-function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
+function ReviewDetailDialog({
+  id,
+  onClose,
+  onStartReview,
+}: {
+  id: string | null;
+  onClose: () => void;
+  onStartReview?: (row: ReviewRow) => void;
+}) {
   const { canMutate, readOnly } = useAuth();
   const client = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
@@ -1095,9 +1153,17 @@ function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
     <>
       <Dialog open={Boolean(id)} onOpenChange={(open) => !open && onClose()}>
         <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-3xl">
-          {detail.isLoading || !item ? (
+          {detail.isLoading ? (
             <div className="p-8">
               <LoadingBlock />
+            </div>
+          ) : detail.isError ? (
+            <div className="p-8">
+              <ErrorBlock message={detail.error.message} />
+            </div>
+          ) : !item ? (
+            <div className="p-8">
+              <Empty title="Record not found" body="This review may have been removed or you may not have access." />
             </div>
           ) : (
             <>
@@ -1206,8 +1272,18 @@ function ReviewDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
                 </Button>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {item.actions?.edit && canMutate("negative_reviews.manage") && !readOnly ? (
-                    <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
-                      Edit
+                    <Button
+                      type="button"
+                      variant={item.supervisorReviewPending ? "default" : "outline"}
+                      onClick={() => {
+                        if (item.supervisorReviewPending && onStartReview) {
+                          onStartReview(item);
+                          return;
+                        }
+                        setEditOpen(true);
+                      }}
+                    >
+                      {item.supervisorReviewPending ? "Complete review" : "Edit"}
                     </Button>
                   ) : null}
                   {item.actions?.markCoachingDone && !readOnly ? (

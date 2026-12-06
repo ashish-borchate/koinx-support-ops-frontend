@@ -18,7 +18,7 @@ import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-re
 import { CallAnalyticsMyDay } from "@/components/call-analytics-my-day";
 import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
-import { CustomerTimelinePanel } from "@/components/call-analytics-customer-timeline";
+import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
 import { CallAnalyticsComparePanel } from "@/components/call-analytics-compare-panel";
@@ -573,6 +573,13 @@ export function CallAnalyticsPage() {
   const [drillDirection, setDrillDirection] = useState("all");
   const [contextExotelId, setContextExotelId] = useState<string | null>(null);
   const [dialCooldownIds, setDialCooldownIds] = useState<Set<string>>(() => new Set());
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
+
+  const openCustomerTimeline = (phone: string) => {
+    setTimelinePhone(phone);
+    setTimelineOpen(true);
+  };
 
   function applyPreset(p: typeof preset) {
     setPreset(p);
@@ -642,6 +649,14 @@ export function CallAnalyticsPage() {
   });
 
   const callSearchTrim = callSearch.trim();
+
+  useEffect(() => {
+    const digits = callSearchTrim.replace(/\D/g, "");
+    if (digits.length >= 10) {
+      setTimelinePhone(callSearchTrim);
+      setTimelineOpen(true);
+    }
+  }, [callSearchTrim]);
   const callsSearchQ = useQuery({
     queryKey: ["call-analytics-calls-search", queryRange.from, queryRange.to, callSearchTrim],
     queryFn: () =>
@@ -969,18 +984,6 @@ export function CallAnalyticsPage() {
         ) : null}
       </div>
 
-      {mainTab !== "compare" && callSearchTrim.replace(/\D/g, "").length >= 10 ? (
-        <CustomerTimelinePanel
-          phone={callSearchTrim}
-          onReview={(exotelId) => {
-            void api(`/api/call-analytics/records/${encodeURIComponent(exotelId)}/qa-review`, { method: "POST" }).then(
-              () => toast.success("QA review created from call"),
-              (e) => toast.error(e instanceof Error ? e.message : "Review failed"),
-            );
-          }}
-        />
-      ) : null}
-
       {mainTab !== "compare" && callSearchTrim.length >= 3 ? (
         <section className="rounded-lg border bg-card">
           {callsSearchQ.isLoading ? (
@@ -1009,7 +1012,9 @@ export function CallAnalyticsPage() {
                           {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                         </td>
                         <td className="px-3 py-2">{r.agentName ?? "—"}</td>
-                        <td className="px-3 py-2 font-mono text-xs">{r.customerPhone}</td>
+                        <td className="px-3 py-2">
+                          <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
+                        </td>
                         <td className="px-3 py-2 capitalize">{r.direction}</td>
                         <td className="px-3 py-2">{r.status || r.outcome}</td>
                         <td className="px-3 py-2">
@@ -1115,7 +1120,9 @@ export function CallAnalyticsPage() {
                           )}
                         >
                           <td className="px-2 py-2">{r.agentName ?? "—"}</td>
-                          <td className="px-2 py-2 font-mono text-xs">{r.customerPhone}</td>
+                          <td className="px-2 py-2">
+                            <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
+                          </td>
                           <td className="px-2 py-2 whitespace-nowrap text-xs tabular-nums">
                             {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                           </td>
@@ -1313,6 +1320,7 @@ export function CallAnalyticsPage() {
             canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
             dialBlockedReason={dialBlockedReason}
             dialCooldownExotelIds={dialCooldownIds}
+            onOpenCustomerTimeline={openCustomerTimeline}
           />
         </TabsContent>
 
@@ -1468,7 +1476,9 @@ export function CallAnalyticsPage() {
                         {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                       </td>
                       <td className="px-3 py-2">{r.agentName ?? "—"}</td>
-                      <td className="px-3 py-2 font-mono text-xs">{r.customerPhone}</td>
+                      <td className="px-3 py-2">
+                        <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
+                      </td>
                       <td className="px-3 py-2 capitalize">{r.direction}</td>
                       <td className="px-3 py-2">{drillRecordStatus(r)}</td>
                       <td className="px-3 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
@@ -1516,6 +1526,21 @@ export function CallAnalyticsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <CustomerTimelineSheet
+        open={timelineOpen}
+        onOpenChange={setTimelineOpen}
+        phone={timelinePhone}
+        canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
+        dialBlockedReason={dialBlockedReason}
+        onDial={startDial}
+        onReview={(exotelId) => {
+          void api(`/api/call-analytics/records/${encodeURIComponent(exotelId)}/qa-review`, { method: "POST" }).then(
+            () => toast.success("QA review created from call"),
+            (e) => toast.error(e instanceof Error ? e.message : "Review failed"),
+          );
+        }}
+      />
     </div>
   );
 }

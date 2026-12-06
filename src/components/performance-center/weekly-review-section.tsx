@@ -32,6 +32,21 @@ type Props = {
   readOnly: boolean;
 };
 
+function fmtChange(pct: number | null | undefined) {
+  if (pct == null) return "";
+  if (pct === 0) return " · vs prior week: no change";
+  const arrow = pct > 0 ? "▲" : "▼";
+  return ` · vs prior week: ${arrow} ${Math.abs(pct)}%`;
+}
+
+function fmtDuration(sec: number | null | undefined) {
+  if (sec == null) return "—";
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}m ${s}s`;
+}
+
 export function WeeklyReviewSection({
   agentId,
   weekStartIst,
@@ -128,13 +143,19 @@ export function WeeklyReviewSection({
       available?: boolean;
       note?: string;
       totalCalls?: number;
+      callsReceived?: number;
+      callsAnswered?: number;
       inboundAnswerRate?: number | null;
+      outbound?: number;
       outboundConnectRate?: number | null;
       callbacksDone?: number;
       avgTimeToCallbackSec?: number | null;
       openCallbacksAtWeekEnd?: number;
+      missedClosedByTeammate?: number;
+      avgTalkTimeSec?: number | null;
       shortCalls?: number | null;
       shortCallsNote?: string;
+      changeVsPreviousWeek?: Record<string, number | null>;
     };
   } | null;
 
@@ -234,23 +255,60 @@ export function WeeklyReviewSection({
             <h4 className="pt-2 font-semibold text-foreground">Calls</h4>
             {metrics?.calls?.available ? (
               <ul className="space-y-1 text-muted-foreground">
-                <li>Total calls: {metrics.calls.totalCalls ?? "—"}</li>
                 <li>
-                  Inbound / outbound answer rate: {metrics.calls.inboundAnswerRate ?? "—"}% /{" "}
-                  {metrics.calls.outboundConnectRate ?? "—"}%
+                  Total calls: {metrics.calls.totalCalls ?? "—"}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.totalCalls)}
                 </li>
-                <li>Callbacks done: {metrics.calls.callbacksDone ?? "—"}</li>
-                <li>Avg time to callback: {metrics.calls.avgTimeToCallbackSec ?? "—"}s</li>
-                <li>Open callbacks at week end: {metrics.calls.openCallbacksAtWeekEnd ?? "—"}</li>
+                <li>
+                  Inbound received / answered: {metrics.calls.callsReceived ?? "—"} / {metrics.calls.callsAnswered ?? "—"}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.callsReceived)}
+                </li>
+                <li>
+                  Inbound answer rate: {metrics.calls.inboundAnswerRate ?? "—"}%
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.inboundAnswerRate)}
+                </li>
+                <li>
+                  Outbound calls: {metrics.calls.outbound ?? "—"}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.outbound)}
+                </li>
+                <li>
+                  Outbound answer rate: {metrics.calls.outboundConnectRate ?? "—"}%
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.outboundConnectRate)}
+                </li>
+                <li>
+                  Callbacks done: {metrics.calls.callbacksDone ?? "—"}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.callbacksDone)}
+                </li>
+                <li>
+                  Avg time to callback: {fmtDuration(metrics.calls.avgTimeToCallbackSec)}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.avgTimeToCallbackSec)}
+                </li>
+                <li>
+                  Open callbacks at week end: {metrics.calls.openCallbacksAtWeekEnd ?? "—"}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.openCallbacksAtWeekEnd)}
+                </li>
+                <li>
+                  Missed closed by teammate: {metrics.calls.missedClosedByTeammate ?? "—"}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.missedClosedByTeammate)}
+                </li>
+                <li>
+                  Avg talk time: {fmtDuration(metrics.calls.avgTalkTimeSec)}
+                  {fmtChange(metrics.calls.changeVsPreviousWeek?.avgTalkTimeSec)}
+                </li>
                 <li>
                   Short calls:{" "}
                   {metrics.calls.shortCalls != null
                     ? metrics.calls.shortCalls
                     : metrics.calls.shortCallsNote ?? "—"}
+                  {metrics.calls.shortCalls != null
+                    ? fmtChange(metrics.calls.changeVsPreviousWeek?.shortCalls)
+                    : ""}
                 </li>
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">{metrics?.calls?.note ?? "No call mapping for this agent."}</p>
+              <p className="text-sm text-muted-foreground">
+                {metrics?.calls?.note ?? "No call data (number not mapped)"}
+              </p>
             )}
           </div>
 

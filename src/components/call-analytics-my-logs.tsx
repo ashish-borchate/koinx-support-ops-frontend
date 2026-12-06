@@ -4,6 +4,7 @@ import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ErrorBlock, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
+import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
@@ -42,6 +43,7 @@ export function CallAnalyticsMyLogs({
   canDial,
   dialBlockedReason,
   dialCooldownExotelIds,
+  onOpenCustomerTimeline,
 }: {
   from: string;
   to: string;
@@ -49,6 +51,7 @@ export function CallAnalyticsMyLogs({
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
+  onOpenCustomerTimeline?: (phone: string) => void;
 }) {
   const [filter, setFilter] = useState<"all" | "missed" | "connected" | "failed">("all");
   const [contextId, setContextId] = useState<string | null>(null);
@@ -138,7 +141,13 @@ export function CallAnalyticsMyLogs({
                       <td className="px-2 py-2 whitespace-nowrap tabular-nums text-xs">
                         {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                       </td>
-                      <td className="px-2 py-2 font-mono text-xs">{r.customerPhone}</td>
+                      <td className="px-2 py-2">
+                        {onOpenCustomerTimeline ? (
+                          <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={onOpenCustomerTimeline} />
+                        ) : (
+                          <span className="font-mono text-xs">{r.customerPhone}</span>
+                        )}
+                      </td>
                       <td className="px-2 py-2 capitalize">{r.direction}</td>
                       <td className="px-2 py-2 capitalize">{outcomeLabel(r)}</td>
                       <td className="px-2 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>

@@ -20,6 +20,14 @@ async function waitForUploadJob(uploadId: string) {
       dateTo: string;
       rowCount: number;
       rowsSkipped: number;
+      unknownStatuses: Array<{ status: string; count: number }>;
+      reconciliationWarning: boolean;
+      reconciliation: {
+        fileTotal: number;
+        storedTotal: number;
+        matches: boolean;
+        diffs: Array<{ key: string; file: number; stored: number }>;
+      } | null;
     }>(`/api/call-analytics/uploads/${uploadId}`);
     if (st.status === "complete") return st;
     if (st.status === "failed") throw new Error(st.error || "Import failed on the server.");
@@ -52,6 +60,8 @@ export function CallAnalyticsUploadDialog({
           uploadedByName: string;
           createdAt: string;
           hasFile: boolean;
+          reconciliationWarning?: boolean;
+          rowsSkipped?: number;
         }>;
       }>("/api/call-analytics/uploads"),
     enabled: open,
@@ -73,7 +83,18 @@ export function CallAnalyticsUploadDialog({
       }
     },
     onSuccess: (data) => {
-      toast.success(`Imported ${data.rowCount} rows (${data.dateFrom} → ${data.dateTo}).`);
+      if (data.reconciliationWarning && data.reconciliation) {
+        const diffCount = data.reconciliation.diffs?.length ?? 0;
+        toast.warning(
+          `Imported with reconciliation warning: file ${data.reconciliation.fileTotal} rows vs stored ${data.reconciliation.storedTotal} (${diffCount} direction/status mismatch${diffCount === 1 ? "" : "es"}).`,
+        );
+      } else {
+        toast.success(`Imported ${data.rowCount} rows (${data.dateFrom} → ${data.dateTo}).`);
+      }
+      if (data.unknownStatuses?.length) {
+        const summary = data.unknownStatuses.map((u) => `${u.status} (${u.count})`).join(", ");
+        toast.message(`Unknown CDR statuses in file: ${summary}`);
+      }
       setFile(null);
       void qc.invalidateQueries({ queryKey: ["call-analytics"] });
       void historyQ.refetch();
@@ -88,7 +109,7 @@ export function CallAnalyticsUploadDialog({
           <DialogTitle>Upload Exotel CDR</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          One file can contain multiple IST days. Rows upsert by call Id; only tracked support agents are imported. The original CSV is kept like KPI import files.
+          One file can contain multiple IST days. Every row with a call Id is imported for team metrics; agent cards still use tracked agent names. The original CSV is kept like KPI import files.
         </p>
         <div className="space-y-2">
           <Label>CSV file</Label>
@@ -113,7 +134,17 @@ export function CallAnalyticsUploadDialog({
                   <tr key={u.id} className="border-b border-border/40">
                     <td className="px-2 py-1.5 font-medium">{u.fileName}</td>
                     <td className="px-2 py-1.5 text-xs text-muted-foreground">{u.dateFrom} → {u.dateTo}</td>
-                    <td className="px-2 py-1.5 capitalize">{u.status}</td>
+                    <td className="px-2 py-1.5">
+                      <span className="capitalize">{u.status}</span>
+                      {u.reconciliationWarning ? (
+                        <span className="ml-1 text-amber-600" title="Direction/status counts differ from file">
+                          ⚠
+                        </span>
+                      ) : null}
+                      {u.rowsSkipped ? (
+                        <span className="block text-[10px] text-muted-foreground">{u.rowsSkipped} skipped (no Id)</span>
+                      ) : null}
+                    </td>
                     <td className="px-2 py-1.5">
                       {u.hasFile ? (
                         <Button

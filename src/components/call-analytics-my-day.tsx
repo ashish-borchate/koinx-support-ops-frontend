@@ -106,9 +106,16 @@ function MyDayMetricCard({
   );
 }
 
-function MyDaySupportWorkload({ agentName }: { agentName: string }) {
+function looksLikePhone(s: string) {
+  const trimmed = s.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  return digits.length >= 10 && /^[\d\s+\-()]+$/.test(trimmed);
+}
+
+function MyDaySupportWorkload({ agentName, hubUserName }: { agentName: string; hubUserName?: string | null }) {
   const { can } = useAuth();
   const supportAccess = can("support_analytics.view_team") || can("support_analytics.view_own");
+  const matchName = looksLikePhone(agentName) && hubUserName?.trim() ? hubUserName.trim() : agentName;
 
   const q = useQuery({
     queryKey: ["support-analytics-live-agents-my-day"],
@@ -119,12 +126,12 @@ function MyDaySupportWorkload({ agentName }: { agentName: string }) {
 
   const row = useMemo(() => {
     if (!q.data?.agents?.length) return null;
-    const target = normName(agentName);
+    const target = normName(matchName);
     return (
       q.data.agents.find((a) => normName(a.agentName) === target) ??
       q.data.agents.find((a) => normName(a.agentName).includes(target) || target.includes(normName(a.agentName)))
     );
-  }, [agentName, q.data?.agents]);
+  }, [matchName, q.data?.agents]);
 
   if (!supportAccess) return null;
   if (q.isLoading) return <LoadingBlock label="Loading support workload…" />;
@@ -158,6 +165,7 @@ export function CallAnalyticsMyDay({
   dialCooldownExotelIds,
   onOpenMyLogs,
   variant = "inline",
+  hubUserName,
 }: {
   onDial: (exotelId: string) => void;
   canDial: boolean;
@@ -165,6 +173,7 @@ export function CallAnalyticsMyDay({
   dialCooldownExotelIds?: Set<string>;
   onOpenMyLogs?: () => void;
   variant?: "inline" | "dashboard";
+  hubUserName?: string | null;
 }) {
   const [contextId, setContextId] = useState<string | null>(null);
   const isDashboard = variant === "dashboard";
@@ -271,71 +280,75 @@ export function CallAnalyticsMyDay({
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Support workload (live)
           </p>
-          <MyDaySupportWorkload agentName={d.agentName} />
+          <MyDaySupportWorkload agentName={d.agentName} hubUserName={hubUserName} />
         </div>
       ) : null}
 
-      <div>
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Open callback queue</p>
-      {d.openCallbacks.length ? (
-        <ul className="space-y-0 text-sm">
-          {d.openCallbacks.map((r) => {
-            const onCooldown = Boolean(r.exotelId && dialCooldownExotelIds?.has(r.exotelId));
-            const callDisabled = !canDial || !r.exotelId || onCooldown;
-            return (
-              <Fragment key={r.id}>
-                <li
-                  className={cn(
-                    "flex flex-wrap items-center gap-2 border-b border-border/40 py-1.5",
-                    r.late && "bg-amber-500/5",
-                  )}
-                >
-                  <span className="font-mono text-xs">{r.customerPhone}</span>
-                  {r.afterHoursLabel ? <span className="text-xs text-sky-700">{r.afterHoursLabel}</span> : null}
-                  {r.lateLabel ? <span className="text-xs font-medium text-destructive">{r.lateLabel}</span> : null}
-                  {r.attemptLabel ? <span className="text-xs text-muted-foreground">{r.attemptLabel} attempts</span> : null}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 gap-1"
-                    disabled={callDisabled}
-                    title={
-                      onCooldown
-                        ? "Wait 60s before calling this item again"
-                        : !canDial
-                          ? dialBlockedReason ?? "Map your Exotel number to enable click-to-call"
-                          : undefined
-                    }
-                    onClick={() => r.exotelId && onDial(r.exotelId)}
-                  >
-                    <Phone className="size-3" /> Call
-                  </Button>
-                  {r.exotelId ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs"
-                      onClick={() => setContextId(contextId === r.exotelId ? null : r.exotelId ?? null)}
+      {!isDashboard ? (
+        <div>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Open callback queue</p>
+          {d.openCallbacks.length ? (
+            <ul className="space-y-0 text-sm">
+              {d.openCallbacks.map((r) => {
+                const onCooldown = Boolean(r.exotelId && dialCooldownExotelIds?.has(r.exotelId));
+                const callDisabled = !canDial || !r.exotelId || onCooldown;
+                return (
+                  <Fragment key={r.id}>
+                    <li
+                      className={cn(
+                        "flex flex-wrap items-center gap-2 border-b border-border/40 py-1.5",
+                        r.late && "bg-amber-500/5",
+                      )}
                     >
-                      Context
-                    </Button>
-                  ) : null}
-                </li>
-                {r.exotelId && contextId === r.exotelId ? (
-                  <li className="pb-2">
-                    <CallbackContextPanel exotelId={r.exotelId} open />
-                  </li>
-                ) : null}
-              </Fragment>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">No open callbacks right now.</p>
-      )}
-      </div>
+                      <span className="font-mono text-xs">{r.customerPhone}</span>
+                      {r.afterHoursLabel ? <span className="text-xs text-sky-700">{r.afterHoursLabel}</span> : null}
+                      {r.lateLabel ? <span className="text-xs font-medium text-destructive">{r.lateLabel}</span> : null}
+                      {r.attemptLabel ? (
+                        <span className="text-xs text-muted-foreground">{r.attemptLabel} attempts</span>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1"
+                        disabled={callDisabled}
+                        title={
+                          onCooldown
+                            ? "Wait 60s before calling this item again"
+                            : !canDial
+                              ? dialBlockedReason ?? "Map your Exotel number to enable click-to-call"
+                              : undefined
+                        }
+                        onClick={() => r.exotelId && onDial(r.exotelId)}
+                      >
+                        <Phone className="size-3" /> Call
+                      </Button>
+                      {r.exotelId ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 text-xs"
+                          onClick={() => setContextId(contextId === r.exotelId ? null : r.exotelId ?? null)}
+                        >
+                          Context
+                        </Button>
+                      ) : null}
+                    </li>
+                    {r.exotelId && contextId === r.exotelId ? (
+                      <li className="pb-2">
+                        <CallbackContextPanel exotelId={r.exotelId} open />
+                      </li>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No open callbacks right now.</p>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }

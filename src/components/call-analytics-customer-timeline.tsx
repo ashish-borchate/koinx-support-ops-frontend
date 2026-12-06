@@ -148,9 +148,9 @@ function TimelineBody({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-x-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">All calls</h4>
-        <table className="min-w-[52rem] w-full text-sm">
+        <table className="w-full table-auto text-sm">
           <thead>
             <tr className="border-b text-left text-xs text-muted-foreground">
               <th className="px-2 py-1">When</th>
@@ -229,7 +229,7 @@ export function CustomerTimelineSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-[min(96vw,72rem)] max-w-[72rem] flex-col gap-0 p-0 sm:max-w-[72rem]"
+        className="flex h-full w-1/2 max-w-none flex-col gap-0 border-l p-0 sm:max-w-[50vw]"
       >
         <SheetHeader className="border-b p-4">
           <SheetTitle>Customer timeline{digits.length >= 10 ? ` · ${phone}` : ""}</SheetTitle>

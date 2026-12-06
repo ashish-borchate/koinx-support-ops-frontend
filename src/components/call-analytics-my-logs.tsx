@@ -6,6 +6,7 @@ import { ErrorBlock, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
@@ -54,6 +55,7 @@ export function CallAnalyticsMyLogs({
   onOpenCustomerTimeline?: (phone: string) => void;
 }) {
   const [filter, setFilter] = useState<"all" | "missed" | "connected" | "failed">("all");
+  const [search, setSearch] = useState("");
   const [contextId, setContextId] = useState<string | null>(null);
 
   const q = useQuery({
@@ -68,17 +70,29 @@ export function CallAnalyticsMyLogs({
     staleTime: STALE.operational,
   });
 
+  const searchTrim = search.trim().toLowerCase();
+  const searchDigits = searchTrim.replace(/\D/g, "");
+
   const filtered = useMemo(() => {
-    const items = q.data?.items ?? [];
-    if (filter === "all") return items;
+    let items = q.data?.items ?? [];
+    if (filter !== "all") {
+      items = items.filter((r) => {
+        const st = (r.status || r.outcome).toLowerCase();
+        if (filter === "missed") return r.outcome === "missed_by_agent" || st.includes("missed");
+        if (filter === "connected") return st === "completed" || r.outcome === "connected" || r.talkTimeSec > 0;
+        if (filter === "failed") return st === "failed" || st === "no-answer" || st === "busy" || st.includes("fail");
+        return true;
+      });
+    }
+    if (searchTrim.length < 2) return items;
     return items.filter((r) => {
-      const st = (r.status || r.outcome).toLowerCase();
-      if (filter === "missed") return r.outcome === "missed_by_agent" || st.includes("missed");
-      if (filter === "connected") return st === "completed" || r.outcome === "connected" || r.talkTimeSec > 0;
-      if (filter === "failed") return st === "failed" || st === "no-answer" || st === "busy" || st.includes("fail");
-      return true;
+      const phone = r.customerPhone.toLowerCase();
+      const phoneDigits = phone.replace(/\D/g, "");
+      if (searchDigits.length >= 4 && phoneDigits.includes(searchDigits)) return true;
+      const st = `${r.status} ${r.outcome} ${r.direction}`.toLowerCase();
+      return phone.includes(searchTrim) || st.includes(searchTrim);
     });
-  }, [filter, q.data?.items]);
+  }, [filter, q.data?.items, searchDigits, searchTrim]);
 
   if (q.isLoading) return <LoadingBlock label="Loading your call logs…" />;
   if (q.isError) return <ErrorBlock message={(q.error as Error).message} />;
@@ -87,17 +101,26 @@ export function CallAnalyticsMyLogs({
     <section className="space-y-3 rounded-lg border bg-card p-4">
       <hgroup className="flex flex-wrap items-end justify-between gap-2">
         <SectionHeader title="My call logs" className="mb-0" />
-        <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
-          <SelectTrigger className="h-9 w-[11rem] bg-card">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All calls</SelectItem>
-            <SelectItem value="missed">Missed</SelectItem>
-            <SelectItem value="connected">Connected</SelectItem>
-            <SelectItem value="failed">Failed / no answer</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            className="h-9 w-full min-w-[12rem] bg-card sm:w-[14rem]"
+            placeholder="Search phone or status"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search my call logs"
+          />
+          <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+            <SelectTrigger className="h-9 w-[11rem] bg-card">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All calls</SelectItem>
+              <SelectItem value="missed">Missed</SelectItem>
+              <SelectItem value="connected">Connected</SelectItem>
+              <SelectItem value="failed">Failed / no answer</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </hgroup>
 
       {!q.data?.mapped ? (
@@ -108,7 +131,7 @@ export function CallAnalyticsMyLogs({
       ) : (
         <p className="text-xs text-muted-foreground">
           {q.data.agentPhone} · {q.data.total} calls {from === to ? `on ${from}` : `${from} → ${to}`}
-          {filter !== "all" ? ` · showing ${filtered.length} filtered` : ""}
+          {filter !== "all" || searchTrim.length >= 2 ? ` · showing ${filtered.length} filtered` : ""}
         </p>
       )}
 

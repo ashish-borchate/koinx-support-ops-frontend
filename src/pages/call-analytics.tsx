@@ -546,7 +546,7 @@ const PRESET_LABELS: Record<string, string> = {
 
 export function CallAnalyticsPage() {
   const qc = useQueryClient();
-  const { canMutate, can, readOnly } = useAuth();
+  const { canMutate, can, readOnly, user, effective } = useAuth();
   const canUpload = canMutate("call_analytics.upload");
   const canViewTeam = can("call_analytics.view_team");
   const canSyncCalls = canViewTeam && !readOnly;
@@ -623,15 +623,29 @@ export function CallAnalyticsPage() {
 
   const queryRange = useMemo(() => (from <= to ? { from, to } : { from: to, to: from }), [from, to]);
 
+  const mappedPhoneQ = useQuery({
+    queryKey: ["call-analytics-mapped-phone"],
+    queryFn: () => api<{ phone: string | null; canClickToCall: boolean }>("/api/call-analytics/me/mapped-phone"),
+    staleTime: STALE.operational,
+    enabled: mainTab !== "compare",
+  });
+
+  const mappedPhone = mappedPhoneQ.data?.phone ?? null;
+
   const metricsQs = useMemo(() => {
     const p = new URLSearchParams({ from: queryRange.from, to: queryRange.to, preset });
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
-    if (mainTab === "agent" && selectedAgentPhone) {
-      p.set("chartAgentPhone", selectedAgentPhone);
-    }
+    const chartPhone =
+      mainTab === "agent" && selectedAgentPhone
+        ? selectedAgentPhone
+        : mainTab === "my_dashboard" && mappedPhone
+          ? mappedPhone
+          : null;
+    if (chartPhone) p.set("chartAgentPhone", chartPhone);
     return p.toString();
-  }, [lineFilter, mainTab, preset, queryRange.from, queryRange.to, selectedAgentPhone]);
+  }, [lineFilter, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, selectedAgentPhone]);
 
+  const metricsNeedsMappedPhone = mainTab === "my_dashboard";
   const metricsQ = useQuery({
     queryKey: ["call-analytics-metrics", metricsQs],
     queryFn: () =>
@@ -644,18 +658,21 @@ export function CallAnalyticsPage() {
       }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
     placeholderData: keepPreviousData,
-    enabled: mainTab !== "compare" && mainTab !== "my_dashboard",
+    enabled:
+      mainTab !== "compare" &&
+      (!metricsNeedsMappedPhone || Boolean(mappedPhone)),
   });
 
   const callSearchTrim = callSearch.trim();
 
   useEffect(() => {
+    if (mainTab === "my_dashboard" || mainTab === "compare") return;
     const digits = callSearchTrim.replace(/\D/g, "");
     if (digits.length >= 10) {
       setTimelinePhone(callSearchTrim);
       setTimelineOpen(true);
     }
-  }, [callSearchTrim]);
+  }, [callSearchTrim, mainTab]);
   const callsSearchQ = useQuery({
     queryKey: ["call-analytics-calls-search", queryRange.from, queryRange.to, callSearchTrim],
     queryFn: () =>
@@ -677,18 +694,21 @@ export function CallAnalyticsPage() {
     mainTab !== "my_dashboard" &&
     (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
 
+  const myDashboardAgent = useMemo(() => {
+    if (!mappedPhone) return null;
+    return agents.find((a) => a.agentPhone === mappedPhone) ?? null;
+  }, [agents, mappedPhone]);
+
+  const myDashboardMetricsLoading =
+    mainTab === "my_dashboard" &&
+    Boolean(mappedPhone) &&
+    (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
+
   const supervisorOpenQ = useQuery({
     queryKey: ["call-analytics-supervisor-open"],
     queryFn: () => api<{ items: (OpenCallbackItem & { overdue24h: boolean })[] }>("/api/call-analytics/callbacks/open/supervisor"),
     staleTime: STALE.operational,
     enabled: mainTab === "team" && canViewCalls,
-  });
-
-  const mappedPhoneQ = useQuery({
-    queryKey: ["call-analytics-mapped-phone"],
-    queryFn: () => api<{ phone: string | null; canClickToCall: boolean }>("/api/call-analytics/me/mapped-phone"),
-    staleTime: STALE.operational,
-    enabled: mainTab !== "compare",
   });
 
   const exotelSyncQ = useQuery({
@@ -1307,11 +1327,16 @@ export function CallAnalyticsPage() {
           <CallAnalyticsMyDashboard
             from={queryRange.from}
             to={queryRange.to}
+            rangeLabel={dateRangeLabel}
+            hubUserName={effective?.name ?? user?.name}
+            myAgent={myDashboardAgent}
+            myAgentMetricsLoading={myDashboardMetricsLoading}
             onDial={startDial}
             canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
             dialBlockedReason={dialBlockedReason}
             dialCooldownExotelIds={dialCooldownIds}
             onOpenCustomerTimeline={openCustomerTimeline}
+            onDrill={openDrill}
           />
         </TabsContent>
 

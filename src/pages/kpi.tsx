@@ -50,6 +50,7 @@ type KpiGoals = {
 type KpiScoreMetricRow = {
   id: string;
   label: string;
+  actual: number | null;
   actualLabel: string;
   target: number | null;
   weight: number;

@@ -21,6 +21,7 @@ export type MetricDrillDown =
 export type KpiScoreMetricRow = {
   id: string;
   label: string;
+  actual: number | null;
   actualLabel: string;
   pointsDisplay: string;
   weight: number;

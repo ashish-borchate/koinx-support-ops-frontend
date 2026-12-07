@@ -31,6 +31,13 @@ import {
   CallAnalyticsUnmappedMappingsBanner,
 } from "@/components/call-analytics-agent-mappings-dialog";
 import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
+import {
+  ExotelAgentPresenceDay,
+  ExotelPresenceInline,
+  ExotelPresenceStrip,
+  presenceByPhone,
+  useCallAnalyticsPresence,
+} from "@/components/call-analytics-exotel-presence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -625,6 +632,7 @@ export function CallAnalyticsPage() {
         canClickToCall: boolean;
         callerIds?: string[];
         defaultCallerId?: string | null;
+        exotelDeviceOn?: boolean | null;
       }>("/api/call-analytics/me/mapped-phone").then((d) => ({
         ...d,
         phone: d.agentPhone ?? d.phone ?? null,
@@ -745,8 +753,30 @@ export function CallAnalyticsPage() {
   const startDial = (exotelId: string | undefined) => {
     if (!exotelId || !mappedPhoneQ.data?.canClickToCall || readOnly) return;
     if (dialCooldownIds.has(exotelId) || dialMutation.isPending) return;
+    if (mappedPhoneQ.data?.exotelDeviceOn === false) {
+      const ok = window.confirm(
+        "Your Exotel device is OFF — turn it on in Exotel to receive the call. Connect anyway?",
+      );
+      if (!ok) return;
+    }
     dialMutation.mutate(exotelId);
   };
+
+  const presenceEnabled = Boolean(canViewCalls);
+  const presenceQ = useCallAnalyticsPresence({ enabled: presenceEnabled });
+  const presenceAgentQ = useCallAnalyticsPresence({
+    enabled: presenceEnabled && mainTab === "agent" && Boolean(selectedAgentPhone),
+    agentPhone: selectedAgentPhone,
+  });
+  const presencePhoneMap = useMemo(
+    () => presenceByPhone(presenceQ.data?.agents),
+    [presenceQ.data?.agents],
+  );
+  const myPresence = useMemo(() => {
+    const phone = mappedPhoneQ.data?.phone ?? mappedPhone;
+    if (!phone) return null;
+    return presencePhoneMap.get(phone.replace(/\D/g, "").slice(-10)) ?? null;
+  }, [mappedPhone, mappedPhoneQ.data?.phone, presencePhoneMap]);
 
   const syncCallsMutation = useMutation({
     mutationFn: () =>
@@ -1091,6 +1121,9 @@ export function CallAnalyticsPage() {
         <TabsContent value="team" className="mt-4 space-y-4">
       {!metricsInitialLoading && team ? (
         <>
+          {presenceQ.data?.agents.length ? (
+            <ExotelPresenceStrip agents={presenceQ.data.agents} asOf={presenceQ.data.asOf} />
+          ) : null}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SectionHeader title="Team metrics" className="mb-0" />
@@ -1193,6 +1226,7 @@ export function CallAnalyticsPage() {
                 <thead>
                   <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
                     <th className="px-3 py-2">Agent</th>
+                    <th className="px-3 py-2">Presence</th>
                     <th className="px-3 py-2">Total</th>
                     <th className="px-3 py-2">Inb recv</th>
                     <th className="px-3 py-2">Inb ans</th>
@@ -1220,6 +1254,12 @@ export function CallAnalyticsPage() {
                       <td className="px-3 py-2">
                         <div className="font-medium">{a.agentName}</div>
                         <div className="font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
+                      </td>
+                      <td className="px-3 py-2 text-xs">
+                        <ExotelPresenceInline
+                          agent={presencePhoneMap.get(a.agentPhone.replace(/\D/g, "").slice(-10))}
+                          compact
+                        />
                       </td>
                       <td className="px-3 py-2 tabular-nums">{formatNumber(a.totalCalls, 0)}</td>
                       <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsReceived, 0)}</td>
@@ -1251,6 +1291,13 @@ export function CallAnalyticsPage() {
               <article className="space-y-3 rounded-lg border bg-muted/20 p-4">
                 <h3 className="text-lg font-semibold tracking-tight">{selectedAgent.agentName}</h3>
                 <p className="font-mono text-xs text-muted-foreground">{selectedAgent.agentPhone}</p>
+                <ExotelPresenceInline
+                  agent={presencePhoneMap.get(selectedAgent.agentPhone.replace(/\D/g, "").slice(-10))}
+                />
+                <ExotelAgentPresenceDay
+                  daily={presenceAgentQ.data?.daily}
+                  asOf={presenceAgentQ.data?.asOf ?? presenceQ.data?.asOf ?? new Date().toISOString()}
+                />
                 <p className="text-xs text-muted-foreground">
                   First {selectedAgent.firstCallIst ?? "—"} · Last {selectedAgent.lastCallIst ?? "—"} · Longest{" "}
                   {selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
@@ -1301,6 +1348,8 @@ export function CallAnalyticsPage() {
             hubUserName={effective?.name ?? user?.name}
             myAgent={myDashboardAgent}
             myAgentMetricsLoading={myDashboardMetricsLoading}
+            exotelPresence={myPresence}
+            presenceAsOf={presenceQ.data?.asOf}
             onDial={startDial}
             canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
             dialBlockedReason={dialBlockedReason}
@@ -1535,6 +1584,7 @@ export function CallAnalyticsPage() {
         open={timelineOpen}
         onOpenChange={setTimelineOpen}
         phone={timelinePhone}
+        exotelPresenceByPhone={presencePhoneMap}
         canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
         dialBlockedReason={dialBlockedReason}
         onDial={startDial}

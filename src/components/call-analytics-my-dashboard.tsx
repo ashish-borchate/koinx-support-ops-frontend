@@ -4,6 +4,7 @@ import {
   CallAnalyticsMyAgentMetrics,
   type MyDashboardAgentMetrics,
 } from "@/components/call-analytics-my-agent-metrics";
+import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-analytics-exotel-presence";
 
 export function CallAnalyticsMyDashboard({
   from,
@@ -12,6 +13,8 @@ export function CallAnalyticsMyDashboard({
   hubUserName,
   myAgent,
   myAgentMetricsLoading,
+  exotelPresence,
+  presenceAsOf,
   onDial,
   canDial,
   dialBlockedReason,
@@ -25,6 +28,8 @@ export function CallAnalyticsMyDashboard({
   hubUserName?: string | null;
   myAgent: MyDashboardAgentMetrics | null;
   myAgentMetricsLoading: boolean;
+  exotelPresence?: PresenceAgent | null;
+  presenceAsOf?: string;
   onDial: (exotelId: string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
@@ -34,6 +39,23 @@ export function CallAnalyticsMyDashboard({
 }) {
   return (
     <div className="space-y-6">
+      {exotelPresence ? (
+        <div className="rounded-lg border bg-card px-4 py-2 text-sm">
+          <ExotelPresenceInline agent={exotelPresence} />
+          {presenceAsOf ? (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Exotel presence as of{" "}
+              {new Date(presenceAsOf).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+                hour: "numeric",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: true,
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <CallAnalyticsMyDay
         variant="dashboard"
         hubUserName={hubUserName}

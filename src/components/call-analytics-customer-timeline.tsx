@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { formatCallRecordOutcomeLabel } from "@/lib/call-record-outcome";
+import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-analytics-exotel-presence";
 
 type TimelinePayload = {
   customerPhone: string;
@@ -117,6 +118,7 @@ function TimelineBody({
   onDial,
   canDial,
   dialBlockedReason,
+  exotelPresenceByPhone,
 }: {
   phone: string;
   onReview?: (call: { exotelId: string; hubAgentId: string | null; agentPhone: string | null }) => void;
@@ -125,6 +127,7 @@ function TimelineBody({
   onDial?: (exotelId: string) => void;
   canDial?: boolean;
   dialBlockedReason?: string | null;
+  exotelPresenceByPhone?: Map<string, PresenceAgent>;
 }) {
   const q = useQuery({
     queryKey: ["call-analytics-customer-timeline", phone],
@@ -241,7 +244,15 @@ function TimelineBody({
                   </td>
                   <td className="px-1 py-1.5 text-xs">{shortDir(c.direction)}</td>
                   <td className="px-1.5 py-1.5 text-xs leading-snug break-words">
-                    {c.agentName ?? "—"}
+                    <div>{c.agentName ?? "—"}</div>
+                    {c.agentPhone && exotelPresenceByPhone ? (
+                      <div className="mt-0.5">
+                        <ExotelPresenceInline
+                          agent={exotelPresenceByPhone.get(c.agentPhone.replace(/\D/g, "").slice(-10))}
+                          compact
+                        />
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-1 py-1.5 text-xs leading-snug" title={c.status || c.outcome}>
                     {shortOutcome(c.status, c.outcome, c)}
@@ -333,6 +344,7 @@ export function CustomerTimelineSheet({
   onDial,
   canDial,
   dialBlockedReason,
+  exotelPresenceByPhone,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -343,6 +355,7 @@ export function CustomerTimelineSheet({
   onDial?: (exotelId: string) => void;
   canDial?: boolean;
   dialBlockedReason?: string | null;
+  exotelPresenceByPhone?: Map<string, PresenceAgent>;
 }) {
   const digits = phone?.replace(/\D/g, "") ?? "";
   return (
@@ -362,6 +375,7 @@ export function CustomerTimelineSheet({
             onDial={onDial}
             canDial={canDial}
             dialBlockedReason={dialBlockedReason}
+            exotelPresenceByPhone={exotelPresenceByPhone}
           />
         ) : (
           <p className="p-4 text-sm text-muted-foreground">Enter a valid customer phone (10+ digits).</p>

@@ -17,6 +17,15 @@ import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 
+type CcmUnmatchedRow = {
+  exotelUserId: string;
+  exotelDisplayName: string;
+  phoneLast10: string | null;
+  state: string;
+  stateLabel: string;
+  suggestion: { hubUserId: string; hubUserName: string; confidence: "exact" | "fuzzy" } | null;
+};
+
 type InventoryRow = {
   phone: string;
   exotelName: string | null;
@@ -68,9 +77,12 @@ export function CallAnalyticsAgentMappingsDialog({
   const inventoryQ = useQuery({
     queryKey: ["call-analytics-agent-mapping-inventory"],
     queryFn: () =>
-      api<{ rows: InventoryRow[]; unmappedPhoneCount: number; totalPhoneCount: number }>(
-        "/api/call-analytics/agent-mappings/inventory",
-      ),
+      api<{
+        rows: InventoryRow[];
+        unmappedPhoneCount: number;
+        totalPhoneCount: number;
+        ccmUnmatched?: CcmUnmatchedRow[];
+      }>("/api/call-analytics/agent-mappings/inventory"),
     enabled: open,
     staleTime: STALE.operational,
   });
@@ -195,6 +207,25 @@ export function CallAnalyticsAgentMappingsDialog({
                 {formatNumber(inventoryQ.data?.unmappedPhoneCount ?? 0, 0)} without an active map
                 {searchTrim ? ` · showing ${rows.length} filtered` : ""}
               </p>
+              {(inventoryQ.data?.ccmUnmatched?.length ?? 0) > 0 ? (
+                <div className="mb-4 rounded-md border border-dashed bg-muted/20 p-3">
+                  <p className="text-xs font-medium">Exotel CCM users without a Hub map (live presence)</p>
+                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                    {inventoryQ.data!.ccmUnmatched!.slice(0, 12).map((u) => (
+                      <li key={u.exotelUserId} className="flex flex-wrap gap-x-2 gap-y-0.5">
+                        <span className="font-medium text-foreground">{u.exotelDisplayName}</span>
+                        {u.phoneLast10 ? <span className="font-mono">…{u.phoneLast10.slice(-4)}</span> : null}
+                        <span>{u.stateLabel}</span>
+                        {u.suggestion ? (
+                          <span>
+                            → suggest {u.suggestion.hubUserName} ({u.suggestion.confidence})
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">

@@ -505,7 +505,7 @@ function MetricCard({
 
 const PRESET_LABELS: Record<string, string> = {
   yesterday: "Yesterday",
-  today: "Today (live)",
+  today: "Live today",
   this_week: "This week",
   last_week: "Last week",
   this_month: "This month",
@@ -521,15 +521,14 @@ export function CallAnalyticsPage() {
   const canSyncCalls = canViewTeam && !readOnly;
   const canViewCalls = can("call_analytics.view_team") || can("call_analytics.view_own");
   const canManageMappings = canMutate("call_analytics.manage_mappings");
-  const yesterday = addDays(calendarDateIst(), -1);
 
   const [preset, setPreset] = useState<
     "yesterday" | "today" | "this_week" | "last_week" | "this_month" | "last_month" | "custom"
-  >("yesterday");
+  >("today");
   const [lineFilter, setLineFilter] = useState("all");
   const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
-  const [from, setFrom] = useState(yesterday);
-  const [to, setTo] = useState(yesterday);
+  const [from, setFrom] = useState(() => calendarDateIst());
+  const [to, setTo] = useState(() => calendarDateIst());
   const [uploadOpen, setUploadOpen] = useState(false);
   const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "open_callbacks">("my_dashboard");
   const [compareOpen, setCompareOpen] = useState(false);
@@ -936,7 +935,7 @@ export function CallAnalyticsPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="yesterday">Yesterday</SelectItem>
-            <SelectItem value="today">Today (live)</SelectItem>
+            <SelectItem value="today">Live today</SelectItem>
             <SelectItem value="this_week">This week</SelectItem>
             <SelectItem value="last_week">Last week</SelectItem>
             <SelectItem value="this_month">This month</SelectItem>

@@ -23,6 +23,8 @@ export type ExotelSyncStatus = {
   enabled: boolean;
   externalScheduler: boolean;
   runs: ExotelSyncRun[];
+  nightlyRuns?: ExotelSyncRun[];
+  lastNightlyReconciliation?: ExotelSyncRun | null;
 };
 
 function labelIst(iso: string | null) {
@@ -46,9 +48,18 @@ export function CallAnalyticsExotelSyncPanel({ status }: { status: ExotelSyncSta
   if (!status) return null;
 
   const latest = status.runs[0];
+  const lastNightly = status.lastNightlyReconciliation ?? status.nightlyRuns?.[0] ?? null;
 
   return (
     <div className="space-y-3 border-t border-border pt-3">
+      {lastNightly ? (
+        <p className="text-xs font-medium leading-snug">
+          Last nightly reconciliation: {labelIst(lastNightly.startedAt)} · {statusLabel(lastNightly)} ·{" "}
+          {lastNightly.fetched} calls
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">Last nightly reconciliation: not recorded yet</p>
+      )}
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Exotel call sync</p>
       <dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
         <div>

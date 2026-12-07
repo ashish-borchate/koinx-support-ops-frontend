@@ -42,6 +42,24 @@ const STATE_DOT: Record<ExotelPresenceState, string> = {
   offline: "bg-muted-foreground/50",
 };
 
+const STATE_LABEL: Record<ExotelPresenceState, string> = {
+  available: "Available",
+  on_call: "On a call",
+  offline: "Offline",
+};
+
+const STATE_BAR: Record<ExotelPresenceState, string> = {
+  available: "bg-emerald-500/80",
+  on_call: "bg-amber-500/80",
+  offline: "bg-muted/60",
+};
+
+const STATE_TEXT: Record<ExotelPresenceState, string> = {
+  available: "text-emerald-700 dark:text-emerald-400",
+  on_call: "text-amber-700 dark:text-amber-400",
+  offline: "text-muted-foreground",
+};
+
 export function useCallAnalyticsPresence(opts: {
   enabled: boolean;
   hubUserId?: string;
@@ -102,8 +120,61 @@ function fmtDurationSec(sec: number) {
   if (sec < 60) return `${sec}s`;
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
   if (h > 0) return `${h}h ${m}m`;
+  if (m > 0 && s > 0) return `${m}m ${s}s`;
   return `${m}m`;
+}
+
+function fmtIstTime(iso: string, opts?: { hour12?: boolean }) {
+  return new Date(iso).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: opts?.hour12 ?? true,
+  });
+}
+
+type TimelineRow = {
+  state: ExotelPresenceState;
+  label: string;
+  fromIso: string;
+  toIso: string | null;
+  startLabel: string;
+  endLabel: string;
+  durationSec: number;
+  durationLabel: string;
+  ongoing: boolean;
+};
+
+function buildTimelineRows(
+  segments: PresenceDaily["segments"],
+  dateIst: string,
+  nowMs = Date.now(),
+): TimelineRow[] {
+  const dayStart = new Date(`${dateIst}T00:00:00+05:30`).getTime();
+  const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+  return segments
+    .map((seg) => {
+      const fromMs = new Date(seg.from).getTime();
+      const toMs = seg.to ? new Date(seg.to).getTime() : nowMs;
+      if (toMs <= dayStart || fromMs >= dayEnd) return null;
+      const ongoing = seg.to == null;
+      const durationSec = Math.max(0, Math.round((toMs - fromMs) / 1000));
+      return {
+        state: seg.state,
+        label: STATE_LABEL[seg.state],
+        fromIso: seg.from,
+        toIso: seg.to,
+        startLabel: fmtIstTime(seg.from),
+        endLabel: ongoing ? "—" : fmtIstTime(seg.to!),
+        durationSec,
+        durationLabel: fmtDurationSec(durationSec),
+        ongoing,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => new Date(a!.fromIso).getTime() - new Date(b!.fromIso).getTime()) as TimelineRow[];
 }
 
 function PresenceMetaBar({ asOf, title }: { asOf: string; title: string }) {
@@ -183,53 +254,113 @@ export function ExotelAgentPresenceDay({ daily, asOf }: { daily: PresenceDaily |
         if (b <= a) return null;
         const left = ((a - winStart) / windowMs) * 100;
         const width = ((b - a) / windowMs) * 100;
-        return { state: seg.state, left, width };
+        return { state: seg.state, left, width, from: seg.from, to: seg.to };
       })
-      .filter(Boolean) as Array<{ state: ExotelPresenceState; left: number; width: number }>;
+      .filter(Boolean) as Array<{
+        state: ExotelPresenceState;
+        left: number;
+        width: number;
+        from: string;
+        to: string | null;
+      }>;
   }, [daily, end, start, windowMs]);
+
+  const timelineRows = useMemo(
+    () => (daily ? buildTimelineRows(daily.segments, daily.dateIst) : []),
+    [daily],
+  );
+
+  const hourTicks = useMemo(() => {
+    const ticks: number[] = [];
+    for (let h = start; h <= end; h += 3) ticks.push(h);
+    if (ticks[ticks.length - 1] !== end) ticks.push(end);
+    return ticks;
+  }, [end, start]);
 
   if (!daily) return null;
 
-  const BAR: Record<ExotelPresenceState, string> = {
-    available: "bg-emerald-500/80",
-    on_call: "bg-amber-500/80",
-    offline: "bg-muted/60",
-  };
-
   return (
-    <section className="space-y-2 rounded-lg border bg-muted/10 p-3">
-      <PresenceMetaBar asOf={asOf} title="Exotel presence today (working hours)" />
-      <div className="relative h-6 overflow-hidden rounded-md bg-muted/40">
-        {bars.map((b, i) => (
-          <div
-            key={i}
-            className={cn("absolute top-0 h-full", BAR[b.state])}
-            style={{ left: `${b.left}%`, width: `${Math.max(b.width, 0.5)}%` }}
-            title={b.state}
-          />
-        ))}
-      </div>
+    <section className="space-y-3 rounded-lg border bg-muted/10 p-3">
+      <PresenceMetaBar asOf={asOf} title={`Exotel presence · ${daily.dateIst}`} />
       <p className="text-[11px] text-muted-foreground">
-        {start}:00–{end}:00 IST · First available {daily.firstAvailableAt ?? "—"} · Last available{" "}
+        Working hours {start}:00–{end}:00 IST · First available {daily.firstAvailableAt ?? "—"} · Last available{" "}
         {daily.lastAvailableAt ?? "—"}
       </p>
-      <div className="grid grid-cols-3 gap-2 text-xs">
-        <div>
-          <span className="text-muted-foreground">Available</span>
-          <br />
-          <span className="font-medium tabular-nums">{fmtDurationSec(daily.secondsAvailable)}</span>
+
+      <div className="flex flex-wrap gap-3 text-xs">
+        {(["available", "on_call", "offline"] as const).map((state) => (
+          <div key={state} className="flex items-center gap-1.5">
+            <span className={cn("size-2.5 rounded-sm", STATE_BAR[state])} aria-hidden />
+            <span className="text-muted-foreground">{STATE_LABEL[state]}</span>
+            <span className="font-medium tabular-nums">
+              {fmtDurationSec(
+                state === "available"
+                  ? daily.secondsAvailable
+                  : state === "on_call"
+                    ? daily.secondsOnCall
+                    : daily.secondsOffline,
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div>
+        <div className="relative h-7 overflow-hidden rounded-md bg-muted/40">
+          {bars.map((b, i) => (
+            <div
+              key={i}
+              className={cn("absolute top-0 h-full border-r border-background/20", STATE_BAR[b.state])}
+              style={{ left: `${b.left}%`, width: `${Math.max(b.width, 0.35)}%` }}
+              title={`${STATE_LABEL[b.state]} · ${fmtIstTime(b.from)} – ${b.to ? fmtIstTime(b.to) : "now"}`}
+            />
+          ))}
         </div>
-        <div>
-          <span className="text-muted-foreground">On call</span>
-          <br />
-          <span className="font-medium tabular-nums">{fmtDurationSec(daily.secondsOnCall)}</span>
-        </div>
-        <div>
-          <span className="text-muted-foreground">Offline</span>
-          <br />
-          <span className="font-medium tabular-nums">{fmtDurationSec(daily.secondsOffline)}</span>
+        <div className="mt-0.5 flex justify-between text-[10px] tabular-nums text-muted-foreground">
+          {hourTicks.map((h) => (
+            <span key={h}>{h}:00</span>
+          ))}
         </div>
       </div>
+
+      {timelineRows.length ? (
+        <div>
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status log</h4>
+          <div className="overflow-auto rounded-md border bg-card">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b bg-muted/30 text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+                  <th className="px-2 py-1.5 font-semibold">Status</th>
+                  <th className="px-2 py-1.5 font-semibold">Start</th>
+                  <th className="px-2 py-1.5 font-semibold">End</th>
+                  <th className="px-2 py-1.5 font-semibold">Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                {timelineRows.map((row, i) => (
+                  <tr key={`${row.fromIso}-${i}`} className="border-b border-border/40 last:border-0">
+                    <td className={cn("px-2 py-1.5 font-medium", STATE_TEXT[row.state])}>
+                      <span className={cn("mr-1.5 inline-block size-1.5 rounded-full align-middle", STATE_DOT[row.state])} />
+                      {row.label}
+                      {row.ongoing ? (
+                        <span className="ml-1 text-[10px] font-normal text-muted-foreground">(current)</span>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-1.5 tabular-nums">{row.startLabel}</td>
+                    <td className="px-2 py-1.5 tabular-nums text-muted-foreground">{row.endLabel}</td>
+                    <td className="px-2 py-1.5 tabular-nums">{row.durationLabel}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          No status changes recorded for this day yet. Rows appear when Exotel presence is polled and the agent&apos;s
+          state changes (available, on call, or offline).
+        </p>
+      )}
     </section>
   );
 }

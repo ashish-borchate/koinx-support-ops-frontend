@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { fetchApiBlob } from "@/lib/api";
-import { ApiError } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { fetchApiBlob, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -12,9 +11,25 @@ type Props = {
 export function CallRecordingListen({ exotelId, className, label = "Listen" }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (src) URL.revokeObjectURL(src);
+    };
+  }, [src]);
+
+  useEffect(() => {
+    if (src && audioRef.current) {
+      void audioRef.current.play().catch(() => {
+        /* user can press play on controls */
+      });
+    }
+  }, [src]);
 
   return (
-    <span className="inline-flex flex-col gap-0.5">
+    <span className="inline-flex max-w-full flex-col gap-1">
       <button
         type="button"
         disabled={loading || !exotelId}
@@ -24,6 +39,10 @@ export function CallRecordingListen({ exotelId, className, label = "Listen" }: P
         )}
         onClick={async () => {
           if (!exotelId || loading) return;
+          if (src) {
+            audioRef.current?.play().catch(() => undefined);
+            return;
+          }
           setLoading(true);
           setError(null);
           try {
@@ -31,13 +50,7 @@ export function CallRecordingListen({ exotelId, className, label = "Listen" }: P
               `/api/call-analytics/records/${encodeURIComponent(exotelId)}/recording`,
             );
             const objectUrl = URL.createObjectURL(blob);
-            const w = window.open(objectUrl, "_blank", "noopener,noreferrer");
-            if (!w) {
-              setError("Allow pop-ups to play the recording.");
-              URL.revokeObjectURL(objectUrl);
-              return;
-            }
-            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 5 * 60_000);
+            setSrc(objectUrl);
           } catch (err) {
             const msg =
               err instanceof ApiError
@@ -53,6 +66,9 @@ export function CallRecordingListen({ exotelId, className, label = "Listen" }: P
       >
         {loading ? "Loading…" : label}
       </button>
+      {src ? (
+        <audio ref={audioRef} controls preload="metadata" src={src} className="h-8 w-full max-w-[220px]" />
+      ) : null}
       {error ? <span className="text-[10px] leading-tight text-destructive">{error}</span> : null}
     </span>
   );

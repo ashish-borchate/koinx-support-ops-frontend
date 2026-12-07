@@ -90,11 +90,6 @@ export function CallAnalyticsMyDashboard({
     setLogsTo(r.to);
   };
 
-  const openCallLogs = (preset: HistoricalPreset | "today" = "today") => {
-    applyLogsPreset(preset);
-    setDashTab("call_logs");
-  };
-
   const todayMetricsQ = useQuery({
     queryKey: ["call-analytics-metrics", "my-dash-live", today, mappedPhone],
     queryFn: () => {
@@ -181,11 +176,6 @@ export function CallAnalyticsMyDashboard({
 
       {dashTab === "live" ? (
         <>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => openCallLogs("today")}>
-              Call logs
-            </Button>
-          </div>
           <CallAnalyticsMyAgentMetrics
             agent={liveAgent}
             loading={liveMetricsLoading || myAgentMetricsLoading}

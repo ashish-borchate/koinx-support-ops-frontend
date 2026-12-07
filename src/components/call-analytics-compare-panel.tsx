@@ -316,7 +316,7 @@ export function CallAnalyticsCompareRecordsButton({
   className?: string;
 }) {
   return (
-    <Button type="button" variant="outline" size="sm" className={cn("h-9 gap-1.5", className)} onClick={onClick}>
+    <Button type="button" variant="default" size="sm" className={cn("h-9 gap-1.5", className)} onClick={onClick}>
       <GitCompare className="size-3.5" />
       Compare records
     </Button>

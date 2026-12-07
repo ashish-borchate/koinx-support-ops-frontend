@@ -21,7 +21,7 @@ export function CallAnalyticsExotelStatusButton({
   className?: string;
 }) {
   return (
-    <Button type="button" variant="outline" size="sm" className={cn("h-9 gap-1.5", className)} onClick={onClick}>
+    <Button type="button" variant="default" size="sm" className={cn("h-9 gap-1.5", className)} onClick={onClick}>
       <Activity className="size-3.5" />
       Exotel status
     </Button>

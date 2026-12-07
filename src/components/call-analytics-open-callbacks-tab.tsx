@@ -111,11 +111,16 @@ function CallbackActions({
   );
 }
 
-type TeamQueueFilter = "ivr" | "agent";
+type TeamQueueFilter = "ivr" | "agent" | "outside_shift";
+
+function isOutsideShiftRow(r: OpenCallbackRow): boolean {
+  return r.outcome === "after_hours_callback" || Boolean(r.afterHours);
+}
 
 function isIvrQueueRow(r: OpenCallbackRow): boolean {
+  if (isOutsideShiftRow(r)) return false;
   if (r.ivrDrop) return true;
-  return r.outcome === "ivr_callback" || r.outcome === "after_hours_callback";
+  return r.outcome === "ivr_callback";
 }
 
 function isAgentQueueRow(r: OpenCallbackRow): boolean {
@@ -127,17 +132,20 @@ function TeamQueueNav({
   onChange,
   ivrCount,
   agentCount,
+  outsideCount,
 }: {
   value: TeamQueueFilter;
   onChange: (v: TeamQueueFilter) => void;
   ivrCount: number;
   agentCount: number;
+  outsideCount: number;
 }) {
   return (
     <nav className="flex flex-wrap gap-1.5" aria-label="Team callback queue type">
       {(
         [
           { id: "ivr" as const, label: "IVR drops", count: ivrCount },
+          { id: "outside_shift" as const, label: "Outside shift", count: outsideCount },
           { id: "agent" as const, label: "Agent drops", count: agentCount },
         ] as const
       ).map((mode) => (
@@ -380,16 +388,21 @@ function TeamCallbacksPanel({
 
   const allRows = q.data?.items ?? [];
 
-  const { ivrCount, agentCount } = useMemo(
+  const { ivrCount, agentCount, outsideCount } = useMemo(
     () => ({
       ivrCount: allRows.filter(isIvrQueueRow).length,
       agentCount: allRows.filter(isAgentQueueRow).length,
+      outsideCount: allRows.filter(isOutsideShiftRow).length,
     }),
     [allRows],
   );
 
   const items = useMemo(() => {
-    const queueRows = allRows.filter((r) => (queue === "ivr" ? isIvrQueueRow(r) : isAgentQueueRow(r)));
+    const queueRows = allRows.filter((r) => {
+      if (queue === "ivr") return isIvrQueueRow(r);
+      if (queue === "outside_shift") return isOutsideShiftRow(r);
+      return isAgentQueueRow(r);
+    });
     if (searchTrim.length < 2) return queueRows;
     return queueRows.filter((r) => {
       const agent = (r.agentName ?? "").toLowerCase();
@@ -405,16 +418,26 @@ function TeamCallbacksPanel({
 
   const queueHint =
     queue === "ivr"
-      ? "IVR drops and after-hours inbound queue (no assigned agent miss)."
-      : "Inbound missed by a mapped agent (late / still call back).";
+      ? "In-hours IVR hang-ups queued for callback."
+      : queue === "outside_shift"
+        ? "Inbound outside working hours (9:00 am–9:00 pm IST) — team callback queue."
+        : "Inbound missed by a mapped agent (late / still call back).";
+
+  const queueTotal =
+    queue === "ivr" ? ivrCount : queue === "outside_shift" ? outsideCount : agentCount;
 
   return (
     <div className="space-y-3">
-      <TeamQueueNav value={queue} onChange={setQueue} ivrCount={ivrCount} agentCount={agentCount} />
+      <TeamQueueNav
+        value={queue}
+        onChange={setQueue}
+        ivrCount={ivrCount}
+        agentCount={agentCount}
+        outsideCount={outsideCount}
+      />
       <p className="text-xs text-muted-foreground">
         {queueHint} Last 24 hours only · showing {formatNumber(items.length, 0)} of{" "}
-        {formatNumber(queue === "ivr" ? ivrCount : agentCount, 0)} open ·{" "}
-        {formatNumber(allRows.length, 0)} in window.
+        {formatNumber(queueTotal, 0)} open · {formatNumber(allRows.length, 0)} in window.
       </p>
       {items.length ? (
         <div className="overflow-auto">
@@ -424,7 +447,7 @@ function TeamCallbacksPanel({
                 {queue === "agent" ? <th className="px-2 py-2">Agent</th> : null}
                 <th className="px-2 py-2">Customer</th>
                 <th className="px-2 py-2">Missed (IST)</th>
-                {queue === "ivr" ? <th className="px-2 py-2">Queue</th> : null}
+                {queue === "ivr" || queue === "outside_shift" ? <th className="px-2 py-2">Queue</th> : null}
                 <th className="px-2 py-2">Callback</th>
                 <th className="px-2 py-2">Age</th>
                 <th className="px-2 py-2">Actions</th>
@@ -436,7 +459,7 @@ function TeamCallbacksPanel({
                   <tr
                     className={cn(
                       "border-b border-border/40",
-                      queue === "ivr" && "bg-sky-500/10",
+                      (queue === "ivr" || queue === "outside_shift") && "bg-sky-500/10",
                       queue === "agent" && r.overdue24h && "bg-destructive/10 text-destructive",
                       queue === "agent" && !r.overdue24h && r.late && "bg-amber-500/5",
                     )}
@@ -450,6 +473,9 @@ function TeamCallbacksPanel({
                     </td>
                     {queue === "ivr" ? (
                       <td className="px-2 py-2 text-xs">{r.afterHoursLabel ?? "IVR drop"}</td>
+                    ) : null}
+                    {queue === "outside_shift" ? (
+                      <td className="px-2 py-2 text-xs">{r.afterHoursLabel ?? "Outside shift"}</td>
                     ) : null}
                     <td className="px-2 py-2">
                       <CallbackStatusBadge
@@ -488,8 +514,10 @@ function TeamCallbacksPanel({
           {searchTrim.length >= 2
             ? "No rows match your search in this queue."
             : queue === "ivr"
-              ? "No open IVR or after-hours callbacks."
-              : "No open agent-drop callbacks."}
+              ? "No open IVR callbacks."
+              : queue === "outside_shift"
+                ? "No open outside-shift callbacks."
+                : "No open agent-drop callbacks."}
         </p>
       )}
     </div>

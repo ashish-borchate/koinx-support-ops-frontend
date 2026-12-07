@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -8,13 +8,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
-import { useAuth } from "@/lib/auth";
-import type { LiveWorkloadCounts } from "@/components/support-analytics/live-workload-shared";
-import type { AgentPresencePublic } from "@/components/support-analytics/agent-presence-display";
-import {
-  filterDisplayPresenceChannels,
-  resolvePresenceDisplayLabel,
-} from "@/components/support-analytics/agent-presence-display";
+import type { MyDashboardAgentMetrics } from "@/components/call-analytics-my-agent-metrics";
 
 type OpenCallbackItem = {
   id: string;
@@ -62,12 +56,6 @@ type MyDayPayload =
       teamAvgTimeToCallbackSec: number | null;
     };
 
-type LiveAgentRow = LiveWorkloadCounts & {
-  agentFreshdeskId: number | null;
-  agentName: string;
-  presence?: AgentPresencePublic;
-};
-
 function fmtRate(v: number | null) {
   return v != null ? `${v}%` : "—";
 }
@@ -78,10 +66,6 @@ function fmtDuration(sec: number | null) {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}m ${s}s`;
-}
-
-function normName(s: string) {
-  return s.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 function MyDayMetricCard({
@@ -108,58 +92,6 @@ function MyDayMetricCard({
   );
 }
 
-function looksLikePhone(s: string) {
-  const trimmed = s.trim();
-  const digits = trimmed.replace(/\D/g, "");
-  return digits.length >= 10 && /^[\d\s+\-()]+$/.test(trimmed);
-}
-
-function MyDaySupportWorkload({ agentName, hubUserName }: { agentName: string; hubUserName?: string | null }) {
-  const { can } = useAuth();
-  const supportAccess = can("support_analytics.view_team") || can("support_analytics.view_own");
-  const matchName = looksLikePhone(agentName) && hubUserName?.trim() ? hubUserName.trim() : agentName;
-
-  const q = useQuery({
-    queryKey: ["support-analytics-live-agents-my-day"],
-    queryFn: () => api<{ agents: LiveAgentRow[] }>("/api/support-analytics/live/agents"),
-    staleTime: STALE.operational,
-    enabled: supportAccess,
-  });
-
-  const row = useMemo(() => {
-    if (!q.data?.agents?.length) return null;
-    const target = normName(matchName);
-    return (
-      q.data.agents.find((a) => normName(a.agentName) === target) ??
-      q.data.agents.find((a) => normName(a.agentName).includes(target) || target.includes(normName(a.agentName)))
-    );
-  }, [matchName, q.data?.agents]);
-
-  if (!supportAccess) return null;
-  if (q.isLoading) return <LoadingBlock label="Loading support workload…" />;
-  if (!row) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        No live Freshdesk workload row matched your mapped name ({agentName}). Open Support Analytics for full ticket
-        and chat workload.
-      </p>
-    );
-  }
-
-  const presenceLabel = row.presence ? resolvePresenceDisplayLabel(row.presence) : "—";
-  const channels = row.presence ? filterDisplayPresenceChannels(row.presence.channels) : [];
-  const chatLoad = channels.reduce((sum, ch) => sum + (ch.currentAssignmentLoad ?? 0), 0);
-
-  return (
-  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      <MyDayMetricCard label="Ticket backlog" mine={formatNumber(row.backlog, 0)} />
-      <MyDayMetricCard label="Open tickets" mine={formatNumber(row.statusOpen, 0)} />
-      <MyDayMetricCard label="Chat / channel load" mine={formatNumber(chatLoad, 0)} />
-      <MyDayMetricCard label="Presence" mine={presenceLabel} />
-    </div>
-  );
-}
-
 export function CallAnalyticsMyDay({
   onDial,
   canDial,
@@ -167,7 +99,7 @@ export function CallAnalyticsMyDay({
   dialCooldownExotelIds,
   onOpenMyLogs,
   variant = "inline",
-  hubUserName,
+  liveAgentSummary,
 }: {
   onDial: (exotelId: string) => void;
   canDial: boolean;
@@ -175,7 +107,7 @@ export function CallAnalyticsMyDay({
   dialCooldownExotelIds?: Set<string>;
   onOpenMyLogs?: () => void;
   variant?: "inline" | "dashboard";
-  hubUserName?: string | null;
+  liveAgentSummary?: MyDashboardAgentMetrics | null;
 }) {
   const [contextId, setContextId] = useState<string | null>(null);
   const isDashboard = variant === "dashboard";
@@ -217,6 +149,33 @@ export function CallAnalyticsMyDay({
 
   const d = q.data;
   const displayName = d.agentPhone;
+
+  if (isDashboard) {
+    const allCalls = liveAgentSummary?.totalCalls ?? d.myCallsToday;
+    const inbound = liveAgentSummary?.callsReceived;
+    const outbound = liveAgentSummary?.outbound;
+    const missed = liveAgentSummary?.missed ?? d.myMissed;
+    const inbRate = liveAgentSummary?.inboundAnswerRate ?? d.myInboundAnswerRate;
+
+    return (
+      <section className="rounded-lg border bg-card p-4 space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow-sm">
+            Live Today
+          </span>
+          <span className="font-mono text-sm font-medium text-foreground">{displayName}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <MyDayMetricCard label="All calls" mine={formatNumber(allCalls, 0)} />
+          <MyDayMetricCard label="Inbound" mine={inbound != null ? formatNumber(inbound, 0) : "—"} />
+          <MyDayMetricCard label="Outbound" mine={outbound != null ? formatNumber(outbound, 0) : "—"} />
+          <MyDayMetricCard label="Missed" mine={formatNumber(missed, 0)} />
+          <MyDayMetricCard label="Inbound answer rate" mine={fmtRate(inbRate)} />
+        </div>
+      </section>
+    );
+  }
+
   const subtitle =
     d.agentName && d.agentName !== d.agentPhone ? d.agentName : null;
 
@@ -230,7 +189,7 @@ export function CallAnalyticsMyDay({
             {subtitle ? ` · ${subtitle}` : ""} · open callbacks: {formatNumber(d.openCallbacksCount, 0)}
           </p>
         </div>
-        {!isDashboard && onOpenMyLogs ? (
+        {onOpenMyLogs ? (
           <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" onClick={onOpenMyLogs}>
             My Dashboard
           </Button>
@@ -276,15 +235,6 @@ export function CallAnalyticsMyDay({
           />
         </div>
       </div>
-
-      {isDashboard ? (
-        <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Support workload (live)
-          </p>
-          <MyDaySupportWorkload agentName={d.agentName} hubUserName={hubUserName} />
-        </div>
-      ) : null}
 
       {!isDashboard && (d.sharedOpenCallbacks?.length ?? 0) > 0 ? (
         <div>

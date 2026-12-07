@@ -1,19 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ReferenceArea,
-  ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { CallAnalyticsCharts, type AnalyticsCharts } from "@/components/call-analytics-charts";
 import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
 import { CallAnalyticsMyDashboard } from "@/components/call-analytics-my-dashboard";
 import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-callbacks-tab";
@@ -31,13 +19,11 @@ import {
   CallAnalyticsUnmappedMappingsBanner,
 } from "@/components/call-analytics-agent-mappings-dialog";
 import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
+import { ExotelPresenceInline, presenceByPhone, useCallAnalyticsPresence } from "@/components/call-analytics-exotel-presence";
 import {
-  ExotelAgentPresenceDay,
-  ExotelPresenceInline,
-  ExotelPresenceStrip,
-  presenceByPhone,
-  useCallAnalyticsPresence,
-} from "@/components/call-analytics-exotel-presence";
+  CallAnalyticsExotelStatusButton,
+  CallAnalyticsExotelStatusSheet,
+} from "@/components/call-analytics-exotel-status-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -109,286 +95,6 @@ type AgentMetrics = {
   lastCallIst: string | null;
 };
 
-type CallsOverTimePoint = {
-  label: string;
-  dateIst?: string;
-  hour?: number;
-  inboundAnswered: number;
-  inboundMissed: number;
-  ivrDrop: number;
-  outbound: number;
-  inboundAnswerRate: number | null;
-};
-
-type MissedWhenPoint = {
-  hour: number;
-  inboundReceived: number;
-  missed: number;
-  ivrDrop: number;
-};
-
-type AnalyticsCharts = {
-  callsOverTime: {
-    granularity: "day" | "hour";
-    singleDateIst?: string;
-    includeIvr: boolean;
-    points: CallsOverTimePoint[];
-  };
-  missedWhen: {
-    avgPerDay: boolean;
-    dayCount: number;
-    includeIvr: boolean;
-    points: MissedWhenPoint[];
-  };
-};
-
-const CHART_ANSWERED = "#16a34a";
-const CHART_MISSED = "#dc2626";
-const CHART_IVR = "#7c3aed";
-const CHART_ANSWER_RATE = "#0284c7";
-
-type ChartDrillExtra = { hour?: number; chartDate?: string; agentPhone?: string };
-type ChartDrillFn = (key: string, title: string, extra?: ChartDrillExtra) => void;
-
-function chartDrillFromBar(
-  dataKey: string | undefined,
-  pt: CallsOverTimePoint | MissedWhenPoint,
-  onDrill: ChartDrillFn,
-  agentPhone?: string,
-) {
-  const extra: ChartDrillExtra = { agentPhone };
-  const hour = "hour" in pt && pt.hour !== undefined ? pt.hour : undefined;
-  if (hour !== undefined) extra.hour = hour;
-  const dateIst = "dateIst" in pt ? pt.dateIst : undefined;
-  if (dateIst) extra.chartDate = dateIst;
-
-  const titles: Record<string, string> = {
-    inboundAnswered: "Inbound answered",
-    inboundMissed: "Inbound missed",
-    missed: "Inbound missed",
-    ivrDrop: "IVR drop",
-    outbound: "Outbound",
-    inboundReceived: "Inbound received",
-  };
-  const keys: Record<string, string> = {
-    inboundAnswered: "chart_inbound_answered",
-    inboundMissed: "chart_inbound_missed",
-    missed: "chart_inbound_missed",
-    ivrDrop: "chart_ivr_drop",
-    outbound: "chart_outbound",
-    inboundReceived: "chart_inbound_received",
-  };
-  if (!dataKey || !keys[dataKey]) return;
-  const when =
-    hour !== undefined
-      ? ` at ${hour}:00 IST`
-      : dateIst
-        ? ` on ${dateIst}`
-        : "";
-  onDrill(keys[dataKey]!, `${titles[dataKey]}${when}`, extra);
-}
-
-function CallAnalyticsCharts({
-  charts,
-  onDrill,
-  agentPhone,
-  agentName,
-}: {
-  charts: AnalyticsCharts | undefined;
-  onDrill: ChartDrillFn;
-  agentPhone?: string;
-  agentName?: string;
-}) {
-  const [hidden, setHidden] = useState<Record<string, boolean>>({});
-
-  const toggleSeries = (dataKey: string) => {
-    setHidden((prev) => ({ ...prev, [dataKey]: !prev[dataKey] }));
-  };
-
-  if (!charts) return null;
-
-  const { callsOverTime, missedWhen } = charts;
-  const subtitle = agentName ? ` — ${agentName}` : "";
-
-  return (
-    <>
-      <section className="space-y-3 rounded-lg border bg-card p-4">
-        <SectionHeader
-          title={`Calls over time${subtitle}`}
-          className="mb-0"
-        />
-        <p className="text-xs text-muted-foreground">
-          {callsOverTime.granularity === "day"
-            ? "One bar per day in the selected range. Line = inbound answer rate (answered ÷ answered + missed)."
-            : "Hourly breakdown (0–23 IST) for the selected day. Shaded 9:00–21:00."}
-        </p>
-        <div className="h-80">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={callsOverTime.points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              {callsOverTime.granularity === "hour" ? <WorkingHoursShade yAxisId="vol" /> : null}
-              <XAxis
-                dataKey={callsOverTime.granularity === "hour" ? "hour" : "label"}
-                tickFormatter={(v) => (callsOverTime.granularity === "hour" ? `${v}:00` : String(v))}
-                fontSize={11}
-                type={callsOverTime.granularity === "hour" ? "number" : "category"}
-                domain={callsOverTime.granularity === "hour" ? [0, 23] : undefined}
-              />
-              <YAxis yAxisId="vol" fontSize={11} allowDecimals={false} />
-              <YAxis yAxisId="rate" orientation="right" fontSize={11} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
-              <RechartsTooltip
-                formatter={(value, name) => {
-                  if (name === "Inbound answer rate") return [value != null ? `${value}%` : "—", name];
-                  return [value, name];
-                }}
-              />
-              <Legend
-                onClick={(e) => {
-                  const key = String(e.dataKey ?? "");
-                  if (key) toggleSeries(key);
-                }}
-              />
-              <Bar
-                yAxisId="vol"
-                dataKey="inboundAnswered"
-                name="Inbound answered"
-                stackId="vol"
-                fill={CHART_ANSWERED}
-                hide={hidden.inboundAnswered}
-                className="cursor-pointer"
-                onClick={(d) =>
-                  chartDrillFromBar(
-                    "inboundAnswered",
-                    (d as { payload: CallsOverTimePoint }).payload,
-                    onDrill,
-                    agentPhone,
-                  )
-                }
-              />
-              <Bar
-                yAxisId="vol"
-                dataKey="inboundMissed"
-                name="Inbound missed"
-                stackId="vol"
-                fill={CHART_MISSED}
-                hide={hidden.inboundMissed}
-                className="cursor-pointer"
-                onClick={(d) =>
-                  chartDrillFromBar(
-                    "inboundMissed",
-                    (d as { payload: CallsOverTimePoint }).payload,
-                    onDrill,
-                    agentPhone,
-                  )
-                }
-              />
-              {callsOverTime.includeIvr ? (
-                <Bar
-                  yAxisId="vol"
-                  dataKey="ivrDrop"
-                  name="IVR drop"
-                  stackId="vol"
-                  fill={CHART_IVR}
-                  hide={hidden.ivrDrop}
-                  className="cursor-pointer"
-                  onClick={(d) =>
-                    chartDrillFromBar("ivrDrop", (d as { payload: CallsOverTimePoint }).payload, onDrill, agentPhone)
-                  }
-                />
-              ) : null}
-              <Bar
-                yAxisId="vol"
-                dataKey="outbound"
-                name="Outbound"
-                stackId="vol"
-                fill={CHART_OUTBOUND}
-                hide={hidden.outbound}
-                className="cursor-pointer"
-                onClick={(d) =>
-                  chartDrillFromBar("outbound", (d as { payload: CallsOverTimePoint }).payload, onDrill, agentPhone)
-                }
-              />
-              <Line
-                yAxisId="rate"
-                type="monotone"
-                dataKey="inboundAnswerRate"
-                name="Inbound answer rate"
-                stroke={CHART_ANSWER_RATE}
-                strokeWidth={2}
-                dot={{ r: 2 }}
-                connectNulls
-                hide={hidden.inboundAnswerRate}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
-      <section className="space-y-3 rounded-lg border bg-card p-4">
-        <SectionHeader title={`When customers get missed${subtitle}`} className="mb-0" />
-        <p className="text-xs text-muted-foreground">
-          By hour (0–23 IST), shaded 9:00–21:00.
-          {missedWhen.avgPerDay ? ` Values averaged per day over ${missedWhen.dayCount} days.` : " Totals for the selected day."}
-        </p>
-        <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={missedWhen.points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <WorkingHoursShade />
-              <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} domain={[0, 23]} type="number" />
-              <YAxis fontSize={11} allowDecimals={missedWhen.avgPerDay} />
-              <RechartsTooltip />
-              <Legend
-                onClick={(e) => {
-                  const key = String(e.dataKey ?? "");
-                  if (key) toggleSeries(key);
-                }}
-              />
-              <Bar
-                dataKey="inboundReceived"
-                name={missedWhen.avgPerDay ? "Inbound received (avg/day)" : "Inbound received"}
-                fill={CHART_INBOUND}
-                hide={hidden.inboundReceived}
-                className="cursor-pointer"
-                onClick={(d) =>
-                  chartDrillFromBar(
-                    "inboundReceived",
-                    (d as { payload: MissedWhenPoint }).payload,
-                    onDrill,
-                    agentPhone,
-                  )
-                }
-              />
-              <Bar
-                dataKey="missed"
-                name={missedWhen.avgPerDay ? "Missed (avg/day)" : "Missed"}
-                fill={CHART_MISSED}
-                hide={hidden.missed}
-                className="cursor-pointer"
-                onClick={(d) =>
-                  chartDrillFromBar("missed", (d as { payload: MissedWhenPoint }).payload, onDrill, agentPhone)
-                }
-              />
-              {missedWhen.includeIvr ? (
-                <Bar
-                  dataKey="ivrDrop"
-                  name={missedWhen.avgPerDay ? "IVR drop (avg/day)" : "IVR drop"}
-                  fill={CHART_IVR}
-                  hide={hidden.ivrDrop}
-                  className="cursor-pointer"
-                  onClick={(d) =>
-                    chartDrillFromBar("ivrDrop", (d as { payload: MissedWhenPoint }).payload, onDrill, agentPhone)
-                  }
-                />
-              ) : null}
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-    </>
-  );
-}
-
 type CallRecord = {
   id: string;
   exotelId?: string;
@@ -424,14 +130,6 @@ function fmtRate(v: number | null) {
 function drillRecordStatus(r: CallRecord) {
   const st = (r.status || r.outcome || "").trim();
   return st || "—";
-}
-
-const CHART_INBOUND = "#2563eb";
-const CHART_OUTBOUND = "#ea580c";
-const WORKING_HOURS_SHADE = "rgba(14, 165, 233, 0.12)";
-
-function WorkingHoursShade({ yAxisId = "0" }: { yAxisId?: string | number }) {
-  return <ReferenceArea x1={9} x2={21} yAxisId={yAxisId} fill={WORKING_HOURS_SHADE} strokeOpacity={0} />;
 }
 
 function lastMonthRange() {
@@ -523,7 +221,7 @@ const PRESET_LABELS: Record<string, string> = {
 
 export function CallAnalyticsPage() {
   const qc = useQueryClient();
-  const { canMutate, can, readOnly, user, effective } = useAuth();
+  const { canMutate, can, readOnly } = useAuth();
   const canUpload = canMutate("call_analytics.upload");
   const canViewTeam = can("call_analytics.view_team");
   const canSyncCalls = canViewTeam && !readOnly;
@@ -541,6 +239,8 @@ export function CallAnalyticsPage() {
   const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "open_callbacks">("my_dashboard");
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareContext, setCompareContext] = useState<"team" | "agent">("team");
+  const [exotelStatusOpen, setExotelStatusOpen] = useState(false);
+  const [exotelStatusContext, setExotelStatusContext] = useState<"team" | "agent">("team");
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
   const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
@@ -764,20 +464,10 @@ export function CallAnalyticsPage() {
 
   const presenceEnabled = Boolean(canViewCalls);
   const presenceQ = useCallAnalyticsPresence({ enabled: presenceEnabled });
-  const presenceAgentQ = useCallAnalyticsPresence({
-    enabled: presenceEnabled && mainTab === "agent" && Boolean(selectedAgentPhone),
-    agentPhone: selectedAgentPhone,
-  });
   const presencePhoneMap = useMemo(
     () => presenceByPhone(presenceQ.data?.agents),
     [presenceQ.data?.agents],
   );
-  const myPresence = useMemo(() => {
-    const phone = mappedPhoneQ.data?.phone ?? mappedPhone;
-    if (!phone) return null;
-    return presencePhoneMap.get(phone.replace(/\D/g, "").slice(-10)) ?? null;
-  }, [mappedPhone, mappedPhoneQ.data?.phone, presencePhoneMap]);
-
   const syncCallsMutation = useMutation({
     mutationFn: () =>
       api<{ mode: string; skipped?: boolean; upserted: number; fetched: number; durationMs: number }>(
@@ -948,7 +638,9 @@ export function CallAnalyticsPage() {
             Open callbacks are live team-wide — not tied to the date range below.
           </p>
         ) : mainTab === "my_dashboard" ? (
-          <p className="text-sm text-muted-foreground md:flex-1">Date range filters your call log list on My Dashboard.</p>
+          <p className="text-sm text-muted-foreground md:flex-1">
+            Use Historical Data on My Dashboard for past ranges. Top filters apply to Team and Agent tabs.
+          </p>
         ) : (
           <Input
             className="min-w-0 bg-card md:min-w-[12rem] md:flex-1"
@@ -1121,18 +813,23 @@ export function CallAnalyticsPage() {
         <TabsContent value="team" className="mt-4 space-y-4">
       {!metricsInitialLoading && team ? (
         <>
-          {presenceQ.data?.agents.length ? (
-            <ExotelPresenceStrip agents={presenceQ.data.agents} asOf={presenceQ.data.asOf} />
-          ) : null}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SectionHeader title="Team metrics" className="mb-0" />
-              <CallAnalyticsCompareRecordsButton
-                onClick={() => {
-                  setCompareContext("team");
-                  setCompareOpen(true);
-                }}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <CallAnalyticsExotelStatusButton
+                  onClick={() => {
+                    setExotelStatusContext("team");
+                    setExotelStatusOpen(true);
+                  }}
+                />
+                <CallAnalyticsCompareRecordsButton
+                  onClick={() => {
+                    setCompareContext("team");
+                    setCompareOpen(true);
+                  }}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
               <MetricCard label="Total calls" value={formatNumber(team.totalCalls, 0)} trend={team.trends?.totalCalls} definition="All inbound and outbound legs in the date range." formula="count(inbound) + count(outbound)" onDrill={() => openDrill("team_total_calls", "Total calls")} />
@@ -1189,12 +886,20 @@ export function CallAnalyticsPage() {
             <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employee metrics</h4>
-            <CallAnalyticsCompareRecordsButton
-              onClick={() => {
-                setCompareContext("agent");
-                setCompareOpen(true);
-              }}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <CallAnalyticsExotelStatusButton
+                onClick={() => {
+                  setExotelStatusContext("agent");
+                  setExotelStatusOpen(true);
+                }}
+              />
+              <CallAnalyticsCompareRecordsButton
+                onClick={() => {
+                  setCompareContext("agent");
+                  setCompareOpen(true);
+                }}
+              />
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -1291,13 +996,6 @@ export function CallAnalyticsPage() {
               <article className="space-y-3 rounded-lg border bg-muted/20 p-4">
                 <h3 className="text-lg font-semibold tracking-tight">{selectedAgent.agentName}</h3>
                 <p className="font-mono text-xs text-muted-foreground">{selectedAgent.agentPhone}</p>
-                <ExotelPresenceInline
-                  agent={presencePhoneMap.get(selectedAgent.agentPhone.replace(/\D/g, "").slice(-10))}
-                />
-                <ExotelAgentPresenceDay
-                  daily={presenceAgentQ.data?.daily}
-                  asOf={presenceAgentQ.data?.asOf ?? presenceQ.data?.asOf ?? new Date().toISOString()}
-                />
                 <p className="text-xs text-muted-foreground">
                   First {selectedAgent.firstCallIst ?? "—"} · Last {selectedAgent.lastCallIst ?? "—"} · Longest{" "}
                   {selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
@@ -1342,14 +1040,9 @@ export function CallAnalyticsPage() {
 
         <TabsContent value="my_dashboard" className="mt-4">
           <CallAnalyticsMyDashboard
-            from={queryRange.from}
-            to={queryRange.to}
-            rangeLabel={dateRangeLabel}
-            hubUserName={effective?.name ?? user?.name}
+            mappedPhone={mappedPhone}
             myAgent={myDashboardAgent}
             myAgentMetricsLoading={myDashboardMetricsLoading}
-            exotelPresence={myPresence}
-            presenceAsOf={presenceQ.data?.asOf}
             onDial={startDial}
             canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
             dialBlockedReason={dialBlockedReason}
@@ -1380,6 +1073,15 @@ export function CallAnalyticsPage() {
         onOpenChange={setCompareOpen}
         context={compareContext}
         initialAgentPhone={selectedAgentPhone || undefined}
+      />
+
+      <CallAnalyticsExotelStatusSheet
+        open={exotelStatusOpen}
+        onOpenChange={setExotelStatusOpen}
+        context={exotelStatusContext}
+        agents={agents.map((a) => ({ agentPhone: a.agentPhone, agentName: a.agentName }))}
+        initialAgentPhone={exotelStatusContext === "agent" ? selectedAgentPhone : undefined}
+        presenceEnabled={presenceEnabled}
       />
 
       {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}

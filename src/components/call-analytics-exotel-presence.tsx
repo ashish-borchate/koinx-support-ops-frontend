@@ -203,7 +203,8 @@ export function ExotelPresenceInline({
   );
 }
 
-export function ExotelPresenceStrip({ agents, asOf }: { agents: PresenceAgent[]; asOf: string }) {
+/** Rich team availability (used in Exotel status sheet). */
+export function ExotelTeamAvailabilityPanel({ agents, asOf }: { agents: PresenceAgent[]; asOf: string }) {
   const groups = useMemo(() => {
     const order: ExotelPresenceState[] = ["available", "on_call", "offline"];
     const g = new Map<ExotelPresenceState, PresenceAgent[]>();
@@ -212,27 +213,75 @@ export function ExotelPresenceStrip({ agents, asOf }: { agents: PresenceAgent[];
     return order.map((state) => ({ state, items: g.get(state)! }));
   }, [agents]);
 
-  if (!agents.length) return null;
+  const CARD: Record<ExotelPresenceState, string> = {
+    available: "border-emerald-500/30 bg-emerald-500/5",
+    on_call: "border-amber-500/30 bg-amber-500/5",
+    offline: "border-border bg-muted/20",
+  };
+
+  if (!agents.length) {
+    return <p className="text-sm text-muted-foreground">No mapped agents in Exotel presence.</p>;
+  }
 
   return (
-    <section className="rounded-lg border bg-card px-3 py-2 text-sm">
+    <section className="space-y-3">
       <PresenceMetaBar asOf={asOf} title="Who's available now" />
-      <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:gap-4">
-        {groups.map(
-          (g) =>
-            g.items.length > 0 && (
-              <div key={g.state} className="min-w-0 flex-1">
-                <div className="mb-1 text-xs font-medium text-muted-foreground">
-                  {g.state === "available" ? "Available" : g.state === "on_call" ? "On a call" : "Offline"} (
-                  {g.items.length})
-                </div>
-                <p className="text-sm leading-snug">{g.items.map((a) => a.hubUserName || a.agentPhone).join(", ")}</p>
-              </div>
-            ),
-        )}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {groups.map((g) => (
+          <TeamStateCard
+            key={g.state}
+            state={g.state}
+            count={g.items.length}
+            cardClass={CARD[g.state]}
+            items={g.items}
+          />
+        ))}
       </div>
     </section>
   );
+}
+
+function TeamStateCard({
+  state,
+  count,
+  cardClass,
+  items,
+}: {
+  state: ExotelPresenceState;
+  count: number;
+  cardClass: string;
+  items: PresenceAgent[];
+}) {
+  return (
+    <div className={cn("rounded-xl border p-3", cardClass)}>
+      <div className="mb-2 flex items-center gap-2">
+        <span className={cn("size-2.5 rounded-full", STATE_DOT[state])} />
+        <span className="text-sm font-semibold">{STATE_LABEL[state]}</span>
+        <span className="ml-auto text-xs tabular-nums text-muted-foreground">{count}</span>
+      </div>
+      {items.length ? (
+        <ul className="flex flex-col gap-1.5">
+          {items.map((a) => (
+            <li
+              key={a.hubUserId}
+              className="rounded-lg border border-border/50 bg-card/80 px-2 py-1.5 text-xs shadow-sm"
+            >
+              <div className="font-medium leading-tight">{a.hubUserName || a.agentPhone}</div>
+              <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
+              <div className="mt-1 text-[10px] text-muted-foreground">since {fmtSinceHm(a.since)}</div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">None</p>
+      )}
+    </div>
+  );
+}
+
+/** @deprecated use ExotelTeamAvailabilityPanel in status sheet */
+export function ExotelPresenceStrip({ agents, asOf }: { agents: PresenceAgent[]; asOf: string }) {
+  return <ExotelTeamAvailabilityPanel agents={agents} asOf={asOf} />;
 }
 
 export function ExotelAgentPresenceDay({ daily, asOf }: { daily: PresenceDaily | null | undefined; asOf: string }) {

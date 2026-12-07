@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { canToggleOthersExotelAvailability } from "@/lib/exotel-availability-access";
 import { Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,7 @@ export function CallAnalyticsExotelStatusSheet({
   }, [open, initialAgentPhone]);
 
   const { effective } = useAuth();
-  const canToggleOthers = effective?.roleKey === "admin" || effective?.roleKey === "supervisor";
+  const canToggleOthers = canToggleOthersExotelAvailability(effective?.roleKey);
   const listQ = useCallAnalyticsPresence({ enabled: presenceEnabled && open });
   const agentQ = useCallAnalyticsPresence({
     enabled: presenceEnabled && open && Boolean(pickPhone),

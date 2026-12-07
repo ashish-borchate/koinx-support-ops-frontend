@@ -36,12 +36,14 @@ export function ExotelAvailabilityToggle({
   agentName,
   agentPhone,
   compact,
+  appearance = "button",
   className,
 }: {
   hubUserId?: string;
   agentName?: string;
   agentPhone?: string;
   compact?: boolean;
+  appearance?: "button" | "onOff";
   className?: string;
 }) {
   const { effective, viewAs } = useAuth();
@@ -130,7 +132,7 @@ export function ExotelAvailabilityToggle({
       setConfirmOpen(true);
       return;
     }
-  if (!nextOn) {
+    if (!nextOn) {
       const count =
         queryClient.getQueryData<{ openCallbacksCount?: number }>(["call-analytics-my-day"])?.openCallbacksCount ?? 0;
       if (count > 0) {
@@ -159,17 +161,48 @@ export function ExotelAvailabilityToggle({
   return (
     <>
       <div className={cn("flex items-center gap-2", className)}>
-        <Button
-          type="button"
-          size="sm"
-          variant={shownOn ? "secondary" : "outline"}
-          className={cn("h-8", !compact && "min-w-[7.5rem]")}
-          disabled={readOnly || mutation.isPending}
-          onClick={() => requestToggle(!shownOn)}
-        >
-          {mutation.isPending ? "Updating…" : actionLabel}
-        </Button>
-        {!compact ? <span className="text-xs text-muted-foreground">{label}</span> : null}
+        {appearance === "onOff" ? (
+          <div
+            className="inline-flex h-9 items-center rounded-lg border border-border bg-muted/40 p-0.5"
+            role="group"
+            aria-label="Exotel availability"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant={shownOn ? "default" : "ghost"}
+              className="h-8 rounded-md px-3 text-xs font-semibold"
+              disabled={readOnly || mutation.isPending}
+              onClick={() => requestToggle(true)}
+            >
+              On
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={!shownOn ? "secondary" : "ghost"}
+              className="h-8 rounded-md px-3 text-xs font-semibold"
+              disabled={readOnly || mutation.isPending}
+              onClick={() => requestToggle(false)}
+            >
+              Off
+            </Button>
+          </div>
+        ) : (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant={shownOn ? "secondary" : "outline"}
+              className={cn("h-8", !compact && "min-w-[7.5rem]")}
+              disabled={readOnly || mutation.isPending}
+              onClick={() => requestToggle(!shownOn)}
+            >
+              {mutation.isPending ? "Updating…" : actionLabel}
+            </Button>
+            {!compact ? <span className="text-xs text-muted-foreground">{label}</span> : null}
+          </>
+        )}
       </div>
       <Dialog
         open={confirmOpen}
@@ -204,11 +237,4 @@ export function ExotelAvailabilityToggle({
       </Dialog>
     </>
   );
-}
-
-export function ShellExotelAvailabilityToggle() {
-  const { can } = useAuth();
-  const enabled = can("call_analytics.view_team") || can("call_analytics.view_own");
-  if (!enabled) return null;
-  return <ExotelAvailabilityToggle compact className="hidden sm:flex" />;
 }

@@ -18,7 +18,6 @@ import {
   CallAnalyticsAgentMappingsDialog,
   CallAnalyticsUnmappedMappingsBanner,
 } from "@/components/call-analytics-agent-mappings-dialog";
-import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
 import { ExotelPresenceInline, presenceByPhone, useCallAnalyticsPresence } from "@/components/call-analytics-exotel-presence";
 import {
   CallAnalyticsExotelStatusButton,
@@ -631,9 +630,6 @@ export function CallAnalyticsPage() {
                 </PopoverContent>
               </Popover>
             ) : null}
-            {mappedPhoneQ.data?.canClickToCall && !readOnly ? (
-              <CallAnalyticsMakeCallButton dialBlockedReason={dialBlockedReason} />
-            ) : null}
             {canManageMappings ? (
               <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => openAgentMappings()}>
                 Exotel mappings
@@ -1086,6 +1082,7 @@ export function CallAnalyticsPage() {
             dialCooldownExotelIds={dialCooldownIds}
             onOpenCustomerTimeline={openCustomerTimeline}
             onDrill={openDrill}
+            showMakeCall={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
           />
         </TabsContent>
 

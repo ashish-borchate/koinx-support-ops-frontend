@@ -18,6 +18,8 @@ import {
   type CallAnalyticsDatePreset,
 } from "@/lib/call-analytics-date-range";
 import { STALE } from "@/lib/query-client";
+import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
+import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
 
 type HistoricalPreset = Exclude<CallAnalyticsDatePreset, "today">;
 
@@ -35,6 +37,7 @@ export function CallAnalyticsMyDashboard({
   dialCooldownExotelIds,
   onOpenCustomerTimeline,
   onDrill,
+  showMakeCall,
 }: {
   mappedPhone: string | null;
   myAgent: MyDashboardAgentMetrics | null;
@@ -45,6 +48,7 @@ export function CallAnalyticsMyDashboard({
   dialCooldownExotelIds?: Set<string>;
   onOpenCustomerTimeline: (phone: string) => void;
   onDrill?: (key: string, title: string, extra?: { agentPhone?: string }) => void;
+  showMakeCall?: boolean;
 }) {
   const [dashTab, setDashTab] = useState<"live" | "historical">("live");
   const today = calendarDateIst();
@@ -116,29 +120,37 @@ export function CallAnalyticsMyDashboard({
 
   return (
     <div className="space-y-6">
-      <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="My dashboard view">
-        {(
-          [
-            { id: "live" as const, label: "Live Today" },
-            { id: "historical" as const, label: "Historical Data" },
-          ] as const
-        ).map((mode) => (
-          <button
-            key={mode.id}
-            type="button"
-            aria-pressed={dashTab === mode.id}
-            onClick={() => setDashTab(mode.id)}
-            className={cn(
-              "rounded-lg border px-3.5 py-2 text-sm font-medium motion-safe:transition-colors",
-              dashTab === mode.id
-                ? "border-primary bg-primary/10 text-primary shadow-sm"
-                : "border-border text-muted-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-foreground",
-            )}
-          >
-            {mode.label}
-          </button>
-        ))}
-      </nav>
+      <div className="flex flex-col gap-2 border-b border-border pb-2 sm:flex-row sm:items-center sm:justify-between">
+        <nav className="flex flex-wrap gap-1.5" aria-label="My dashboard view">
+          {(
+            [
+              { id: "live" as const, label: "Live Today" },
+              { id: "historical" as const, label: "Historical Data" },
+            ] as const
+          ).map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              aria-pressed={dashTab === mode.id}
+              onClick={() => setDashTab(mode.id)}
+              className={cn(
+                "rounded-lg border px-3.5 py-2 text-sm font-medium motion-safe:transition-colors",
+                dashTab === mode.id
+                  ? "border-primary bg-primary/10 text-primary shadow-sm"
+                  : "border-border text-muted-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-foreground",
+              )}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </nav>
+        {mappedPhone ? (
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
+            <ExotelAvailabilityToggle appearance="onOff" />
+            {showMakeCall ? <CallAnalyticsMakeCallButton dialBlockedReason={dialBlockedReason} /> : null}
+          </div>
+        ) : null}
+      </div>
 
       {dashTab === "live" ? (
         <>

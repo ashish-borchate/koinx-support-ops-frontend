@@ -88,6 +88,7 @@ type TeamMetrics = {
   teamCallbackRate: number | null;
   avgTimeToCallbackSec: number | null;
   ivrAbandoned: number;
+  ivrCallbacks: number;
   totalOutbound: number;
   outboundConnectRate: number | null;
 };
@@ -148,11 +149,11 @@ const COMPARE_ROWS: CompareRow[] = [
     rightAgent: () => "—",
   },
   {
-    label: "IVR abandoned",
+    label: "IVR drops",
     hint: "lower",
-    leftTeam: (t) => formatNumber(t.ivrAbandoned, 0),
+    leftTeam: (t) => formatNumber(t.ivrAbandoned + t.ivrCallbacks, 0),
     leftAgent: () => "—",
-    rightTeam: (t) => formatNumber(t.ivrAbandoned, 0),
+    rightTeam: (t) => formatNumber(t.ivrAbandoned + t.ivrCallbacks, 0),
     rightAgent: () => "—",
   },
   {

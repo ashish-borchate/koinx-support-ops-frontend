@@ -151,6 +151,7 @@ function MyCallbacksPanel({
   dialBlockedReason,
   dialCooldownExotelIds,
   onOpenCustomerTimeline,
+  onShowTeamCallbacks,
 }: {
   search: string;
   onDial: (exotelId: string) => void;
@@ -158,6 +159,7 @@ function MyCallbacksPanel({
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
   onOpenCustomerTimeline: (phone: string) => void;
+  onShowTeamCallbacks: () => void;
 }) {
   const [contextExotelId, setContextExotelId] = useState<string | null>(null);
 
@@ -173,6 +175,7 @@ function MyCallbacksPanel({
             agentName: string;
             openCallbacksCount: number;
             openCallbacks: MyDayOpenRow[];
+            sharedOpenCallbacksCount?: number;
           }
       >("/api/call-analytics/my-day"),
     staleTime: STALE.operational,
@@ -207,8 +210,21 @@ function MyCallbacksPanel({
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Your queue today ({agent.dateIst}) · {formatNumber(agent.openCallbacksCount, 0)} open · {agent.agentPhone}
+        Your open missed calls · {formatNumber(agent.openCallbacksCount, 0)} assigned to you · {agent.agentPhone}
         {agent.agentName && agent.agentName !== agent.agentPhone ? ` · ${agent.agentName}` : ""}
+        {(agent.sharedOpenCallbacksCount ?? 0) > 0 ? (
+          <>
+            {" "}
+            · team IVR / after-hours queue ({formatNumber(agent.sharedOpenCallbacksCount!, 0)}) is on{" "}
+            <button
+              type="button"
+              className="font-medium text-primary underline-offset-2 hover:underline"
+              onClick={onShowTeamCallbacks}
+            >
+              Team callbacks
+            </button>
+          </>
+        ) : null}
       </p>
       {items.length ? (
         <div className="overflow-auto">
@@ -446,6 +462,7 @@ export function CallAnalyticsOpenCallbacksTab({
           dialBlockedReason={dialBlockedReason}
           dialCooldownExotelIds={dialCooldownExotelIds}
           onOpenCustomerTimeline={onOpenCustomerTimeline}
+          onShowTeamCallbacks={() => setScope("team")}
         />
       ) : (
         <TeamCallbacksPanel

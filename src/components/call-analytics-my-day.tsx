@@ -46,6 +46,8 @@ type MyDayPayload =
       agentName: string;
       openCallbacksCount: number;
       openCallbacks: OpenCallbackItem[];
+      sharedOpenCallbacksCount?: number;
+      sharedOpenCallbacks?: OpenCallbackItem[];
       myCallsToday: number;
       teamCallsToday: number;
       myMissed: number;
@@ -284,9 +286,25 @@ export function CallAnalyticsMyDay({
         </div>
       ) : null}
 
+      {!isDashboard && (d.sharedOpenCallbacks?.length ?? 0) > 0 ? (
+        <div>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Shared team queue (IVR / after-hours)
+          </p>
+          <ul className="space-y-0 text-sm">
+            {d.sharedOpenCallbacks!.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-2 border-b border-border/40 bg-sky-500/10 py-1.5">
+                <span className="font-mono text-xs">{r.customerPhone}</span>
+                {r.afterHoursLabel ? <span className="text-xs text-sky-700">{r.afterHoursLabel}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {!isDashboard ? (
         <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Open callback queue</p>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Your open missed calls</p>
           {d.openCallbacks.length ? (
             <ul className="space-y-0 text-sm">
               {d.openCallbacks.map((r) => {

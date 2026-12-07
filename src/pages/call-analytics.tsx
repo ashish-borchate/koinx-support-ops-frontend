@@ -1105,7 +1105,19 @@ export function CallAnalyticsPage() {
               <MetricCard label="Inbound calls" value={formatNumber(team.totalInbound, 0)} trend={team.trends?.totalInbound} definition="All inbound legs in the date range." formula="count(inbound)" onDrill={() => openDrill("team_total_inbound", "Inbound calls")} />
               <MetricCard label="Inbound calls ans" value={formatNumber(team.inboundConnected, 0)} trend={team.trends?.inboundConnected} definition="Inbound calls answered with a connected conversation." formula="count(inbound connected)" onDrill={() => openDrill("team_inbound_connected", "Inbound answered")} />
               <MetricCard label="Outbound calls" value={formatNumber(team.totalOutbound, 0)} trend={team.trends?.totalOutbound} definition="All outbound legs in the date range." formula="count(outbound)" onDrill={() => openDrill("team_total_outbound", "Outbound calls")} />
-              <MetricCard label="IVR abandoned" value={formatNumber(team.ivrAbandoned, 0)} trend={team.trends?.ivrAbandoned} definition="Short IVR drops and other call-attempt rows not queued for callback." formula="count(ivr_abandoned)" onDrill={() => openDrill("team_ivr_abandoned", "IVR abandoned")} />
+              <MetricCard
+                label="IVR drops"
+                value={formatNumber(team.ivrAbandoned + team.ivrCallbacks, 0)}
+                trend={team.trends?.ivrDrops ?? team.trends?.ivrCallbacks}
+                definition="Inbound IVR hang-ups in this date range. Longer in-hours rings (≥5s) are queued for callback (also in Open callbacks until closed); shorter drops count here only."
+                formula="count(ivr_abandoned) + count(ivr_callback)"
+                onDrill={() =>
+                  openDrill(
+                    team.ivrCallbacks > 0 ? "team_ivr_callbacks" : "team_ivr_abandoned",
+                    team.ivrCallbacks > 0 ? "IVR drops (queued)" : "IVR drops (short)",
+                  )
+                }
+              />
               <MetricCard label="Missed calls" value={formatNumber(team.missed, 0)} trend={team.trends?.missed} definition="Inbound missed-call rows attributed to an agent." formula="count(missed-call)" onDrill={() => openDrill("team_missed", "Missed calls")} />
               <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} trend={team.trends?.openCallbacks} definition="Missed, after-hours, and IVR-drop items not yet closed." formula="teamCallback=false (IVR: one per customer/day)" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
               <MetricCard label="Callbacks done" value={formatNumber(team.callbacksDone, 0)} trend={team.trends?.callbacksDone} definition="Queue items closed same day (missed, after-hours, IVR drop)." formula="teamCallback=true" onDrill={() => openDrill("team_callbacks_done", "Callbacks done")} />

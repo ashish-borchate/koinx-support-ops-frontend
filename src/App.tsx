@@ -22,6 +22,7 @@ import { PrivacyPolicyPage } from "@/pages/privacy";
 import { QaDetailPage, QaFormPage, QaListPage } from "@/pages/qa";
 import { QaRandomAuditsPage } from "@/pages/qa-random-audits";
 import { QaChecklistWeightsPage } from "@/pages/qa-checklist-weights";
+import { QaChecklistReferencePage } from "@/pages/qa-checklist-reference";
 import { QaAppealDetailPage, QaAppealsPage } from "@/pages/qa-appeals";
 import { CoachingPage } from "@/pages/coaching";
 import { ManagementOverviewPage } from "@/pages/management-overview";
@@ -140,6 +141,14 @@ export default function App() {
         <Route path="/qa" element={<Permit any={["qa.view_team", "qa.view_own", "qa.create"]}><QaListPage /></Permit>} />
         <Route path="/qa/random-audits" element={<Permit any={["qa.random_audit.view_team"]}><QaRandomAuditsPage /></Permit>} />
         <Route path="/qa/checklist-weights" element={<Permit any={["qa.rubric.configure"]}><Writes><QaChecklistWeightsPage /></Writes></Permit>} />
+        <Route
+          path="/qa/scoring-checklist"
+          element={
+            <Permit any={["qa.view_team", "qa.view_own", "qa.create", "qa.rubric.configure"]}>
+              <QaChecklistReferencePage />
+            </Permit>
+          }
+        />
         <Route path="/qa/appeals" element={<Permit any={["qa.view_team", "qa.view_own"]}><QaAppealsPage /></Permit>} />
         <Route path="/qa/appeals/:appealId" element={<Permit any={["qa.view_team", "qa.view_own"]}><QaAppealDetailPage /></Permit>} />
         <Route path="/qa/new" element={<Writes><QaNewRoute /></Writes>} />

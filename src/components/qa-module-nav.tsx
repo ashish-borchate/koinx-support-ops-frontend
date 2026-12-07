@@ -21,13 +21,16 @@ export function useQaModuleNav() {
 
   const showAppealsTab = roleKey !== "tech_agent" && (can("qa.view_own") || can("qa.view_team"));
   const showChecklistWeights = can("qa.rubric.configure");
+  const showChecklistReference =
+    can("qa.view_own") || can("qa.view_team") || can("qa.create") || showChecklistWeights;
   const showNav =
     showAgentQaTab ||
     showSeniorAgentQaTab ||
     showYourQaTab ||
     showRandomAudits ||
     showAppealsTab ||
-    showChecklistWeights;
+    showChecklistWeights ||
+    showChecklistReference;
 
   return {
     showRandomAudits,
@@ -38,6 +41,7 @@ export function useQaModuleNav() {
     roleKey,
     showAppealsTab,
     showChecklistWeights,
+    showChecklistReference,
     isSeniorAgent,
   };
 }
@@ -52,6 +56,7 @@ export function QaModuleNav() {
     showAgentQaTab,
     showAppealsTab,
     showChecklistWeights,
+    showChecklistReference,
     showNav,
     isSeniorAgent,
     roleKey,
@@ -59,10 +64,12 @@ export function QaModuleNav() {
   const mode = params.get("qaMode") === "senior_agent_qa" ? "senior_agent_qa" : "agent_qa";
   const onRandomAudits = location.pathname.startsWith("/qa/random-audits");
   const onChecklistWeights = location.pathname.startsWith("/qa/checklist-weights");
+  const onChecklistReference = location.pathname.startsWith("/qa/scoring-checklist");
   const onAppeals = location.pathname.startsWith("/qa/appeals");
   const onYourQa =
     !onRandomAudits &&
     !onChecklistWeights &&
+    !onChecklistReference &&
     !onAppeals &&
     location.pathname.startsWith("/qa") &&
     mode === "senior_agent_qa" &&
@@ -70,12 +77,18 @@ export function QaModuleNav() {
   const onSeniorAgentQa =
     !onRandomAudits &&
     !onChecklistWeights &&
+    !onChecklistReference &&
     !onAppeals &&
     location.pathname.startsWith("/qa") &&
     mode === "senior_agent_qa" &&
     !isSeniorAgent;
   const onAgentQa =
-    !onRandomAudits && !onChecklistWeights && !onAppeals && location.pathname.startsWith("/qa") && mode === "agent_qa";
+    !onRandomAudits &&
+    !onChecklistWeights &&
+    !onChecklistReference &&
+    !onAppeals &&
+    location.pathname.startsWith("/qa") &&
+    mode === "agent_qa";
 
   const tabClass = (active: boolean) =>
     cn(
@@ -117,6 +130,11 @@ export function QaModuleNav() {
       {showChecklistWeights ? (
         <Link to="/qa/checklist-weights" className={tabClass(onChecklistWeights)}>
           Checklist weights
+        </Link>
+      ) : null}
+      {showChecklistReference ? (
+        <Link to="/qa/scoring-checklist" className={tabClass(onChecklistReference)}>
+          Scoring checklist
         </Link>
       ) : null}
     </nav>

@@ -22,12 +22,17 @@ export function QaWorkflowSummaryCards({ counters }: { counters: QaWorkflowCount
           <Link
             key={card.key}
             to={card.href}
+            title={card.key === "pending_ack_team" || card.key === "pending_ack" ? "View tickets and agents" : undefined}
             className={cn(
-              "rounded-lg border border-border/60 bg-card px-4 py-3 shadow-[var(--shadow-card)] transition-colors hover:bg-muted/40",
+              "rounded-lg border border-border/60 bg-card px-4 py-3 shadow-[var(--shadow-card)] transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              (card.key === "pending_ack_team" || card.key === "pending_ack") && "ring-1 ring-primary/20",
             )}
           >
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{card.label}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums">{card.count}</p>
+            {card.key === "pending_ack_team" || card.key === "pending_ack" ? (
+              <p className="mt-1 text-xs text-primary">View list →</p>
+            ) : null}
           </Link>
         ))}
       </div>

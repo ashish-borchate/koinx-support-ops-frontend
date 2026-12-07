@@ -157,6 +157,13 @@ function QaSummaryCard({
   return <div className={className}>{inner}</div>;
 }
 
+function formatAcknowledgementStatus(status: Review["acknowledgementStatus"]): string {
+  if (status === "pending") return "Pending";
+  if (status === "acknowledged") return "Acknowledged";
+  if (status === "not_required") return "Not required";
+  return "—";
+}
+
 export function QaListPage() {
   const { can, canMutate, user, effective } = useAuth();
   const [searchParams] = useSearchParams();
@@ -209,11 +216,16 @@ export function QaListPage() {
   const workflowSummary = useQaWorkflowSummary();
 
   const query = useQuery({
-    queryKey: ["qa", qaMode, periodType, week, month, agentFilter],
+    queryKey: ["qa", qaMode, periodType, week, month, agentFilter, ackFilter, criticalOnly],
     queryFn: () => {
-      const params = new URLSearchParams({ periodType, qaMode });
-      if (periodType === "weekly") params.set("week", week);
-      else params.set("month", month);
+      const params = new URLSearchParams({ qaMode });
+      if (ackFilter === "pending" || ackFilter === "overdue") {
+        params.set("ack", ackFilter);
+      } else {
+        params.set("periodType", periodType);
+        if (periodType === "weekly") params.set("week", week);
+        else params.set("month", month);
+      }
       if (isSeniorAgentRole && isSeniorMode && effective?.id) {
         params.set("agentId", effective.id);
       } else if (showSubjectFilter && agentFilter !== "all") {
@@ -236,9 +248,6 @@ export function QaListPage() {
           review.ticketSubject.toLowerCase().includes(q) ||
           review.agentName.toLowerCase().includes(q),
       );
-    }
-    if (ackFilter === "pending") {
-      list = list.filter((review) => review.acknowledgementStatus === "pending");
     }
     if (criticalOnly) {
       list = list.filter((review) => review.criticalError?.flagged);
@@ -296,13 +305,17 @@ export function QaListPage() {
 
   const emptyMessage = coachingOnly
     ? "No QA evaluations need coaching for this period."
-    : searchQ
-      ? "No QA evaluations match these filters."
-      : agentFilter !== "all"
-        ? "No QA evaluations for this period."
-      : periodType === "weekly"
-        ? "No QA evaluations for this week."
-        : "No QA evaluations for this month.";
+    : ackFilter === "pending"
+      ? "No evaluations are waiting for agent acknowledgement."
+      : ackFilter === "overdue"
+        ? "No overdue agent acknowledgements."
+        : searchQ
+          ? "No QA evaluations match these filters."
+          : agentFilter !== "all"
+            ? "No QA evaluations for this period."
+            : periodType === "weekly"
+              ? "No QA evaluations for this week."
+              : "No QA evaluations for this month.";
 
   if ((isCanonicalAgent || roleKey === "tech_agent") && isSeniorMode) {
     return <Navigate to="/qa" replace />;
@@ -409,6 +422,22 @@ export function QaListPage() {
 
           <section className="space-y-3">
             <SectionHeader title="QA evaluations" />
+            {ackFilter === "pending" ? (
+              <p className="text-sm text-muted-foreground">
+                Showing evaluations pending agent acknowledgement (all periods).{" "}
+                <Link to="/qa" className="font-medium text-primary hover:underline">
+                  Clear filter
+                </Link>
+              </p>
+            ) : null}
+            {ackFilter === "overdue" ? (
+              <p className="text-sm text-muted-foreground">
+                Showing overdue agent acknowledgements.{" "}
+                <Link to="/qa" className="font-medium text-primary hover:underline">
+                  Clear filter
+                </Link>
+              </p>
+            ) : null}
             <Input
               className="h-8 max-w-md"
               placeholder="Search ticket ID, subject, or agent…"
@@ -425,11 +454,11 @@ export function QaListPage() {
                   <tr>
                     <th className="px-3 py-2 font-medium">Ticket</th>
                     <th className="px-3 py-2 font-medium">Ticket date</th>
-                    <th className="px-3 py-2 font-medium">{isSeniorMode ? "Senior Agent" : "Agent"}</th>
-                    <th className="px-3 py-2 font-medium">Query category</th>
+                    <th className="px-3 py-2 font-medium">Agent</th>
                     <th className="px-3 py-2 font-medium">QA score</th>
                     <th className="px-3 py-2 font-medium">Need coaching</th>
                     <th className="px-3 py-2 font-medium">Reviewed by</th>
+                    <th className="px-3 py-2 font-medium">Acknowledge status</th>
                     <th className="w-10 px-2 py-2" aria-label="View" />
                   </tr>
                 </thead>
@@ -445,9 +474,6 @@ export function QaListPage() {
                       </td>
                       <td className="px-3 py-2.5 text-muted-foreground">{review.ticketDate ? formatReviewDate(review.ticketDate) : "N/A"}</td>
                       <td className="px-3 py-2.5">{review.agentName}</td>
-                      <td className="max-w-[10rem] truncate px-3 py-2.5 text-muted-foreground" title={review.queryCategory || undefined}>
-                        {review.queryCategory || "N/A"}
-                      </td>
                       <td className="px-3 py-2.5 tabular-nums font-medium">
                         <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5">
                           <span>
@@ -466,6 +492,9 @@ export function QaListPage() {
                       </td>
                       <td className="px-3 py-2.5 text-muted-foreground">{review.coachingRequired || hasOpenCoaching(review) ? "Yes" : "No"}</td>
                       <td className="px-3 py-2.5 text-muted-foreground">{review.reviewerName}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground">
+                        {formatAcknowledgementStatus(review.acknowledgementStatus)}
+                      </td>
                       <td className="px-2 py-2 text-muted-foreground">
                         <ChevronRight className="size-4" />
                       </td>
@@ -487,7 +516,10 @@ export function QaListPage() {
                     <p className="font-medium">
                       <FreshdeskTicketLink ticketRef={review.ticketRef} /> · {review.agentName}
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">{review.ticketSubject}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {review.ticketDate ? formatReviewDate(review.ticketDate) : "—"} ·{" "}
+                      {formatAcknowledgementStatus(review.acknowledgementStatus)}
+                    </p>
                   </div>
                   <span className="inline-flex flex-col items-end gap-0.5 text-sm font-semibold tabular-nums">
                     <span className="inline-flex items-center gap-1">

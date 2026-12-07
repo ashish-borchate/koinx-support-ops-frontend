@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingBlock, SectionHeader } from "@/components/bits";
+import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -189,11 +190,14 @@ export function CallAnalyticsMyDay({
             {subtitle ? ` · ${subtitle}` : ""} · open callbacks: {formatNumber(d.openCallbacksCount, 0)}
           </p>
         </div>
-        {onOpenMyLogs ? (
-          <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" onClick={onOpenMyLogs}>
-            My Dashboard
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <ExotelAvailabilityToggle />
+          {onOpenMyLogs ? (
+            <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" onClick={onOpenMyLogs}>
+              My Dashboard
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div>

@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import { STALE } from "@/lib/query-client";
+
+type PresenceAgentRow = {
+  hubUserId: string;
+  hubUserName: string;
+  agentPhone: string;
+  deviceOn: boolean;
+};
+
+type AvailabilityResponse = {
+  ok: true;
+  available: boolean;
+  deviceOn: boolean;
+  state: string;
+  stateLabel: string;
+  openCallbacksAssigned: number;
+};
+
+export function ExotelAvailabilityToggle({
+  hubUserId,
+  agentName,
+  agentPhone,
+  compact,
+  className,
+}: {
+  hubUserId?: string;
+  agentName?: string;
+  agentPhone?: string;
+  compact?: boolean;
+  className?: string;
+}) {
+  const { effective, viewAs } = useAuth();
+  const queryClient = useQueryClient();
+  const selfId = effective?.id;
+  const targetId = hubUserId ?? selfId;
+  const forOther = Boolean(hubUserId && hubUserId !== selfId);
+  const readOnly = Boolean(viewAs);
+
+  const mappedPhoneQ = useQuery({
+    queryKey: ["call-analytics-mapped-phone"],
+    queryFn: () =>
+      api<{ canClickToCall: boolean; exotelDeviceOn: boolean | null }>("/api/call-analytics/me/mapped-phone"),
+    enabled: !forOther && Boolean(selfId),
+    staleTime: 30_000,
+  });
+  const teamPresenceQ = useQuery({
+    queryKey: ["call-analytics-presence", "", ""],
+    queryFn: () => api<{ agents: PresenceAgentRow[] }>("/api/call-analytics/presence"),
+    enabled: forOther && Boolean(hubUserId),
+    staleTime: STALE.operational,
+  });
+  const otherAgent = useMemo(
+    () => teamPresenceQ.data?.agents.find((a) => a.hubUserId === hubUserId),
+    [hubUserId, teamPresenceQ.data?.agents],
+  );
+  const deviceOn = forOther ? otherAgent?.deviceOn : mappedPhoneQ.data?.exotelDeviceOn;
+  const hasMap = forOther ? Boolean(otherAgent) : Boolean(mappedPhoneQ.data?.canClickToCall);
+
+  const [optimisticOn, setOptimisticOn] = useState<boolean | null>(null);
+  const shownOn = optimisticOn ?? Boolean(deviceOn);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingAvailable, setPendingAvailable] = useState<boolean | null>(null);
+  const [openCallbacksWarn, setOpenCallbacksWarn] = useState(0);
+
+  useEffect(() => {
+    setOptimisticOn(null);
+  }, [deviceOn]);
+
+  const mutation = useMutation({
+    mutationFn: (available: boolean) =>
+      api<AvailabilityResponse>("/api/call-analytics/presence/availability", {
+        method: "POST",
+        body: JSON.stringify({
+          available,
+          ...(forOther && hubUserId ? { userId: hubUserId } : {}),
+        }),
+      }),
+    onMutate: (available) => {
+      setOptimisticOn(available);
+    },
+    onSuccess: (data) => {
+      setOptimisticOn(null);
+      void queryClient.invalidateQueries({ queryKey: ["call-analytics-presence"] });
+      void queryClient.invalidateQueries({ queryKey: ["call-analytics-mapped-phone"] });
+      void queryClient.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
+      const who = forOther ? agentName || "Agent" : "You";
+      toast.success(
+        forOther
+          ? `${who} is ${data.available ? "online" : "offline"} on Exotel`
+          : data.available
+            ? "You are online on Exotel"
+            : "You are offline on Exotel",
+      );
+    },
+    onError: (error: Error) => {
+      setOptimisticOn(null);
+      toast.error(error.message || "Could not update Exotel availability");
+    },
+  });
+
+  if (!targetId || !hasMap) return null;
+
+  const label = shownOn ? "Online on Exotel" : "Offline on Exotel";
+  const actionLabel = shownOn ? "Go offline" : "Go online";
+
+  const runToggle = (available: boolean) => {
+    if (readOnly || mutation.isPending) return;
+    mutation.mutate(available);
+  };
+
+  const requestToggle = (nextOn: boolean) => {
+    if (readOnly || mutation.isPending) return;
+    if (forOther) {
+      setPendingAvailable(nextOn);
+      setConfirmOpen(true);
+      return;
+    }
+  if (!nextOn) {
+      const count =
+        queryClient.getQueryData<{ openCallbacksCount?: number }>(["call-analytics-my-day"])?.openCallbacksCount ?? 0;
+      if (count > 0) {
+        setOpenCallbacksWarn(count);
+        setPendingAvailable(false);
+        setConfirmOpen(true);
+        return;
+      }
+    }
+    runToggle(nextOn);
+  };
+
+  const confirmBody = () => {
+    if (forOther && pendingAvailable != null) {
+      const name = agentName || agentPhone || "this agent";
+      return pendingAvailable
+        ? `Set ${name} online on Exotel?`
+        : `Set ${name} offline on Exotel?`;
+    }
+    if (openCallbacksWarn > 0) {
+      return `You have ${openCallbacksWarn} open callback${openCallbacksWarn === 1 ? "" : "s"}. Go offline on Exotel anyway?`;
+    }
+    return "";
+  };
+
+  return (
+    <>
+      <div className={cn("flex items-center gap-2", className)}>
+        <Button
+          type="button"
+          size="sm"
+          variant={shownOn ? "secondary" : "outline"}
+          className={cn("h-8", !compact && "min-w-[7.5rem]")}
+          disabled={readOnly || mutation.isPending}
+          onClick={() => requestToggle(!shownOn)}
+        >
+          {mutation.isPending ? "Updating…" : actionLabel}
+        </Button>
+        {!compact ? <span className="text-xs text-muted-foreground">{label}</span> : null}
+      </div>
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          setConfirmOpen(open);
+          if (!open) {
+            setPendingAvailable(null);
+            setOpenCallbacksWarn(0);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{forOther ? "Change Exotel availability" : "Go offline on Exotel?"}</DialogTitle>
+            <DialogDescription>{confirmBody()}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (pendingAvailable != null) runToggle(pendingAvailable);
+                setConfirmOpen(false);
+              }}
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+export function ShellExotelAvailabilityToggle() {
+  const { can } = useAuth();
+  const enabled = can("call_analytics.view_team") || can("call_analytics.view_own");
+  if (!enabled) return null;
+  return <ExotelAvailabilityToggle compact className="hidden sm:flex" />;
+}

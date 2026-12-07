@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/lib/auth";
 import { Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,8 @@ export function CallAnalyticsExotelStatusSheet({
     if (open && initialAgentPhone) setPickPhone(initialAgentPhone);
   }, [open, initialAgentPhone]);
 
+  const { effective } = useAuth();
+  const canToggleOthers = effective?.roleKey === "admin" || effective?.roleKey === "supervisor";
   const listQ = useCallAnalyticsPresence({ enabled: presenceEnabled && open });
   const agentQ = useCallAnalyticsPresence({
     enabled: presenceEnabled && open && Boolean(pickPhone),
@@ -79,7 +82,11 @@ export function CallAnalyticsExotelStatusSheet({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           {listQ.isLoading ? <p className="text-sm text-muted-foreground">Loading presence…</p> : null}
           {listQ.data ? (
-            <ExotelTeamAvailabilityPanel agents={listQ.data.agents} asOf={listQ.data.asOf} />
+            <ExotelTeamAvailabilityPanel
+              agents={listQ.data.agents}
+              asOf={listQ.data.asOf}
+              canToggleOthers={canToggleOthers}
+            />
           ) : null}
 
           <div className="space-y-2 border-t pt-4">

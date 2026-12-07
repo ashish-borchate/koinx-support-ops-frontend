@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
+import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
 
 export type ExotelPresenceState = "on_call" | "available" | "offline";
 
@@ -25,7 +26,13 @@ export type PresenceDaily = {
   secondsAvailable: number;
   secondsOnCall: number;
   secondsOffline: number;
-  segments: Array<{ state: ExotelPresenceState; from: string; to: string | null }>;
+  segments: Array<{
+    state: ExotelPresenceState;
+    from: string;
+    to: string | null;
+    source?: "poll" | "hub";
+    setByName?: string | null;
+  }>;
 };
 
 export type PresencePayload = {
@@ -145,6 +152,7 @@ type TimelineRow = {
   durationSec: number;
   durationLabel: string;
   ongoing: boolean;
+  sourceLabel: string | null;
 };
 
 function buildTimelineRows(
@@ -161,6 +169,8 @@ function buildTimelineRows(
       if (toMs <= dayStart || fromMs >= dayEnd) return null;
       const ongoing = seg.to == null;
       const durationSec = Math.max(0, Math.round((toMs - fromMs) / 1000));
+      const sourceLabel =
+        seg.source === "hub" && seg.setByName ? `Set by ${seg.setByName}` : seg.source === "hub" ? "Set from Hub" : null;
       return {
         state: seg.state,
         label: STATE_LABEL[seg.state],
@@ -171,6 +181,7 @@ function buildTimelineRows(
         durationSec,
         durationLabel: fmtDurationSec(durationSec),
         ongoing,
+        sourceLabel,
       };
     })
     .filter(Boolean)
@@ -204,7 +215,15 @@ export function ExotelPresenceInline({
 }
 
 /** Rich team availability (used in Exotel status sheet). */
-export function ExotelTeamAvailabilityPanel({ agents, asOf }: { agents: PresenceAgent[]; asOf: string }) {
+export function ExotelTeamAvailabilityPanel({
+  agents,
+  asOf,
+  canToggleOthers,
+}: {
+  agents: PresenceAgent[];
+  asOf: string;
+  canToggleOthers?: boolean;
+}) {
   const groups = useMemo(() => {
     const order: ExotelPresenceState[] = ["available", "on_call", "offline"];
     const g = new Map<ExotelPresenceState, PresenceAgent[]>();
@@ -234,6 +253,7 @@ export function ExotelTeamAvailabilityPanel({ agents, asOf }: { agents: Presence
             count={g.items.length}
             cardClass={CARD[g.state]}
             items={g.items}
+            canToggleOthers={canToggleOthers}
           />
         ))}
       </div>
@@ -246,11 +266,13 @@ function TeamStateCard({
   count,
   cardClass,
   items,
+  canToggleOthers,
 }: {
   state: ExotelPresenceState;
   count: number;
   cardClass: string;
   items: PresenceAgent[];
+  canToggleOthers?: boolean;
 }) {
   return (
     <div className={cn("flex h-full min-w-0 flex-col rounded-xl border p-3", cardClass)}>
@@ -264,11 +286,22 @@ function TeamStateCard({
           {items.map((a) => (
             <li
               key={a.hubUserId}
-              className="truncate rounded-md border border-border/50 bg-card/80 px-2 py-1 text-xs shadow-sm"
+              className="flex items-center justify-between gap-2 rounded-md border border-border/50 bg-card/80 px-2 py-1 text-xs shadow-sm"
               title={`${a.hubUserName || a.agentPhone} · ${a.agentPhone} · since ${fmtSinceHm(a.since)}`}
             >
-              <span className="font-medium">{a.hubUserName || a.agentPhone}</span>
-              <span className="text-muted-foreground"> · since {fmtSinceHm(a.since)}</span>
+              <span className="min-w-0 truncate">
+                <span className="font-medium">{a.hubUserName || a.agentPhone}</span>
+                <span className="text-muted-foreground"> · since {fmtSinceHm(a.since)}</span>
+              </span>
+              {canToggleOthers ? (
+                <ExotelAvailabilityToggle
+                  hubUserId={a.hubUserId}
+                  agentName={a.hubUserName}
+                  agentPhone={a.agentPhone}
+                  compact
+                  className="shrink-0"
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -383,6 +416,7 @@ export function ExotelAgentPresenceDay({ daily, asOf }: { daily: PresenceDaily |
                   <th className="px-2 py-1.5 font-semibold">Start</th>
                   <th className="px-2 py-1.5 font-semibold">End</th>
                   <th className="px-2 py-1.5 font-semibold">Duration</th>
+                  <th className="px-2 py-1.5 font-semibold">Source</th>
                 </tr>
               </thead>
               <tbody>
@@ -398,6 +432,7 @@ export function ExotelAgentPresenceDay({ daily, asOf }: { daily: PresenceDaily |
                     <td className="px-2 py-1.5 tabular-nums">{row.startLabel}</td>
                     <td className="px-2 py-1.5 tabular-nums text-muted-foreground">{row.endLabel}</td>
                     <td className="px-2 py-1.5 tabular-nums">{row.durationLabel}</td>
+                    <td className="px-2 py-1.5 text-muted-foreground">{row.sourceLabel ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>

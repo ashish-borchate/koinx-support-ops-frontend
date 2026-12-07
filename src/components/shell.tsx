@@ -38,6 +38,7 @@ import {
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { HubNotificationToasts } from "@/components/hub-notification-toasts";
 import { NotificationBell } from "@/components/notification-bell";
+import { ShellExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
 import { ThemeSwitcher } from "@/components/design/theme-switcher";
 import { useAuth } from "@/lib/auth";
 import { moduleHomePath } from "@/lib/module-nav";
@@ -342,6 +343,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs text-muted-foreground">Support Operations</p>
           </div>
+          <ShellExotelAvailabilityToggle />
           <NotificationBell />
           <AccountMenu />
         </header>

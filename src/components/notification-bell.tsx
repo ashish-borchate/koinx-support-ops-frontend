@@ -6,7 +6,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -69,8 +68,9 @@ export function NotificationBell() {
 
   const count = unreadQ.data?.count ?? 0;
   const grouped = groupNotificationsBySection(recentQ.data?.items ?? []);
+  const activeSections = NOTIFICATION_BELL_SECTIONS.filter((s) => grouped[s.id].length > 0);
   const readOnly = Boolean(viewAs);
-  const hasAny = NOTIFICATION_BELL_SECTIONS.some((s) => grouped[s.id].length > 0);
+  const hasAny = activeSections.length > 0;
 
   async function markRead(id: string) {
     if (readOnly) return;
@@ -103,9 +103,8 @@ export function NotificationBell() {
           <p className="px-3 py-6 text-center text-sm text-muted-foreground">No open notifications.</p>
         ) : (
           <div className="py-1">
-            {NOTIFICATION_BELL_SECTIONS.map((section, sectionIndex) => {
+            {activeSections.map((section, sectionIndex) => {
               const rows = grouped[section.id];
-              if (section.id === "other" && rows.length === 0) return null;
               const visible = rows.slice(0, PER_SECTION);
               const overflow = rows.length - visible.length;
               return (
@@ -128,10 +127,7 @@ export function NotificationBell() {
                       </Link>
                     ) : null}
                   </div>
-                  {visible.length === 0 ? (
-                    <p className="px-3 pb-2 text-xs text-muted-foreground">None open</p>
-                  ) : (
-                    visible.map((row) => (
+                  {visible.map((row) => (
                       <DropdownMenuItem key={row.id} className="flex flex-col items-start gap-1 rounded-none py-2" asChild>
                         <Link
                           to={row.destinationUrl || "/notifications"}
@@ -148,8 +144,7 @@ export function NotificationBell() {
                           <span className="text-[11px] text-muted-foreground">{formatWhen(row.createdAt)}</span>
                         </Link>
                       </DropdownMenuItem>
-                    ))
-                  )}
+                  ))}
                 </div>
               );
             })}

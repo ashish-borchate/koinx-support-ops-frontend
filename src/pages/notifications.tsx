@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { NOTIFICATION_BELL_SECTIONS } from "@/lib/notification-sections";
 
 type NotificationRow = {
   id: string;
@@ -24,12 +25,9 @@ type NotificationRow = {
   relatedAgentId: string | null;
 };
 
-const SECTION_OPTIONS: { value: string; label: string }[] = [
+const SECTION_OPTIONS = [
   { value: "all", label: "All sections" },
-  { value: "callback", label: "Callback" },
-  { value: "product_guides", label: "Product Guides" },
-  { value: "quality_assurance", label: "Quality Assurance" },
-  { value: "other", label: "Other" },
+  ...NOTIFICATION_BELL_SECTIONS.map((s) => ({ value: s.id, label: s.label })),
 ];
 
 export function NotificationsPage() {

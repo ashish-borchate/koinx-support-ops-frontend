@@ -261,7 +261,8 @@ function MyCallbacksPanel({
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Your open missed calls · {formatNumber(agent.openCallbacksCount, 0)} assigned to you · {agent.agentPhone}
+        Your open missed calls (last 24h) · {formatNumber(agent.openCallbacksCount, 0)} assigned to you ·{" "}
+        {agent.agentPhone}
         {agent.agentName && agent.agentName !== agent.agentPhone ? ` · ${agent.agentName}` : ""}
         {(agent.sharedOpenCallbacksCount ?? 0) > 0 ? (
           <>
@@ -411,9 +412,9 @@ function TeamCallbacksPanel({
     <div className="space-y-3">
       <TeamQueueNav value={queue} onChange={setQueue} ivrCount={ivrCount} agentCount={agentCount} />
       <p className="text-xs text-muted-foreground">
-        {queueHint} Showing {formatNumber(items.length, 0)} of{" "}
+        {queueHint} Last 24 hours only · showing {formatNumber(items.length, 0)} of{" "}
         {formatNumber(queue === "ivr" ? ivrCount : agentCount, 0)} open ·{" "}
-        {formatNumber(allRows.length, 0)} total team queue.
+        {formatNumber(allRows.length, 0)} in window.
       </p>
       {items.length ? (
         <div className="overflow-auto">

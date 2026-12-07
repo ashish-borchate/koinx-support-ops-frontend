@@ -567,7 +567,10 @@ export function CallAnalyticsPage() {
     const directions = new Set<string>();
     for (const r of drillItems) {
       statuses.add(drillRecordStatus(r));
-      if (r.agentPhone) agents.set(r.agentPhone, r.agentName?.trim() || r.agentPhone);
+      if (r.agentPhone) {
+        const label = r.agentName?.trim();
+        agents.set(r.agentPhone, label ? `${label} · ${r.agentPhone}` : r.agentPhone);
+      }
       directions.add(r.direction.toLowerCase());
     }
     return {
@@ -775,7 +778,20 @@ export function CallAnalyticsPage() {
                         <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs">
                           {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                         </td>
-                        <td className="px-3 py-2">{r.agentName ?? "—"}</td>
+                        <td className="px-3 py-2">
+                          {r.agentName ? (
+                            <div>
+                              <div className="font-medium">{r.agentName}</div>
+                              {r.agentPhone ? (
+                                <div className="text-xs text-muted-foreground tabular-nums">{r.agentPhone}</div>
+                              ) : null}
+                            </div>
+                          ) : r.agentPhone ? (
+                            <span className="tabular-nums">{r.agentPhone}</span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                         <td className="px-3 py-2">
                           <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
                         </td>
@@ -1266,7 +1282,20 @@ export function CallAnalyticsPage() {
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">
                         {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                       </td>
-                      <td className="px-3 py-2">{r.agentName ?? "—"}</td>
+                      <td className="px-3 py-2">
+                        {r.agentName ? (
+                          <div>
+                            <div className="font-medium">{r.agentName}</div>
+                            {r.agentPhone ? (
+                              <div className="text-xs text-muted-foreground tabular-nums">{r.agentPhone}</div>
+                            ) : null}
+                          </div>
+                        ) : r.agentPhone ? (
+                          <span className="tabular-nums">{r.agentPhone}</span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
                       </td>

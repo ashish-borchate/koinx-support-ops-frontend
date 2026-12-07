@@ -70,6 +70,7 @@ type TeamMetrics = {
   ivrAbandoned: number;
   ivrCallbacks: number;
   callbacksDone: number;
+  customerReconnected: number;
   openCallbacks: number;
   teamCallbackRate: number | null;
   avgTimeToCallbackSec: number | null;
@@ -1120,10 +1121,25 @@ export function CallAnalyticsPage() {
               />
               <MetricCard label="Missed calls" value={formatNumber(team.missed, 0)} trend={team.trends?.missed} definition="Inbound missed-call rows attributed to an agent." formula="count(missed-call)" onDrill={() => openDrill("team_missed", "Missed calls")} />
               <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} trend={team.trends?.openCallbacks} definition="Missed, after-hours, and IVR-drop items not yet closed." formula="teamCallback=false (IVR: one per customer/day)" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
-              <MetricCard label="Callbacks done" value={formatNumber(team.callbacksDone, 0)} trend={team.trends?.callbacksDone} definition="Queue items closed same day (missed, after-hours, IVR drop)." formula="teamCallback=true" onDrill={() => openDrill("team_callbacks_done", "Callbacks done")} />
+              <MetricCard
+                label="Callbacks done"
+                value={formatNumber(team.callbacksDone, 0)}
+                trend={team.trends?.callbacksDone}
+                definition="Queue items closed by outbound callback. Excludes cases where the customer called back and connected."
+                formula="teamCallback AND outbound closure"
+                onDrill={() => openDrill("team_callbacks_done", "Callbacks done")}
+              />
+              <MetricCard
+                label="Resolved by customer call-back"
+                value={formatNumber(team.customerReconnected ?? 0, 0)}
+                trend={team.trends?.customerReconnected}
+                definition="Open queue items closed when the customer called back inbound (≥20s talk) to a mapped agent."
+                formula="closure=customer_reconnected"
+                onDrill={() => openDrill("team_customer_reconnected", "Resolved by customer call-back")}
+              />
               <MetricCard label="Inbound answer rate" value={fmtRate(team.inboundAnswerRate)} trend={team.trends?.inboundAnswerRate} definition="Answered inbound vs agent missed inbound." formula="answered inbound / (answered + missed)" />
               <MetricCard label="Outbound answer rate" value={fmtRate(team.outboundConnectRate)} trend={team.trends?.outboundConnectRate} definition="Outbound calls that connected with conversation." formula="connected outbound / outbound" onDrill={() => openDrill("team_outbound_connected", "Outbound connected")} />
-              <MetricCard label="Avg time to callback" value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"} trend={team.trends?.avgTimeToCallbackSec} definition="Average minutes from queue item to closing outbound." formula="avg(timeToCallbackSec)" />
+              <MetricCard label="Avg time to callback" value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"} trend={team.trends?.avgTimeToCallbackSec} definition="Average time from queue item to closing outbound. Excludes customer call-back closures." formula="avg(timeToCallbackSec), outbound closure only" />
               <MetricCard label="Avg talk time" value={team.avgTalkTimeSec != null ? fmtDuration(team.avgTalkTimeSec) : "—"} trend={team.trends?.avgTalkTimeSec} definition="Average conversation length on connected calls only." formula="sum(talk) / count(connected)" onDrill={() => openDrill("team_avg_talk_time", "Connected calls")} />
             </div>
           </section>
@@ -1246,11 +1262,11 @@ export function CallAnalyticsPage() {
                   <MetricCard label="Outbound calls" value={formatNumber(selectedAgent.outbound, 0)} trend={selectedAgent.trends?.outbound} definition="Outbound placed by the agent." formula="count(outbound)" onDrill={() => openDrill("agent_outbound", "Outbound calls", { agentPhone: selectedAgent.agentPhone })} />
                   <MetricCard label="Missed calls" value={formatNumber(selectedAgent.missed, 0)} trend={selectedAgent.trends?.missed} definition="Inbound missed-call rows for this agent." formula="count(inbound missed-call for agent)" onDrill={() => openDrill("agent_missed", "Missed calls", { agentPhone: selectedAgent.agentPhone })} />
                   <MetricCard label="Open callbacks" value={formatNumber(selectedAgent.openCallbacks, 0)} trend={selectedAgent.trends?.openCallbacks} definition="Agent's missed calls still open." formula="missed AND teamCallback=false" onDrill={() => openDrill("agent_open_callbacks", "Open callbacks", { agentPhone: selectedAgent.agentPhone })} alert={selectedAgent.openCallbacks > 0} />
-                  <MetricCard label="Callbacks done" value={formatNumber(selectedAgent.callbacksByAgent, 0)} trend={selectedAgent.trends?.callbacksByAgent} definition="Misses where this agent earned callback credit." formula="agentCallback=true" onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Callbacks done" value={formatNumber(selectedAgent.callbacksByAgent, 0)} trend={selectedAgent.trends?.callbacksByAgent} definition="Misses where this agent earned callback credit via outbound dial-back. Excludes customer call-back resolutions." formula="agentCallback AND outbound closure" onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: selectedAgent.agentPhone })} />
                   <MetricCard label="Inbound answer rate" value={fmtRate(selectedAgent.inboundAnswerRate)} trend={selectedAgent.trends?.inboundAnswerRate} definition="Answered vs received inbound." formula="answered / received" />
                   <MetricCard label="Outbound answer rate" value={fmtRate(selectedAgent.outboundConnectRate)} trend={selectedAgent.trends?.outboundConnectRate} definition="Outbound that connected." formula="connected outbound / outbound" onDrill={() => openDrill("agent_outbound_connected", "Outbound connected", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Missed closed by teammate" value={formatNumber(selectedAgent.missedClosedByTeammate, 0)} trend={selectedAgent.trends?.missedClosedByTeammate} definition="Your miss closed by another agent same day." formula="teamCallback AND NOT agentCallback" onDrill={() => openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Avg time to callback" value={selectedAgent.avgTimeToCallbackSec != null ? fmtDuration(selectedAgent.avgTimeToCallbackSec) : "—"} trend={selectedAgent.trends?.avgTimeToCallbackSec} definition="Average time from miss to agent's closing outbound." formula="avg(timeToCallbackSec)" />
+                  <MetricCard label="Missed closed by teammate" value={formatNumber(selectedAgent.missedClosedByTeammate, 0)} trend={selectedAgent.trends?.missedClosedByTeammate} definition="Your miss closed by another agent's outbound callback (not customer call-back)." formula="teamCallback AND outbound AND NOT agentCallback" onDrill={() => openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Avg time to callback" value={selectedAgent.avgTimeToCallbackSec != null ? fmtDuration(selectedAgent.avgTimeToCallbackSec) : "—"} trend={selectedAgent.trends?.avgTimeToCallbackSec} definition="Average time from miss to this agent's closing outbound. Excludes customer call-back closures." formula="avg(timeToCallbackSec), outbound only" />
                   <MetricCard label="Avg talk time" value={selectedAgent.avgTalkTimeSec != null ? fmtDuration(selectedAgent.avgTalkTimeSec) : "—"} trend={selectedAgent.trends?.avgTalkTimeSec} definition="Average on connected calls." formula="sum(talk)/connected" onDrill={() => openDrill("agent_avg_talk_time", "Connected calls", { agentPhone: selectedAgent.agentPhone })} />
                   <MetricCard
                     label="Short calls"

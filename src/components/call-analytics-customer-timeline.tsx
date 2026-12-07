@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
+import { formatCallRecordOutcomeLabel } from "@/lib/call-record-outcome";
 
 type TimelinePayload = {
   customerPhone: string;
@@ -32,6 +33,9 @@ type TimelinePayload = {
     canDial: boolean;
     hubAgentId: string | null;
     agentPhone: string | null;
+    callbackClosureType?: string | null;
+    callbackResolvedAgentName?: string | null;
+    callbackAt?: string | null;
   }>;
   callbacks: Array<{
     exotelId: string;
@@ -83,7 +87,14 @@ function shortDir(direction: string) {
   return direction.slice(0, 3);
 }
 
-function shortOutcome(status: string, outcome: string): string {
+function shortOutcome(
+  status: string,
+  outcome: string,
+  extra?: { callbackClosureType?: string | null; callbackResolvedAgentName?: string | null; callbackAt?: string | null },
+): string {
+  if (outcome === "missed_by_agent" && extra?.callbackClosureType === "customer_reconnected") {
+    return formatCallRecordOutcomeLabel({ outcome, status, ...extra });
+  }
   const raw = (status || outcome || "").trim();
   if (!raw) return "—";
   const lower = raw.toLowerCase().replace(/_/g, " ");
@@ -233,7 +244,7 @@ function TimelineBody({
                     {c.agentName ?? "—"}
                   </td>
                   <td className="px-1 py-1.5 text-xs leading-snug" title={c.status || c.outcome}>
-                    {shortOutcome(c.status, c.outcome)}
+                    {shortOutcome(c.status, c.outcome, c)}
                   </td>
                   <td className="px-1.5 py-1.5 text-xs tabular-nums">{fmtDuration(c.talkTimeSec)}</td>
                   <td className="px-1 py-1.5">

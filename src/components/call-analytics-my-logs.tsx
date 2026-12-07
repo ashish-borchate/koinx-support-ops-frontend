@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
+import { formatCallRecordOutcomeLabel } from "@/lib/call-record-outcome";
 
 type LogRow = {
   id: string;
@@ -22,6 +23,9 @@ type LogRow = {
   startAt: string;
   recordingUrl: string | null;
   teamCallback: boolean;
+  callbackClosureType?: string | null;
+  callbackResolvedAgentName?: string | null;
+  callbackAt?: string | null;
   canDial: boolean;
 };
 
@@ -33,8 +37,7 @@ function fmtDuration(sec: number) {
 }
 
 function outcomeLabel(r: LogRow) {
-  if (r.status) return r.status;
-  return r.outcome.replace(/_/g, " ");
+  return formatCallRecordOutcomeLabel(r);
 }
 
 export function CallAnalyticsMyLogs({

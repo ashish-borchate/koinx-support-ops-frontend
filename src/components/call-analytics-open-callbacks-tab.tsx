@@ -14,6 +14,7 @@ import { STALE } from "@/lib/query-client";
 export type OpenCallbackRow = {
   id: string;
   exotelId?: string;
+  outcome?: string;
   agentName: string | null;
   customerPhone: string;
   startAt: string;
@@ -107,6 +108,56 @@ function CallbackActions({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+type TeamQueueFilter = "ivr" | "agent";
+
+function isIvrQueueRow(r: OpenCallbackRow): boolean {
+  if (r.ivrDrop) return true;
+  return r.outcome === "ivr_callback" || r.outcome === "after_hours_callback";
+}
+
+function isAgentQueueRow(r: OpenCallbackRow): boolean {
+  return r.outcome === "missed_by_agent";
+}
+
+function TeamQueueNav({
+  value,
+  onChange,
+  ivrCount,
+  agentCount,
+}: {
+  value: TeamQueueFilter;
+  onChange: (v: TeamQueueFilter) => void;
+  ivrCount: number;
+  agentCount: number;
+}) {
+  return (
+    <nav className="flex flex-wrap gap-1.5" aria-label="Team callback queue type">
+      {(
+        [
+          { id: "ivr" as const, label: "IVR drops", count: ivrCount },
+          { id: "agent" as const, label: "Agent drops", count: agentCount },
+        ] as const
+      ).map((mode) => (
+        <button
+          key={mode.id}
+          type="button"
+          aria-pressed={value === mode.id}
+          onClick={() => onChange(mode.id)}
+          className={cn(
+            "rounded-lg border px-3 py-1.5 text-sm font-medium motion-safe:transition-colors",
+            value === mode.id
+              ? "border-primary bg-primary/10 text-primary"
+              : "border-border text-muted-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-foreground",
+          )}
+        >
+          {mode.label}
+          <span className="ml-1.5 tabular-nums text-xs font-normal opacity-80">({formatNumber(mode.count, 0)})</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -315,6 +366,7 @@ function TeamCallbacksPanel({
   onOpenCustomerTimeline: (phone: string) => void;
 }) {
   const [contextExotelId, setContextExotelId] = useState<string | null>(null);
+  const [queue, setQueue] = useState<TeamQueueFilter>("ivr");
 
   const q = useQuery({
     queryKey: ["call-analytics-supervisor-open"],
@@ -325,35 +377,53 @@ function TeamCallbacksPanel({
   const searchTrim = search.trim().toLowerCase();
   const searchDigits = searchTrim.replace(/\D/g, "");
 
+  const allRows = q.data?.items ?? [];
+
+  const { ivrCount, agentCount } = useMemo(
+    () => ({
+      ivrCount: allRows.filter(isIvrQueueRow).length,
+      agentCount: allRows.filter(isAgentQueueRow).length,
+    }),
+    [allRows],
+  );
+
   const items = useMemo(() => {
-    const rows = q.data?.items ?? [];
-    if (searchTrim.length < 2) return rows;
-    return rows.filter((r) => {
+    const queueRows = allRows.filter((r) => (queue === "ivr" ? isIvrQueueRow(r) : isAgentQueueRow(r)));
+    if (searchTrim.length < 2) return queueRows;
+    return queueRows.filter((r) => {
       const agent = (r.agentName ?? "").toLowerCase();
       const phone = r.customerPhone.toLowerCase();
       const phoneDigits = phone.replace(/\D/g, "");
       if (searchDigits.length >= 4 && phoneDigits.includes(searchDigits)) return true;
       return agent.includes(searchTrim) || phone.includes(searchTrim);
     });
-  }, [q.data?.items, searchDigits, searchTrim]);
+  }, [allRows, queue, searchDigits, searchTrim]);
 
   if (q.isLoading) return <LoadingBlock label="Loading team callbacks…" />;
   if (q.isError) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
 
+  const queueHint =
+    queue === "ivr"
+      ? "IVR drops and after-hours inbound queue (no assigned agent miss)."
+      : "Inbound missed by a mapped agent (late / still call back).";
+
   return (
     <div className="space-y-3">
+      <TeamQueueNav value={queue} onChange={setQueue} ivrCount={ivrCount} agentCount={agentCount} />
       <p className="text-xs text-muted-foreground">
-        All agents — missed calls, after-hours, and IVR drops not yet closed ({formatNumber(q.data?.items.length ?? 0, 0)}{" "}
-        open).
+        {queueHint} Showing {formatNumber(items.length, 0)} of{" "}
+        {formatNumber(queue === "ivr" ? ivrCount : agentCount, 0)} open ·{" "}
+        {formatNumber(allRows.length, 0)} total team queue.
       </p>
       {items.length ? (
         <div className="overflow-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
-                <th className="px-2 py-2">Agent</th>
+                {queue === "agent" ? <th className="px-2 py-2">Agent</th> : null}
                 <th className="px-2 py-2">Customer</th>
                 <th className="px-2 py-2">Missed (IST)</th>
+                {queue === "ivr" ? <th className="px-2 py-2">Queue</th> : null}
                 <th className="px-2 py-2">Callback</th>
                 <th className="px-2 py-2">Age</th>
                 <th className="px-2 py-2">Actions</th>
@@ -365,17 +435,21 @@ function TeamCallbacksPanel({
                   <tr
                     className={cn(
                       "border-b border-border/40",
-                      (r.afterHours || r.ivrDrop) && "bg-sky-500/10",
-                      r.overdue24h && "bg-destructive/10 text-destructive",
+                      queue === "ivr" && "bg-sky-500/10",
+                      queue === "agent" && r.overdue24h && "bg-destructive/10 text-destructive",
+                      queue === "agent" && !r.overdue24h && r.late && "bg-amber-500/5",
                     )}
                   >
-                    <td className="px-2 py-2">{r.agentName ?? "—"}</td>
+                    {queue === "agent" ? <td className="px-2 py-2">{r.agentName ?? "—"}</td> : null}
                     <td className="px-2 py-2">
                       <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={onOpenCustomerTimeline} />
                     </td>
                     <td className="px-2 py-2 text-xs tabular-nums">
                       {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                     </td>
+                    {queue === "ivr" ? (
+                      <td className="px-2 py-2 text-xs">{r.afterHoursLabel ?? "IVR drop"}</td>
+                    ) : null}
                     <td className="px-2 py-2">
                       <CallbackStatusBadge
                         lateLabel={r.lateLabel}
@@ -398,7 +472,7 @@ function TeamCallbacksPanel({
                   </tr>
                   {r.exotelId && contextExotelId === r.exotelId ? (
                     <tr>
-                      <td colSpan={6} className="px-2 pb-2">
+                      <td colSpan={queue === "agent" ? 6 : 6} className="px-2 pb-2">
                         <CallbackContextPanel exotelId={r.exotelId} open />
                       </td>
                     </tr>
@@ -410,14 +484,13 @@ function TeamCallbacksPanel({
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {searchTrim.length >= 2 ? "No open callbacks match your search." : "No open callbacks across the team."}
+          {searchTrim.length >= 2
+            ? "No rows match your search in this queue."
+            : queue === "ivr"
+              ? "No open IVR or after-hours callbacks."
+              : "No open agent-drop callbacks."}
         </p>
       )}
-      {searchTrim.length >= 2 && items.length > 0 && q.data?.items.length ? (
-        <p className="text-xs text-muted-foreground">
-          Showing {items.length} of {q.data.items.length} team callbacks.
-        </p>
-      ) : null}
     </div>
   );
 }

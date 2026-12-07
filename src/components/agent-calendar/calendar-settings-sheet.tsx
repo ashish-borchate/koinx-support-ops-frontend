@@ -39,6 +39,7 @@ type Props = {
   onScheduleAgentChange: (id: string) => void;
   weeklyOffs: { effectiveFromIst: string; dayOfWeek: number; note: string }[];
   shifts: { effectiveFromIst: string; startTimeIst: string; endTimeIst: string; name: string }[];
+  currentShift: { effectiveFromIst: string; startTimeIst: string; endTimeIst: string; name: string } | null;
   rangeFrom: string;
   rangeTo: string;
   readOnly: boolean;
@@ -89,6 +90,7 @@ export function CalendarSettingsSheet({
   onScheduleAgentChange,
   weeklyOffs,
   shifts,
+  currentShift,
   rangeFrom,
   rangeTo,
   readOnly,
@@ -110,7 +112,10 @@ export function CalendarSettingsSheet({
   const [editingHolidayDate, setEditingHolidayDate] = useState<string | null>(null);
 
   const activeWeekly = useMemo(() => latestEffectiveBucket(weeklyOffs), [weeklyOffs]);
-  const activeShift = useMemo(() => latestEffectiveBucket(shifts)[0] ?? null, [shifts]);
+  const activeShift = useMemo(
+    () => currentShift ?? latestEffectiveBucket(shifts)[0] ?? null,
+    [currentShift, shifts],
+  );
 
   const scheduleTab = tab === "weekly-off" || tab === "shift";
 
@@ -131,6 +136,14 @@ export function CalendarSettingsSheet({
     setShiftEditing(false);
     resetShiftForm();
   }, [scheduleAgentId]);
+
+  useEffect(() => {
+    if (!shiftEditing || !activeShift) return;
+    setShiftFrom(activeShift.effectiveFromIst);
+    setShiftStart(activeShift.startTimeIst);
+    setShiftEnd(activeShift.endTimeIst);
+    setShiftName(activeShift.name ?? "");
+  }, [shiftEditing, activeShift]);
 
   const holidaysQ = useQuery({
     queryKey: ["agent-calendar-holidays", rangeFrom, rangeTo],

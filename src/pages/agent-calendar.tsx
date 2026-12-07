@@ -71,6 +71,7 @@ type CalendarPayload = {
   canManage: boolean;
   canRequestLeave: boolean;
   currentShiftDisplay: string | null;
+  currentShift: { effectiveFromIst: string; startTimeIst: string; endTimeIst: string; name: string } | null;
   todayIst: string;
 };
 
@@ -871,6 +872,7 @@ export function AgentCalendarPage() {
           onScheduleAgentChange={setScheduleAgentId}
           weeklyOffs={scheduleQ.data?.weeklyOffs ?? []}
           shifts={scheduleQ.data?.shifts ?? []}
+          currentShift={scheduleQ.data?.currentShift ?? null}
           rangeFrom={start}
           rangeTo={end}
           readOnly={readOnly}

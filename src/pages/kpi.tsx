@@ -17,7 +17,15 @@ import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DataTableShell, Empty, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
+import {
+  DataRefreshShell,
+  DataTableShell,
+  Empty,
+  ErrorBlock,
+  LoadingBlock,
+  PageHeader,
+  SectionHeader,
+} from "@/components/bits";
 import { api, download } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
@@ -707,6 +715,7 @@ export function KpiPage() {
     query.data && kpiPayloadMatchesSelection(query.data, periodType, week, month),
   );
   const showPeriodLoading = !periodSynced && (query.isLoading || query.isFetching);
+  const kpiRefreshing = periodSynced && query.isFetching;
 
   const selectedRecord = useMemo(() => {
     if (!query.data || !periodSynced) return null;
@@ -890,6 +899,7 @@ export function KpiPage() {
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
 
       {query.data && periodSynced ? (
+        <DataRefreshShell refreshing={kpiRefreshing} label="Updating KPI data…" banner bannerLabel="Refreshing KPI data — please wait…">
         <>
           {periodType === "weekly" ? (
             <p className="text-xs text-muted-foreground">
@@ -1043,6 +1053,7 @@ export function KpiPage() {
             )
           ) : null}
         </>
+        </DataRefreshShell>
       ) : null}
 
       {addOpen && query.data ? (

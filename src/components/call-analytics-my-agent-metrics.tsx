@@ -1,4 +1,4 @@
-import { LoadingBlock, SectionHeader } from "@/components/bits";
+import { DataRefreshShell, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallAnalyticsMetricCard, type MetricTrend } from "@/components/call-analytics-metric-card";
 import { formatNumber } from "@/lib/format";
 
@@ -49,12 +49,14 @@ function LiveTodayMetricsHeader({ phone }: { phone: string }) {
 export function CallAnalyticsMyAgentMetrics({
   agent,
   loading,
+  refreshing,
   rangeLabel,
   onDrill,
   liveTodayPhone,
 }: {
   agent: MyDashboardAgentMetrics | null;
   loading: boolean;
+  refreshing?: boolean;
   rangeLabel: string;
   onDrill?: DrillFn;
   /** When set, replaces the "My call metrics" title with the green Live Today pill + number. */
@@ -63,6 +65,7 @@ export function CallAnalyticsMyAgentMetrics({
   if (loading) return <LoadingBlock label="Loading your call metrics…" />;
 
   return (
+    <DataRefreshShell refreshing={Boolean(refreshing)} label="Updating your metrics…">
     <section className="space-y-3 rounded-lg border bg-card p-4">
       {liveTodayPhone ? (
         <LiveTodayMetricsHeader phone={liveTodayPhone} />
@@ -206,5 +209,6 @@ export function CallAnalyticsMyAgentMetrics({
         </div>
       )}
     </section>
+    </DataRefreshShell>
   );
 }

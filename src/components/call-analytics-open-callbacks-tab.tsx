@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { LoadingBlock, SectionHeader } from "@/components/bits";
+import { DataRefreshShell, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
 import { Button } from "@/components/ui/button";
@@ -256,6 +256,8 @@ function MyCallbacksPanel({
 
   if (q.isLoading) return <LoadingBlock label="Loading your callbacks…" />;
 
+  const agentRefreshing = Boolean(q.data) && q.isFetching;
+
   const agent = q.data?.mode === "agent" ? q.data : null;
 
   if (!agent) {
@@ -267,6 +269,7 @@ function MyCallbacksPanel({
   }
 
   return (
+    <DataRefreshShell refreshing={agentRefreshing} label="Refreshing callbacks…">
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         Your open missed calls (last 24h) · {formatNumber(agent.openCallbacksCount, 0)} assigned to you ·{" "}
@@ -356,6 +359,7 @@ function MyCallbacksPanel({
         </p>
       )}
     </div>
+    </DataRefreshShell>
   );
 }
 
@@ -416,6 +420,8 @@ function TeamCallbacksPanel({
   if (q.isLoading) return <LoadingBlock label="Loading team callbacks…" />;
   if (q.isError) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
 
+  const teamRefreshing = Boolean(q.data) && q.isFetching;
+
   const queueHint =
     queue === "ivr"
       ? "In-hours IVR hang-ups queued for callback."
@@ -427,6 +433,7 @@ function TeamCallbacksPanel({
     queue === "ivr" ? ivrCount : queue === "outside_shift" ? outsideCount : agentCount;
 
   return (
+    <DataRefreshShell refreshing={teamRefreshing} label="Refreshing team callbacks…">
     <div className="space-y-3">
       <TeamQueueNav
         value={queue}
@@ -521,6 +528,7 @@ function TeamCallbacksPanel({
         </p>
       )}
     </div>
+    </DataRefreshShell>
   );
 }
 

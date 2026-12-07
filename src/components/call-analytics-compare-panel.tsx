@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, GitCompare, Users, User } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ErrorBlock, LoadingBlock } from "@/components/bits";
+import { DataRefreshShell, ErrorBlock, LoadingBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -356,6 +356,7 @@ export function CallAnalyticsCompareSheet({
   const team = metricsQ.data?.team;
   const agents = metricsQ.data?.agents ?? [];
   const loading = metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data);
+  const metricsRefreshing = Boolean(metricsQ.data) && metricsQ.isFetching && !loading;
   const errorMessage = metricsQ.isError ? (metricsQ.error as Error).message : null;
 
   useEffect(() => {
@@ -517,6 +518,7 @@ export function CallAnalyticsCompareSheet({
           {errorMessage ? <ErrorBlock message={errorMessage} /> : null}
 
           {team && tableRows.length && !loading ? (
+            <DataRefreshShell refreshing={metricsRefreshing} label="Updating comparison…" compactOverlay>
             <>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <CompareColumnCard
@@ -587,6 +589,7 @@ export function CallAnalyticsCompareSheet({
                 ))}
               </ul>
             </>
+            </DataRefreshShell>
           ) : !loading && !errorMessage ? (
             <p className="text-sm text-muted-foreground">
               No metrics for this period. Pick another range above or upload CDR.

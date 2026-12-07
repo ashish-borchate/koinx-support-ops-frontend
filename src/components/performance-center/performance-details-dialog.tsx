@@ -1,3 +1,4 @@
+import { DataRefreshOverlay } from "@/components/bits";
 import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -76,11 +77,7 @@ export function PerformanceDetailsDialog({
         </div>
 
         <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {isFetching ? (
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 bg-primary/20">
-              <div className="h-full w-1/3 animate-pulse bg-primary/60" />
-            </div>
-          ) : null}
+          <DataRefreshOverlay active={isFetching && Boolean(data)} label="Updating details…" compact />
           {isLoading && !data ? (
             <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden />

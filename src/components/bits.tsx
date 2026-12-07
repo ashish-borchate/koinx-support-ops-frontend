@@ -14,6 +14,7 @@ export { DataTableShell } from "@/components/design/data-table-shell";
 export { ModuleSubnav } from "@/components/design/module-subnav";
 export { DetailSection } from "@/components/design/detail-section";
 export { ActivityTimeline } from "@/components/design/activity-timeline";
+export { DataRefreshBanner, DataRefreshOverlay, DataRefreshShell } from "@/components/design/data-refresh-overlay";
 
 export function SourceBadge({ metric }: { metric?: Metric | null }) {
   const label = sourceLabel(metric);

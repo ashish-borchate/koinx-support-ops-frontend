@@ -21,6 +21,7 @@ import { STALE } from "@/lib/query-client";
 import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
 import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
 import { Button } from "@/components/ui/button";
+import { DataRefreshShell } from "@/components/bits";
 
 type HistoricalPreset = Exclude<CallAnalyticsDatePreset, "today">;
 
@@ -135,9 +136,15 @@ export function CallAnalyticsMyDashboard({
     Boolean(mappedPhone) &&
     (todayMetricsQ.isLoading || (todayMetricsQ.isFetching && !todayMetricsQ.data));
 
+  const liveMetricsRefreshing =
+    Boolean(mappedPhone) && Boolean(todayMetricsQ.data) && todayMetricsQ.isFetching && !liveMetricsLoading;
+
   const histMetricsLoading =
     Boolean(mappedPhone) &&
     (histMetricsQ.isLoading || (histMetricsQ.isFetching && !histMetricsQ.data));
+
+  const histMetricsRefreshing =
+    Boolean(mappedPhone) && Boolean(histMetricsQ.data) && histMetricsQ.isFetching && !histMetricsLoading;
 
   return (
     <div className="space-y-6">
@@ -179,6 +186,7 @@ export function CallAnalyticsMyDashboard({
           <CallAnalyticsMyAgentMetrics
             agent={liveAgent}
             loading={liveMetricsLoading || myAgentMetricsLoading}
+            refreshing={liveMetricsRefreshing}
             rangeLabel={`Today (${today})`}
             liveTodayPhone={mappedPhone}
             onDrill={onDrill}
@@ -217,14 +225,17 @@ export function CallAnalyticsMyDashboard({
           <CallAnalyticsMyAgentMetrics
             agent={histAgent}
             loading={histMetricsLoading}
+            refreshing={histMetricsRefreshing}
             rangeLabel={rangeLabel(histRange.from, histRange.to)}
             onDrill={onDrill}
           />
+          <DataRefreshShell refreshing={histMetricsRefreshing} label="Updating charts…">
           <CallAnalyticsCharts
             charts={histMetricsQ.data?.charts}
             onDrill={(key, title, extra) => onDrill?.(key, title, extra)}
             agentPhone={mappedPhone ?? undefined}
           />
+          </DataRefreshShell>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-foreground">Call logs</p>
             <Button

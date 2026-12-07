@@ -13,7 +13,7 @@ import {
   CallAnalyticsCompareRecordsButton,
   CallAnalyticsCompareSheet,
 } from "@/components/call-analytics-compare-panel";
-import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
+import { DataRefreshBanner, DataRefreshShell, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
 import {
   CallAnalyticsAgentMappingsDialog,
@@ -411,6 +411,9 @@ export function CallAnalyticsPage() {
 
   const metricsInitialLoading =
     mainTab !== "my_dashboard" && (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
+
+  const metricsRefreshing =
+    mainTab !== "my_dashboard" && Boolean(metricsQ.data) && metricsQ.isFetching && !metricsInitialLoading;
 
   const myDashboardAgent = useMemo(() => {
     if (!mappedPhone) return null;
@@ -850,13 +853,14 @@ export function CallAnalyticsPage() {
           ))}
         </nav>
 
-        {metricsQ.isFetching && metricsQ.data ? (
-          <p className="text-xs font-medium text-muted-foreground motion-safe:animate-pulse">Updating metrics…</p>
+        {metricsRefreshing ? (
+          <DataRefreshBanner active label="Updating metrics — please wait…" />
         ) : null}
         {metricsInitialLoading ? <LoadingBlock label="Loading call analytics…" /> : null}
         {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
 
         <TabsContent value="team" className="mt-4 space-y-4">
+      <DataRefreshShell refreshing={metricsRefreshing} label="Updating metrics…">
       {!metricsInitialLoading && team ? (
         <>
           <section className="space-y-3">
@@ -939,9 +943,11 @@ export function CallAnalyticsPage() {
       ) : !metricsInitialLoading ? (
         <p className="text-sm text-muted-foreground">No team metrics for this range.</p>
       ) : null}
+      </DataRefreshShell>
         </TabsContent>
 
         <TabsContent value="agent" className="mt-4 space-y-4">
+          <DataRefreshShell refreshing={metricsRefreshing} label="Updating metrics…">
           {!metricsInitialLoading ? (
             <>
           <div className="flex flex-wrap items-center gap-2">
@@ -1113,6 +1119,7 @@ export function CallAnalyticsPage() {
           ) : (
             <LoadingBlock label="Loading call analytics…" />
           )}
+          </DataRefreshShell>
         </TabsContent>
 
         <TabsContent value="my_dashboard" className="mt-4">
@@ -1279,7 +1286,12 @@ export function CallAnalyticsPage() {
               ) : null}
             </div>
           ) : null}
-          <div className="min-h-0 flex-1 overflow-auto">
+          <DataRefreshShell
+            className="min-h-0 flex-1 overflow-auto"
+            refreshing={Boolean(drillQ.data) && drillQ.isFetching}
+            label="Loading records…"
+            compactOverlay
+          >
             {drillQ.data ? (
               <table className="w-full text-sm">
                 <thead>
@@ -1362,7 +1374,7 @@ export function CallAnalyticsPage() {
                 </tbody>
               </table>
             ) : null}
-          </div>
+          </DataRefreshShell>
         </DialogContent>
       </Dialog>
 

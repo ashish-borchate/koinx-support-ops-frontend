@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DateRangeDialog } from "@/components/date-range-dialog";
-import { Empty, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
+import {
+  DataRefreshBanner,
+  DataRefreshOverlay,
+  Empty,
+  ErrorBlock,
+  LoadingBlock,
+  PageHeader,
+  SectionHeader,
+} from "@/components/bits";
 import { AgentPerformanceView } from "@/components/performance-center/agent-performance-view";
 import {
   PERFORMANCE_CENTER_WEEKLY_REVIEWS_ENABLED,
@@ -309,9 +317,14 @@ export function PerformanceCenterPage() {
       />
 
       {teamQ.isFetching || agentQ.isFetching ? (
-        <div className="h-0.5 w-full overflow-hidden rounded-full bg-muted">
-          <div className="h-full w-1/3 animate-pulse bg-primary/50" />
-        </div>
+        <DataRefreshBanner
+          active
+          label={
+            teamPeriodSynced || agentPeriodSynced
+              ? "Refreshing performance data — please wait…"
+              : "Loading performance data…"
+          }
+        />
       ) : null}
 
       <PerformanceToolbar
@@ -366,16 +379,15 @@ export function PerformanceCenterPage() {
           {teamQ.isError ? <ErrorBlock message={(teamQ.error as Error).message} /> : null}
           {teamQ.data ? (
             <div className="relative">
-              {!teamPeriodSynced && teamQ.isFetching ? (
-                <div
-                  className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-background/55 backdrop-blur-[1px]"
-                  aria-live="polite"
-                >
-                  <p className="rounded-md border bg-card px-3 py-2 text-sm text-muted-foreground shadow-sm">
-                    Loading {PERIOD_PRESETS.find((p) => p.value === preset)?.label ?? "period"}…
-                  </p>
-                </div>
-              ) : null}
+              <DataRefreshOverlay
+                active={!teamPeriodSynced && teamQ.isFetching}
+                label={`Loading ${PERIOD_PRESETS.find((p) => p.value === preset)?.label ?? "period"}…`}
+              />
+              <DataRefreshOverlay
+                active={teamPeriodSynced && teamQ.isFetching}
+                label="Refreshing team overview…"
+                compact
+              />
               <div className={cn(!teamPeriodSynced && teamQ.isFetching && "opacity-50")}>
                 <TeamOverviewView
                   data={teamQ.data}
@@ -480,16 +492,15 @@ export function PerformanceCenterPage() {
           {agentQ.isError ? <ErrorBlock message={(agentQ.error as Error).message} /> : null}
           {agentQ.data ? (
             <div className="relative">
-              {!agentPeriodSynced && agentQ.isFetching ? (
-                <div
-                  className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-background/55 backdrop-blur-[1px]"
-                  aria-live="polite"
-                >
-                  <p className="rounded-md border bg-card px-3 py-2 text-sm text-muted-foreground shadow-sm">
-                    Loading {PERIOD_PRESETS.find((p) => p.value === preset)?.label ?? "period"}…
-                  </p>
-                </div>
-              ) : null}
+              <DataRefreshOverlay
+                active={!agentPeriodSynced && agentQ.isFetching}
+                label={`Loading ${PERIOD_PRESETS.find((p) => p.value === preset)?.label ?? "period"}…`}
+              />
+              <DataRefreshOverlay
+                active={agentPeriodSynced && agentQ.isFetching}
+                label="Refreshing agent dashboard…"
+                compact
+              />
               <AgentPerformanceView
                 data={agentQ.data}
                 preset={preset}

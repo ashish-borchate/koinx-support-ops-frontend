@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CallAnalyticsCharts, type AnalyticsCharts } from "@/components/call-analytics-charts";
-import { ChevronDown, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
 import { CallAnalyticsMyDashboard } from "@/components/call-analytics-my-dashboard";
 import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-callbacks-tab";
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
@@ -243,7 +243,9 @@ export function CallAnalyticsPage() {
   const [exotelStatusContext, setExotelStatusContext] = useState<"team" | "agent">("team");
   const [callSearch, setCallSearch] = useState("");
   const [agentSearch, setAgentSearch] = useState("");
-  const [selectedAgentPhone, setSelectedAgentPhone] = useState("");
+  const [agentPickerPhone, setAgentPickerPhone] = useState("");
+  const [expandedAgentPhone, setExpandedAgentPhone] = useState<string | null>(null);
+  const agentDetailRef = useRef<HTMLDivElement>(null);
   const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
   const [drillNumberSearch, setDrillNumberSearch] = useState("");
   const [drillStatus, setDrillStatus] = useState("all");
@@ -346,14 +348,14 @@ export function CallAnalyticsPage() {
     const p = new URLSearchParams({ from: queryRange.from, to: queryRange.to, preset });
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
     const chartPhone =
-      mainTab === "agent" && selectedAgentPhone
-        ? selectedAgentPhone
+      mainTab === "agent" && expandedAgentPhone
+        ? expandedAgentPhone
         : mainTab === "my_dashboard" && mappedPhone
           ? mappedPhone
           : null;
     if (chartPhone) p.set("chartAgentPhone", chartPhone);
     return p.toString();
-  }, [lineFilter, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, selectedAgentPhone]);
+  }, [lineFilter, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, expandedAgentPhone]);
 
   const metricsNeedsMappedPhone = mainTab === "my_dashboard";
   const metricsQ = useQuery({
@@ -496,16 +498,36 @@ export function CallAnalyticsPage() {
   }, [agentSearch, agents]);
 
   useEffect(() => {
-    if (!filteredAgents.length) {
-      setSelectedAgentPhone("");
+    if (agentPickerPhone && !filteredAgents.some((a) => a.agentPhone === agentPickerPhone)) {
+      setAgentPickerPhone("");
+      setExpandedAgentPhone(null);
+    }
+  }, [filteredAgents, agentPickerPhone]);
+
+  const scrollToAgentDetail = () => {
+    requestAnimationFrame(() => {
+      agentDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const openAgentDetail = (phone: string) => {
+    setAgentPickerPhone(phone);
+    setExpandedAgentPhone(phone);
+    scrollToAgentDetail();
+  };
+
+  const toggleAgentRow = (phone: string) => {
+    if (expandedAgentPhone === phone) {
+      setExpandedAgentPhone(null);
       return;
     }
-    if (!filteredAgents.some((a) => a.agentPhone === selectedAgentPhone)) {
-      setSelectedAgentPhone(filteredAgents[0]!.agentPhone);
-    }
-  }, [filteredAgents, selectedAgentPhone]);
+    openAgentDetail(phone);
+  };
 
-  const selectedAgent = filteredAgents.find((a) => a.agentPhone === selectedAgentPhone) ?? filteredAgents[0] ?? null;
+  const detailAgent =
+    expandedAgentPhone != null
+      ? (filteredAgents.find((a) => a.agentPhone === expandedAgentPhone) ?? null)
+      : null;
 
   const drillQs = useMemo(() => {
     if (!drill) return "";
@@ -639,7 +661,7 @@ export function CallAnalyticsPage() {
           </p>
         ) : mainTab === "my_dashboard" ? (
           <p className="text-sm text-muted-foreground md:flex-1">
-            Use Historical Data on My Dashboard for past ranges. Top filters apply to Team and Agent tabs.
+            My Dashboard uses Live Today and Historical Data tabs for your date range.
           </p>
         ) : (
           <Input
@@ -650,7 +672,7 @@ export function CallAnalyticsPage() {
             aria-label="Search calls"
           />
         )}
-        {mainTab !== "open_callbacks" ? (
+        {mainTab !== "open_callbacks" && mainTab !== "my_dashboard" ? (
           <>
         <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
           <SelectTrigger className="h-9 w-full bg-card md:w-[10.5rem]">
@@ -696,7 +718,7 @@ export function CallAnalyticsPage() {
             {dateRangeLabel}
           </div>
         )}
-            {mainTab !== "my_dashboard" && lines.length > 0 ? (
+            {lines.length > 0 ? (
               <Select value={lineFilter} onValueChange={setLineFilter}>
                 <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
                   <SelectValue placeholder="Line / app" />
@@ -886,7 +908,39 @@ export function CallAnalyticsPage() {
             <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employee metrics</h4>
-            <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              Click an agent to see detailed metrics
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <Input
+                placeholder="Search agent name or number…"
+                value={agentSearch}
+                onChange={(e) => setAgentSearch(e.target.value)}
+                className="h-9 w-full min-w-[12rem] max-w-xs bg-card"
+                aria-label="Search agents"
+              />
+              {filteredAgents.length > 0 ? (
+                <Select
+                  value={agentPickerPhone || undefined}
+                  onValueChange={(phone) => openAgentDetail(phone)}
+                >
+                  <SelectTrigger className="h-9 w-full min-w-[12rem] max-w-md bg-card">
+                    <SelectValue placeholder="Select agent" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {filteredAgents.map((a) => (
+                      <SelectItem key={a.agentPhone} value={a.agentPhone}>
+                        {a.agentName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <CallAnalyticsExotelStatusButton
                 onClick={() => {
                   setExotelStatusContext("agent");
@@ -901,125 +955,101 @@ export function CallAnalyticsPage() {
               />
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              placeholder="Search agent name or number…"
-              value={agentSearch}
-              onChange={(e) => setAgentSearch(e.target.value)}
-              className="h-9 w-full max-w-xs bg-card"
-              aria-label="Search agents"
-            />
-            {filteredAgents.length > 1 ? (
-              <Select value={selectedAgentPhone} onValueChange={setSelectedAgentPhone}>
-                <SelectTrigger className="h-9 w-full min-w-[12rem] max-w-md bg-card">
-                  <SelectValue placeholder="Select agent" />
-                </SelectTrigger>
-                <SelectContent>
-                  {filteredAgents.map((a) => (
-                    <SelectItem key={a.agentPhone} value={a.agentPhone}>
-                      {a.agentName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-          </div>
 
           {filteredAgents.length > 0 ? (
             <div className="overflow-auto rounded-lg border bg-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
+                    <th className="w-8 px-2 py-2" aria-hidden />
                     <th className="px-3 py-2">Agent</th>
-                    <th className="px-3 py-2">Presence</th>
-                    <th className="px-3 py-2">Total</th>
-                    <th className="px-3 py-2">Inb recv</th>
-                    <th className="px-3 py-2">Inb ans</th>
+                    <th className="px-3 py-2">Exotel status</th>
+                    <th className="px-3 py-2">Inbound received</th>
+                    <th className="px-3 py-2">Inbound answered</th>
+                    <th className="px-3 py-2">Inbound answer rate</th>
                     <th className="px-3 py-2">Outbound</th>
-                    <th className="px-3 py-2">Inb ans %</th>
-                    <th className="px-3 py-2">Out ans %</th>
+                    <th className="px-3 py-2">Missed</th>
                     <th className="px-3 py-2">Open CB</th>
                     <th className="px-3 py-2">CB done</th>
-                    <th className="px-3 py-2">Avg CB</th>
-                    <th className="px-3 py-2">Teammate</th>
-                    <th className="px-3 py-2">Avg talk</th>
-                    <th className="px-3 py-2">Short</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredAgents.map((a) => (
-                    <tr
-                      key={a.agentPhone}
-                      className={cn(
-                        "border-b border-border/40 cursor-pointer hover:bg-muted/30",
-                        a.agentPhone === selectedAgentPhone && "bg-primary/5",
-                      )}
-                      onClick={() => setSelectedAgentPhone(a.agentPhone)}
-                    >
-                      <td className="px-3 py-2">
-                        <div className="font-medium">{a.agentName}</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
-                      </td>
-                      <td className="px-3 py-2 text-xs">
-                        <ExotelPresenceInline
-                          agent={presencePhoneMap.get(a.agentPhone.replace(/\D/g, "").slice(-10))}
-                          compact
-                        />
-                      </td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.totalCalls, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsReceived, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsAnswered, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums">{fmtRate(a.inboundAnswerRate)}</td>
-                      <td className="px-3 py-2 tabular-nums">{fmtRate(a.outboundConnectRate)}</td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.openCallbacks, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums text-xs">{a.avgTimeToCallbackSec != null ? fmtDuration(a.avgTimeToCallbackSec) : "—"}</td>
-                      <td className="px-3 py-2 tabular-nums">{formatNumber(a.missedClosedByTeammate, 0)}</td>
-                      <td className="px-3 py-2 tabular-nums text-xs">{a.avgTalkTimeSec != null ? fmtDuration(a.avgTalkTimeSec) : "—"}</td>
-                      <td className="px-3 py-2 tabular-nums text-xs">
-                        {a.shortCallsAvailable ? formatNumber(a.shortCalls, 0) : "—"}
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredAgents.map((a) => {
+                    const expanded = expandedAgentPhone === a.agentPhone;
+                    return (
+                      <tr
+                        key={a.agentPhone}
+                        className={cn(
+                          "border-b border-border/40 cursor-pointer hover:bg-muted/30",
+                          expanded && "bg-primary/5",
+                        )}
+                        onClick={() => toggleAgentRow(a.agentPhone)}
+                      >
+                        <td className="px-2 py-2 text-muted-foreground">
+                          {expanded ? (
+                            <ChevronDown className="size-4" aria-hidden />
+                          ) : (
+                            <ChevronRight className="size-4" aria-hidden />
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="font-medium">{a.agentName}</div>
+                          <div className="font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
+                        </td>
+                        <td className="px-3 py-2 text-xs">
+                          <ExotelPresenceInline
+                            agent={presencePhoneMap.get(a.agentPhone.replace(/\D/g, "").slice(-10))}
+                            compact
+                          />
+                        </td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsReceived, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsAnswered, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">{fmtRate(a.inboundAnswerRate)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.missed, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.openCallbacks, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-          ) : null}
-
-          {!selectedAgent ? (
+          ) : (
             <p className="text-sm text-muted-foreground">
               No agents found. Check agent phone mappings, widen the date range, or upload CDR for this period.
             </p>
-          ) : (
-            <div className="space-y-4">
+          )}
+
+          {detailAgent ? (
+            <div ref={agentDetailRef} className="space-y-4 scroll-mt-4">
               <article className="space-y-3 rounded-lg border bg-muted/20 p-4">
-                <h3 className="text-lg font-semibold tracking-tight">{selectedAgent.agentName}</h3>
-                <p className="font-mono text-xs text-muted-foreground">{selectedAgent.agentPhone}</p>
+                <h3 className="text-lg font-semibold tracking-tight">{detailAgent.agentName}</h3>
+                <p className="font-mono text-xs text-muted-foreground">{detailAgent.agentPhone}</p>
                 <p className="text-xs text-muted-foreground">
-                  First {selectedAgent.firstCallIst ?? "—"} · Last {selectedAgent.lastCallIst ?? "—"} · Longest{" "}
-                  {selectedAgent.longestCallSec != null ? fmtDuration(selectedAgent.longestCallSec) : "—"}
+                  First {detailAgent.firstCallIst ?? "—"} · Last {detailAgent.lastCallIst ?? "—"} · Longest{" "}
+                  {detailAgent.longestCallSec != null ? fmtDuration(detailAgent.longestCallSec) : "—"}
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  <MetricCard label="Total calls" value={formatNumber(selectedAgent.totalCalls, 0)} trend={selectedAgent.trends?.totalCalls} definition="All legs attributed to this agent." formula="count(agent legs)" onDrill={() => openDrill("agent_total_calls", "Total calls", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Inbound received" value={formatNumber(selectedAgent.callsReceived, 0)} trend={selectedAgent.trends?.callsReceived} definition="Inbound routed to agent (answered + missed)." formula="count(inbound to agent)" onDrill={() => openDrill("agent_calls_received", "Inbound received", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Inbound answered" value={formatNumber(selectedAgent.callsAnswered, 0)} trend={selectedAgent.trends?.callsAnswered} definition="Connected inbound for the agent." formula="count(inbound connected)" onDrill={() => openDrill("agent_calls_answered", "Inbound answered", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Outbound calls" value={formatNumber(selectedAgent.outbound, 0)} trend={selectedAgent.trends?.outbound} definition="Outbound placed by the agent." formula="count(outbound)" onDrill={() => openDrill("agent_outbound", "Outbound calls", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Missed calls" value={formatNumber(selectedAgent.missed, 0)} trend={selectedAgent.trends?.missed} definition="Inbound missed-call rows for this agent." formula="count(inbound missed-call for agent)" onDrill={() => openDrill("agent_missed", "Missed calls", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Open callbacks" value={formatNumber(selectedAgent.openCallbacks, 0)} trend={selectedAgent.trends?.openCallbacks} definition="Agent's missed calls still open." formula="missed AND teamCallback=false" onDrill={() => openDrill("agent_open_callbacks", "Open callbacks", { agentPhone: selectedAgent.agentPhone })} alert={selectedAgent.openCallbacks > 0} />
-                  <MetricCard label="Callbacks done" value={formatNumber(selectedAgent.callbacksByAgent, 0)} trend={selectedAgent.trends?.callbacksByAgent} definition="Misses where this agent earned callback credit via outbound dial-back. Excludes customer call-back resolutions." formula="agentCallback AND outbound closure" onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Inbound answer rate" value={fmtRate(selectedAgent.inboundAnswerRate)} trend={selectedAgent.trends?.inboundAnswerRate} definition="Answered vs received inbound." formula="answered / received" />
-                  <MetricCard label="Outbound answer rate" value={fmtRate(selectedAgent.outboundConnectRate)} trend={selectedAgent.trends?.outboundConnectRate} definition="Outbound that connected." formula="connected outbound / outbound" onDrill={() => openDrill("agent_outbound_connected", "Outbound connected", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Missed closed by teammate" value={formatNumber(selectedAgent.missedClosedByTeammate, 0)} trend={selectedAgent.trends?.missedClosedByTeammate} definition="Your miss closed by another agent's outbound callback (not customer call-back)." formula="teamCallback AND outbound AND NOT agentCallback" onDrill={() => openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: selectedAgent.agentPhone })} />
-                  <MetricCard label="Avg time to callback" value={selectedAgent.avgTimeToCallbackSec != null ? fmtDuration(selectedAgent.avgTimeToCallbackSec) : "—"} trend={selectedAgent.trends?.avgTimeToCallbackSec} definition="Average time from miss to this agent's closing outbound. Excludes customer call-back closures." formula="avg(timeToCallbackSec), outbound only" />
-                  <MetricCard label="Avg talk time" value={selectedAgent.avgTalkTimeSec != null ? fmtDuration(selectedAgent.avgTalkTimeSec) : "—"} trend={selectedAgent.trends?.avgTalkTimeSec} definition="Average on connected calls." formula="sum(talk)/connected" onDrill={() => openDrill("agent_avg_talk_time", "Connected calls", { agentPhone: selectedAgent.agentPhone })} />
+                  <MetricCard label="Total calls" value={formatNumber(detailAgent.totalCalls, 0)} trend={detailAgent.trends?.totalCalls} definition="All legs attributed to this agent." formula="count(agent legs)" onDrill={() => openDrill("agent_total_calls", "Total calls", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Inbound received" value={formatNumber(detailAgent.callsReceived, 0)} trend={detailAgent.trends?.callsReceived} definition="Inbound routed to agent (answered + missed)." formula="count(inbound to agent)" onDrill={() => openDrill("agent_calls_received", "Inbound received", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Inbound answered" value={formatNumber(detailAgent.callsAnswered, 0)} trend={detailAgent.trends?.callsAnswered} definition="Connected inbound for the agent." formula="count(inbound connected)" onDrill={() => openDrill("agent_calls_answered", "Inbound answered", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Outbound calls" value={formatNumber(detailAgent.outbound, 0)} trend={detailAgent.trends?.outbound} definition="Outbound placed by the agent." formula="count(outbound)" onDrill={() => openDrill("agent_outbound", "Outbound calls", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Missed calls" value={formatNumber(detailAgent.missed, 0)} trend={detailAgent.trends?.missed} definition="Inbound missed-call rows for this agent." formula="count(inbound missed-call for agent)" onDrill={() => openDrill("agent_missed", "Missed calls", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Open callbacks" value={formatNumber(detailAgent.openCallbacks, 0)} trend={detailAgent.trends?.openCallbacks} definition="Agent's missed calls still open." formula="missed AND teamCallback=false" onDrill={() => openDrill("agent_open_callbacks", "Open callbacks", { agentPhone: detailAgent.agentPhone })} alert={detailAgent.openCallbacks > 0} />
+                  <MetricCard label="Callbacks done" value={formatNumber(detailAgent.callbacksByAgent, 0)} trend={detailAgent.trends?.callbacksByAgent} definition="Misses where this agent earned callback credit via outbound dial-back. Excludes customer call-back resolutions." formula="agentCallback AND outbound closure" onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Inbound answer rate" value={fmtRate(detailAgent.inboundAnswerRate)} trend={detailAgent.trends?.inboundAnswerRate} definition="Answered vs received inbound." formula="answered / received" />
+                  <MetricCard label="Outbound answer rate" value={fmtRate(detailAgent.outboundConnectRate)} trend={detailAgent.trends?.outboundConnectRate} definition="Outbound that connected." formula="connected outbound / outbound" onDrill={() => openDrill("agent_outbound_connected", "Outbound connected", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Missed closed by teammate" value={formatNumber(detailAgent.missedClosedByTeammate, 0)} trend={detailAgent.trends?.missedClosedByTeammate} definition="Your miss closed by another agent's outbound callback (not customer call-back)." formula="teamCallback AND outbound AND NOT agentCallback" onDrill={() => openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: detailAgent.agentPhone })} />
+                  <MetricCard label="Avg time to callback" value={detailAgent.avgTimeToCallbackSec != null ? fmtDuration(detailAgent.avgTimeToCallbackSec) : "—"} trend={detailAgent.trends?.avgTimeToCallbackSec} definition="Average time from miss to this agent's closing outbound. Excludes customer call-back closures." formula="avg(timeToCallbackSec), outbound only" />
+                  <MetricCard label="Avg talk time" value={detailAgent.avgTalkTimeSec != null ? fmtDuration(detailAgent.avgTalkTimeSec) : "—"} trend={detailAgent.trends?.avgTalkTimeSec} definition="Average on connected calls." formula="sum(talk)/connected" onDrill={() => openDrill("agent_avg_talk_time", "Connected calls", { agentPhone: detailAgent.agentPhone })} />
                   <MetricCard
                     label="Short calls"
-                    value={selectedAgent.shortCallsAvailable ? formatNumber(selectedAgent.shortCalls, 0) : "Available after CSV upload"}
-                    trend={selectedAgent.shortCallsAvailable ? selectedAgent.trends?.shortCalls : undefined}
+                    value={detailAgent.shortCallsAvailable ? formatNumber(detailAgent.shortCalls, 0) : "Available after CSV upload"}
+                    trend={detailAgent.shortCallsAvailable ? detailAgent.trends?.shortCalls : undefined}
                     definition="Inbound connected under 30s where agent hung up (DisconnectedBy=Callee)."
                     formula="requires CSV DisconnectedBy"
-                    onDrill={selectedAgent.shortCallsAvailable ? () => openDrill("agent_short_calls", "Short calls", { agentPhone: selectedAgent.agentPhone }) : undefined}
+                    onDrill={detailAgent.shortCallsAvailable ? () => openDrill("agent_short_calls", "Short calls", { agentPhone: detailAgent.agentPhone }) : undefined}
                   />
                 </div>
               </article>
@@ -1027,11 +1057,11 @@ export function CallAnalyticsPage() {
               <CallAnalyticsCharts
                 charts={charts}
                 onDrill={openDrill}
-                agentPhone={selectedAgent.agentPhone}
-                agentName={selectedAgent.agentName}
+                agentPhone={detailAgent.agentPhone}
+                agentName={detailAgent.agentName}
               />
             </div>
-          )}
+          ) : null}
             </>
           ) : (
             <LoadingBlock label="Loading call analytics…" />
@@ -1072,7 +1102,7 @@ export function CallAnalyticsPage() {
         open={compareOpen}
         onOpenChange={setCompareOpen}
         context={compareContext}
-        initialAgentPhone={selectedAgentPhone || undefined}
+        initialAgentPhone={agentPickerPhone || undefined}
       />
 
       <CallAnalyticsExotelStatusSheet
@@ -1080,7 +1110,7 @@ export function CallAnalyticsPage() {
         onOpenChange={setExotelStatusOpen}
         context={exotelStatusContext}
         agents={agents.map((a) => ({ agentPhone: a.agentPhone, agentName: a.agentName }))}
-        initialAgentPhone={exotelStatusContext === "agent" ? selectedAgentPhone : undefined}
+        initialAgentPhone={exotelStatusContext === "agent" ? agentPickerPhone || undefined : undefined}
         presenceEnabled={presenceEnabled}
       />
 

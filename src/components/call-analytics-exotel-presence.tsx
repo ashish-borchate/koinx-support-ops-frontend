@@ -226,7 +226,7 @@ export function ExotelTeamAvailabilityPanel({ agents, asOf }: { agents: Presence
   return (
     <section className="space-y-3">
       <PresenceMetaBar asOf={asOf} title="Who's available now" />
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-3 items-stretch">
         {groups.map((g) => (
           <TeamStateCard
             key={g.state}
@@ -253,22 +253,22 @@ function TeamStateCard({
   items: PresenceAgent[];
 }) {
   return (
-    <div className={cn("rounded-xl border p-3", cardClass)}>
-      <div className="mb-2 flex items-center gap-2">
+    <div className={cn("flex h-full min-w-0 flex-col rounded-xl border p-3", cardClass)}>
+      <div className="mb-2 flex shrink-0 items-center gap-2">
         <span className={cn("size-2.5 rounded-full", STATE_DOT[state])} />
         <span className="text-sm font-semibold">{STATE_LABEL[state]}</span>
         <span className="ml-auto text-xs tabular-nums text-muted-foreground">{count}</span>
       </div>
       {items.length ? (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex min-h-0 flex-1 flex-col gap-1">
           {items.map((a) => (
             <li
               key={a.hubUserId}
-              className="rounded-lg border border-border/50 bg-card/80 px-2 py-1.5 text-xs shadow-sm"
+              className="truncate rounded-md border border-border/50 bg-card/80 px-2 py-1 text-xs shadow-sm"
+              title={`${a.hubUserName || a.agentPhone} · ${a.agentPhone} · since ${fmtSinceHm(a.since)}`}
             >
-              <div className="font-medium leading-tight">{a.hubUserName || a.agentPhone}</div>
-              <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
-              <div className="mt-1 text-[10px] text-muted-foreground">since {fmtSinceHm(a.since)}</div>
+              <span className="font-medium">{a.hubUserName || a.agentPhone}</span>
+              <span className="text-muted-foreground"> · since {fmtSinceHm(a.since)}</span>
             </li>
           ))}
         </ul>

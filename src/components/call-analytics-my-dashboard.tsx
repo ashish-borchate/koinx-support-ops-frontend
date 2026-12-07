@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
-import { CallAnalyticsMyDay } from "@/components/call-analytics-my-day";
 import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
 import {
   CallAnalyticsMyAgentMetrics,
@@ -10,13 +9,17 @@ import {
 import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-callbacks-tab";
 import { CallAnalyticsCharts, type AnalyticsCharts } from "@/components/call-analytics-charts";
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import { addDays } from "@/lib/format";
+import {
+  calendarDateIst,
+  HISTORICAL_PRESET_LABELS,
+  resolveCallAnalyticsPresetRange,
+  type CallAnalyticsDatePreset,
+} from "@/lib/call-analytics-date-range";
 import { STALE } from "@/lib/query-client";
 
-function calendarDateIst(d = new Date()) {
-  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
+type HistoricalPreset = Exclude<CallAnalyticsDatePreset, "today">;
 
 function rangeLabel(from: string, to: string) {
   return from === to ? from : `${from} – ${to}`;
@@ -45,8 +48,18 @@ export function CallAnalyticsMyDashboard({
 }) {
   const [dashTab, setDashTab] = useState<"live" | "historical">("live");
   const today = calendarDateIst();
-  const [histFrom, setHistFrom] = useState(() => addDays(today, -6));
-  const [histTo, setHistTo] = useState(() => today);
+  const [histPreset, setHistPreset] = useState<HistoricalPreset>("this_week");
+  const defaultWeek = resolveCallAnalyticsPresetRange("this_week");
+  const [histFrom, setHistFrom] = useState(defaultWeek.from);
+  const [histTo, setHistTo] = useState(defaultWeek.to);
+
+  const applyHistoricalPreset = (p: HistoricalPreset) => {
+    setHistPreset(p);
+    if (p === "custom") return;
+    const r = resolveCallAnalyticsPresetRange(p);
+    setHistFrom(r.from);
+    setHistTo(r.to);
+  };
 
   const histRange = useMemo(() => {
     return histFrom <= histTo ? { from: histFrom, to: histTo } : { from: histTo, to: histFrom };
@@ -66,12 +79,12 @@ export function CallAnalyticsMyDashboard({
   });
 
   const histMetricsQ = useQuery({
-    queryKey: ["call-analytics-metrics", "my-dash-hist", histRange.from, histRange.to, mappedPhone],
+    queryKey: ["call-analytics-metrics", "my-dash-hist", histPreset, histRange.from, histRange.to, mappedPhone],
     queryFn: () => {
       const p = new URLSearchParams({
         from: histRange.from,
         to: histRange.to,
-        preset: histRange.from === histRange.to ? "custom" : "custom",
+        preset: histPreset === "custom" ? "custom" : histPreset,
       });
       if (mappedPhone) p.set("chartAgentPhone", mappedPhone);
       return api<{ agents: MyDashboardAgentMetrics[]; charts: AnalyticsCharts }>(
@@ -129,18 +142,11 @@ export function CallAnalyticsMyDashboard({
 
       {dashTab === "live" ? (
         <>
-          <CallAnalyticsMyDay
-            variant="dashboard"
-            liveAgentSummary={liveAgent}
-            onDial={onDial}
-            canDial={canDial}
-            dialBlockedReason={dialBlockedReason}
-            dialCooldownExotelIds={dialCooldownExotelIds}
-          />
           <CallAnalyticsMyAgentMetrics
             agent={liveAgent}
             loading={liveMetricsLoading || myAgentMetricsLoading}
             rangeLabel={`Today (${today})`}
+            liveTodayPhone={mappedPhone}
             onDrill={onDrill}
           />
           <CallAnalyticsOpenCallbacksTab
@@ -153,15 +159,26 @@ export function CallAnalyticsMyDashboard({
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-card p-3">
-            <div>
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">From</p>
-              <IstDatePicker value={histFrom} onChange={setHistFrom} className="h-9 w-[11rem] bg-card" />
-            </div>
-            <div>
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">To</p>
-              <IstDatePicker value={histTo} onChange={setHistTo} className="h-9 w-[11rem] bg-card" />
-            </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
+            <Select value={histPreset} onValueChange={(v) => applyHistoricalPreset(v as HistoricalPreset)}>
+              <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
+                <SelectValue>{HISTORICAL_PRESET_LABELS[histPreset]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(HISTORICAL_PRESET_LABELS) as HistoricalPreset[]).map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {HISTORICAL_PRESET_LABELS[key]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {histPreset === "custom" ? (
+              <>
+                <IstDatePicker value={histFrom} onChange={setHistFrom} className="h-9 w-[11rem] bg-card" />
+                <span className="text-xs text-muted-foreground">to</span>
+                <IstDatePicker value={histTo} onChange={setHistTo} className="h-9 w-[11rem] bg-card" />
+              </>
+            ) : null}
           </div>
           <CallAnalyticsMyAgentMetrics
             agent={histAgent}

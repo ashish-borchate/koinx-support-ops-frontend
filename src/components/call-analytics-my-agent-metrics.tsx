@@ -35,27 +35,47 @@ function fmtRate(v: number | null) {
 
 type DrillFn = (key: string, title: string, extra?: { agentPhone?: string }) => void;
 
+function LiveTodayMetricsHeader({ phone }: { phone: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow-sm">
+        Live Today
+        <span className="font-mono font-medium tabular-nums">{phone}</span>
+      </span>
+    </div>
+  );
+}
+
 export function CallAnalyticsMyAgentMetrics({
   agent,
   loading,
   rangeLabel,
   onDrill,
+  liveTodayPhone,
 }: {
   agent: MyDashboardAgentMetrics | null;
   loading: boolean;
   rangeLabel: string;
   onDrill?: DrillFn;
+  /** When set, replaces the "My call metrics" title with the green Live Today pill + number. */
+  liveTodayPhone?: string | null;
 }) {
   if (loading) return <LoadingBlock label="Loading your call metrics…" />;
 
   return (
     <section className="space-y-3 rounded-lg border bg-card p-4">
-      <SectionHeader title="My call metrics" className="mb-0" />
-      <p className="text-xs text-muted-foreground">
-        {agent
-          ? `${agent.agentName || agent.agentPhone} · ${rangeLabel}`
-          : "Map your Exotel number to see your metrics for the selected date range."}
-      </p>
+      {liveTodayPhone ? (
+        <LiveTodayMetricsHeader phone={liveTodayPhone} />
+      ) : (
+        <>
+          <SectionHeader title="My call metrics" className="mb-0" />
+          <p className="text-xs text-muted-foreground">
+            {agent
+              ? `${agent.agentName || agent.agentPhone} · ${rangeLabel}`
+              : "Map your Exotel number to see your metrics for the selected date range."}
+          </p>
+        </>
+      )}
       {!agent ? (
         <p className="text-sm text-muted-foreground">Ask an admin to map your Exotel number.</p>
       ) : (

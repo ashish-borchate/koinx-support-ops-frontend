@@ -160,12 +160,13 @@ function CallsOverTimeChartBody({
           <XAxis
             dataKey={callsOverTime.granularity === "hour" ? "hour" : "label"}
             tickFormatter={(v) => (callsOverTime.granularity === "hour" ? `${v}:00` : String(v))}
-            fontSize={10}
+            fontSize={11}
+            interval={callsOverTime.granularity === "hour" ? 1 : "preserveStartEnd"}
             type={callsOverTime.granularity === "hour" ? "number" : "category"}
             domain={callsOverTime.granularity === "hour" ? [0, 23] : undefined}
           />
-          <YAxis yAxisId="vol" fontSize={10} allowDecimals={false} width={32} />
-          <YAxis yAxisId="rate" orientation="right" fontSize={10} domain={[0, 100]} tickFormatter={(v) => `${v}%`} width={36} />
+          <YAxis yAxisId="vol" fontSize={11} allowDecimals={false} width={36} />
+          <YAxis yAxisId="rate" orientation="right" fontSize={11} domain={[0, 100]} tickFormatter={(v) => `${v}%`} width={40} />
           <RechartsTooltip
             formatter={(value, name) => {
               if (name === "Inbound answer rate") return [value != null ? `${value}%` : "—", name];
@@ -267,8 +268,8 @@ function MissedWhenChartBody({
         <BarChart data={missedWhen.points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
           <WorkingHoursShade />
-          <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={10} domain={[0, 23]} type="number" />
-          <YAxis fontSize={10} allowDecimals={missedWhen.avgPerDay} width={32} />
+              <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} fontSize={11} interval={1} domain={[0, 23]} type="number" />
+              <YAxis fontSize={11} allowDecimals={missedWhen.avgPerDay} width={36} />
           <RechartsTooltip />
           <Legend
             wrapperStyle={{ fontSize: 10 }}
@@ -354,11 +355,11 @@ export function CallAnalyticsCharts({
 
   return (
     <>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="flex flex-col gap-4">
         <ChartShell
           title={`Calls over time${subtitle}`}
           description={callsDesc}
-          compactHeight="h-56"
+          compactHeight="h-[360px]"
           onExpand={() => setExpand("calls")}
         >
           {(heightClass) => (
@@ -368,7 +369,7 @@ export function CallAnalyticsCharts({
         <ChartShell
           title={`When customers get missed${subtitle}`}
           description={missedDesc}
-          compactHeight="h-56"
+          compactHeight="h-[360px]"
           onExpand={() => setExpand("missed")}
         >
           {(heightClass) => (

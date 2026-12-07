@@ -29,9 +29,45 @@ export function setViewAs(userId: string | null) {
   else sessionStorage.removeItem(VIEW_AS_KEY);
 }
 
-function apiUrl(path: string) {
+export function apiUrl(path: string) {
   const base = String(import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
   return `${base}${path}`;
+}
+
+function authHeaders(): Headers {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const viewAs = getViewAs();
+  if (viewAs) headers.set("X-View-As", viewAs);
+  return headers;
+}
+
+/** Authenticated binary download (recordings, exports). */
+export async function fetchApiBlob(path: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), { method: "GET", headers: authHeaders() });
+  } catch {
+    throw new ApiError(0, "Cannot reach the API.");
+  }
+  if (response.status === 401 && !path.endsWith("/auth/login")) {
+    setToken(null);
+    setViewAs(null);
+    if (!window.location.pathname.startsWith("/login")) window.location.assign("/login");
+  }
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text.slice(0, 200);
+    try {
+      const data = JSON.parse(text) as { error?: string; message?: string };
+      message = data.error || data.message || message;
+    } catch {
+      /* plain text error */
+    }
+    throw new ApiError(response.status, message || "Download failed.");
+  }
+  return response.blob();
 }
 
 export async function apiFormData<T>(path: string, formData: FormData): Promise<T> {

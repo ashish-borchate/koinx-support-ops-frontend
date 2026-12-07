@@ -133,11 +133,13 @@ export function SupportAnalyticsLiveAgentWorkload({
   const summaryByFd = useMemo(() => {
     const map = new Map<number, AgentPresenceDailySummary | null>();
     const allowed = new Map<number, boolean>();
+    const shiftDisplay = new Map<number, string>();
     for (const row of presenceDaily.data?.agents ?? []) {
       map.set(row.freshdeskAgentId, row.summary);
       allowed.set(row.freshdeskAgentId, row.presenceDetailAllowed);
+      shiftDisplay.set(row.freshdeskAgentId, row.shiftDisplay);
     }
-    return { map, allowed };
+    return { map, allowed, shiftDisplay };
   }, [presenceDaily.data]);
 
   const agents = useMemo(() => {
@@ -279,11 +281,13 @@ export function SupportAnalyticsLiveAgentWorkload({
                 const fd = a.agentFreshdeskId;
                 const summary = fd != null ? summaryByFd.map.get(fd) ?? null : null;
                 const detailAllowed = fd != null ? (summaryByFd.allowed.get(fd) ?? false) : false;
+                const peerShift = fd != null ? summaryByFd.shiftDisplay.get(fd) : undefined;
                 return (
                   <AgentWorkloadCard
                     key={String(a.agentFreshdeskId)}
                     agent={a}
                     summary={detailAllowed ? summary : null}
+                    peerShiftDisplay={peerShift}
                     nowMs={nowMs}
                     attendanceAllowed={detailAllowed && Boolean(summary)}
                     onOpenAttendance={() => setDetailAgent(a)}
@@ -326,6 +330,7 @@ function AgentCardGrid({ children }: { children: ReactNode }) {
 function AgentWorkloadCard({
   agent,
   summary,
+  peerShiftDisplay,
   nowMs,
   attendanceAllowed,
   onOpenAttendance,
@@ -333,6 +338,7 @@ function AgentWorkloadCard({
 }: {
   agent: LiveAgentRow;
   summary: AgentPresenceDailySummary | null;
+  peerShiftDisplay?: string;
   nowMs: number;
   attendanceAllowed: boolean;
   onOpenAttendance: () => void;
@@ -381,13 +387,15 @@ function AgentWorkloadCard({
           {sinceLine}
         </p>
       ) : null}
-      {summary ? (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {summary.shiftDisplay && summary.shiftDisplay !== "No shift scheduled"
-            ? `Shift ${summary.shiftDisplay}`
-            : "No shift scheduled"}
-        </p>
-      ) : null}
+      {(() => {
+        const shiftLabel = summary?.shiftDisplay ?? peerShiftDisplay;
+        if (!shiftLabel) return null;
+        return (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {shiftLabel !== "No shift scheduled" ? `Shift ${shiftLabel}` : "No shift scheduled"}
+          </p>
+        );
+      })()}
     </>
   );
 

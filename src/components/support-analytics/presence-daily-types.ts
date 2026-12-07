@@ -43,6 +43,7 @@ export type PresenceDailyPayload = {
     agentId: string | null;
     agentName: string;
     presenceDetailAllowed: boolean;
+    shiftDisplay: string;
     summary: AgentPresenceDailySummary | null;
   }>;
 };

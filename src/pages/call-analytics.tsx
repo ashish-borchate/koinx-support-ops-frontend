@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, ChevronUp, Download, Info, Phone, Upload } f
 import { CallAnalyticsMyDashboard } from "@/components/call-analytics-my-dashboard";
 import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-callbacks-tab";
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
+import { CallRecordingListen } from "@/components/call-recording-listen";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
 import {
@@ -554,6 +555,13 @@ export function CallAnalyticsPage() {
 
   const drillItems = drillQ.data?.items ?? [];
 
+  const agentDirectoryQ = useQuery({
+    queryKey: ["call-analytics-agent-directory"],
+    queryFn: () => api<{ agents: { phone: string; name: string }[] }>("/api/call-analytics/agents/directory"),
+    enabled: Boolean(drill),
+    staleTime: STALE.operational,
+  });
+
   useEffect(() => {
     setDrillNumberSearch("");
     setDrillStatus("all");
@@ -565,12 +573,11 @@ export function CallAnalyticsPage() {
     const statuses = new Set<string>();
     const agents = new Map<string, string>();
     const directions = new Set<string>();
+    for (const row of agentDirectoryQ.data?.agents ?? []) {
+      if (row.phone && row.name) agents.set(row.phone, row.name);
+    }
     for (const r of drillItems) {
       statuses.add(drillRecordStatus(r));
-      if (r.agentPhone) {
-        const label = r.agentName?.trim();
-        agents.set(r.agentPhone, label ? `${label} · ${r.agentPhone}` : r.agentPhone);
-      }
       directions.add(r.direction.toLowerCase());
     }
     return {
@@ -578,7 +585,7 @@ export function CallAnalyticsPage() {
       agents: [...agents.entries()].sort((a, b) => a[1].localeCompare(b[1])),
       directions: [...directions].sort(),
     };
-  }, [drillItems]);
+  }, [drillItems, agentDirectoryQ.data]);
 
   const filteredDrillItems = useMemo(() => {
     const q = drillNumberSearch.replace(/\D/g, "");
@@ -778,20 +785,7 @@ export function CallAnalyticsPage() {
                         <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs">
                           {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                         </td>
-                        <td className="px-3 py-2">
-                          {r.agentName ? (
-                            <div>
-                              <div className="font-medium">{r.agentName}</div>
-                              {r.agentPhone ? (
-                                <div className="text-xs text-muted-foreground tabular-nums">{r.agentPhone}</div>
-                              ) : null}
-                            </div>
-                          ) : r.agentPhone ? (
-                            <span className="tabular-nums">{r.agentPhone}</span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
+                        <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
                         <td className="px-3 py-2">
                           <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
                         </td>
@@ -1282,20 +1276,7 @@ export function CallAnalyticsPage() {
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">
                         {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                       </td>
-                      <td className="px-3 py-2">
-                        {r.agentName ? (
-                          <div>
-                            <div className="font-medium">{r.agentName}</div>
-                            {r.agentPhone ? (
-                              <div className="text-xs text-muted-foreground tabular-nums">{r.agentPhone}</div>
-                            ) : null}
-                          </div>
-                        ) : r.agentPhone ? (
-                          <span className="tabular-nums">{r.agentPhone}</span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
+                      <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
                       <td className="px-3 py-2">
                         <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
                       </td>
@@ -1304,10 +1285,8 @@ export function CallAnalyticsPage() {
                       <td className="px-3 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
                       <td className="px-3 py-2 text-xs">{r.appName || "—"}</td>
                       <td className="px-3 py-2">
-                        {r.recordingUrl ? (
-                          <a href={r.recordingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                            Listen
-                          </a>
+                        {r.recordingUrl && r.exotelId ? (
+                          <CallRecordingListen exotelId={r.exotelId} />
                         ) : (
                           "—"
                         )}

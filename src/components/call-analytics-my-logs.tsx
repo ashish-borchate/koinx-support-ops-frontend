@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { ErrorBlock, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
+import { CallRecordingListen } from "@/components/call-recording-listen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -178,10 +179,8 @@ export function CallAnalyticsMyLogs({
                       <td className="px-2 py-2 capitalize">{outcomeLabel(r)}</td>
                       <td className="px-2 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
                       <td className="px-2 py-2">
-                        {r.recordingUrl ? (
-                          <a href={r.recordingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                            Listen
-                          </a>
+                        {r.recordingUrl && r.exotelId ? (
+                          <CallRecordingListen exotelId={r.exotelId} />
                         ) : (
                           "—"
                         )}

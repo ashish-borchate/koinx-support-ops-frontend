@@ -9,6 +9,7 @@ import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { formatCallRecordOutcomeLabel } from "@/lib/call-record-outcome";
 import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-analytics-exotel-presence";
+import { CallRecordingListen } from "@/components/call-recording-listen";
 
 type TimelinePayload = {
   customerPhone: string;
@@ -260,15 +261,8 @@ function TimelineBody({
                   <td className="px-1.5 py-1.5 text-xs tabular-nums">{fmtDuration(c.talkTimeSec)}</td>
                   <td className="px-1 py-1.5">
                     <div className="flex flex-col gap-0.5">
-                      {c.recordingUrl ? (
-                        <a
-                          className="text-[11px] text-primary underline leading-tight"
-                          href={c.recordingUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Rec
-                        </a>
+                      {c.recordingUrl && c.exotelId ? (
+                        <CallRecordingListen exotelId={c.exotelId} className="text-[11px]" label="Rec" />
                       ) : (
                         <span className="text-[11px] text-muted-foreground">—</span>
                       )}

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { CallRecordingListen } from "@/components/call-recording-listen";
 import { STALE } from "@/lib/query-client";
 
 function fmtDuration(sec: number) {
@@ -22,7 +23,7 @@ export function CallbackContextPanel({ exotelId, open }: { exotelId: string; ope
           direction: string;
           talkTimeSec: number;
         } | null;
-        lastConnectedRecordingUrl: string | null;
+        lastConnectedRecordingExotelId: string | null;
         callbackAttempts: Array<{
           startAt: string;
           agentName: string | null;
@@ -58,12 +59,9 @@ export function CallbackContextPanel({ exotelId, open }: { exotelId: string; ope
       ) : (
         <p className="text-muted-foreground">No prior call on file.</p>
       )}
-      {q.data.lastConnectedRecordingUrl ? (
-        <p>
-          Last connected recording:{" "}
-          <a href={q.data.lastConnectedRecordingUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-            Listen
-          </a>
+      {q.data.lastConnectedRecordingExotelId ? (
+        <p className="flex flex-wrap items-center gap-1">
+          Last connected recording: <CallRecordingListen exotelId={q.data.lastConnectedRecordingExotelId} />
         </p>
       ) : null}
       {q.data.callbackAttempts.length ? (

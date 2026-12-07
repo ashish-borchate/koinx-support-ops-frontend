@@ -133,7 +133,7 @@ export function QaAppealsPage() {
     },
   });
 
-  if (list.isLoading) return <LoadingBlock />;
+  if (list.isLoading) return <LoadingBlock page />;
   if (list.isError) return <ErrorBlock message={list.error.message} />;
 
   const appeals = list.data?.appeals || [];
@@ -375,9 +375,9 @@ export function QaAppealDetailPage() {
     return stages;
   }, [appealForStages]);
 
-  if (query.isLoading) return <LoadingBlock />;
+  if (query.isLoading) return <LoadingBlock page />;
   if (query.isError) {
-    if (query.error instanceof ApiError && query.error.status === 409) return <LoadingBlock />;
+    if (query.error instanceof ApiError && query.error.status === 409) return <LoadingBlock page />;
     return <ErrorBlock message={query.error.message} />;
   }
 

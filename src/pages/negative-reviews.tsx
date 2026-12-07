@@ -292,7 +292,7 @@ export function NrDailyDsatPage() {
   if (!validDate) {
     return <ErrorBlock message="Open this page from your Daily DSAT Check task or add a valid ?date=YYYY-MM-DD." />;
   }
-  if (checks.isLoading) return <LoadingBlock />;
+  if (checks.isLoading) return <LoadingBlock page />;
   if (checks.isError) return <ErrorBlock message={checks.error.message} />;
 
   const formatted = new Date(`${dateIst}T12:00:00.000Z`).toLocaleDateString("en-IN", {
@@ -488,7 +488,7 @@ export function NrDashboardPage() {
   });
 
   if (!hasDashboard) return <Navigate to="/negative-reviews/tracker" replace />;
-  if (dash.isLoading) return <LoadingBlock />;
+  if (dash.isLoading) return <LoadingBlock page />;
   if (dash.isError) return <ErrorBlock message={dash.error.message} />;
   const { cards, trends } = dash.data!;
 

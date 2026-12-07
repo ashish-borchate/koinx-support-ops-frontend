@@ -998,7 +998,7 @@ export function ProductGuideDetailPage() {
     ? featureImpacts.filter((i) => i.id !== primaryImpact.id)
     : featureImpacts;
 
-  if (query.isLoading) return <LoadingBlock />;
+  if (query.isLoading) return <LoadingBlock page />;
   if (query.isError || !query.data || !guide) return <ErrorBlock message={query.error?.message || "Guide not found"} />;
   const revisions = query.data.revisions;
   const { updating, pendingReady, draftLike } = productGuideDetailMode(guide);
@@ -1733,7 +1733,7 @@ export function ProductGuideFormPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  if (existing.isLoading) return <LoadingBlock />;
+  if (existing.isLoading) return <LoadingBlock page />;
   if (id) {
     const params = new URLSearchParams(pendingMode ? { pendingEdit: "1" } : { draftEdit: "1" });
     if (presetUpdateReason) params.set("updateReason", presetUpdateReason);

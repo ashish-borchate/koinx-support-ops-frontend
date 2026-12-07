@@ -160,7 +160,7 @@ export function FeatureImpactDetailPage() {
     return `${label} · ${n} guide${n === 1 ? "" : "s"}`;
   }, [guideFilter, allGuides.length, filteredGuides.length]);
 
-  if (query.isLoading) return <LoadingBlock />;
+  if (query.isLoading) return <LoadingBlock page />;
   if (query.isError || !query.data) return <ErrorBlock message={query.error?.message || "Not found"} />;
   const { impact } = query.data;
   const fiContext = { id: impact.id, name: impact.name, reason: impact.reason };
@@ -334,7 +334,7 @@ export function FeatureImpactFormPage() {
     });
   }, [guideOptions, guideSearch]);
 
-  if (existing.isLoading || guides.isLoading) return <LoadingBlock />;
+  if (existing.isLoading || guides.isLoading) return <LoadingBlock page />;
 
   return (
     <form

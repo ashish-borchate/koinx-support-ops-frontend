@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Headphones, Loader2, X } from "lucide-react";
+import { Headphones, X } from "lucide-react";
+import { InlineLoader } from "@/components/ui/KoinXLoader";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fetchApiBlob, ApiError } from "@/lib/api";
@@ -115,9 +116,8 @@ export function CallRecordingListen({ exotelId, className, label = "Listen" }: P
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/40 px-3 py-8 text-sm text-muted-foreground">
-            <Loader2 className="size-5 animate-spin text-primary" aria-hidden />
-            Loading audio…
+          <div className="flex items-center justify-center rounded-lg border border-dashed bg-muted/40 px-3 py-8">
+            <InlineLoader label="Loading audio…" />
           </div>
         ) : null}
 

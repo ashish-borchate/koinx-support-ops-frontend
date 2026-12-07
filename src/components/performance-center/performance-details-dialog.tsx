@@ -1,5 +1,4 @@
-import { DataRefreshOverlay } from "@/components/bits";
-import { Loader2 } from "lucide-react";
+import { DataRefreshOverlay, InlineLoader } from "@/components/bits";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { METRIC_TABS } from "./constants";
@@ -79,9 +78,8 @@ export function PerformanceDetailsDialog({
         <div className="relative min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <DataRefreshOverlay active={isFetching && Boolean(data)} label="Updating details…" compact />
           {isLoading && !data ? (
-            <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-              Loading details…
+            <div className="flex items-center justify-center py-16">
+              <InlineLoader label="Loading details…" />
             </div>
           ) : data ? (
             <MetricDetailContent metric={metric} data={data} />

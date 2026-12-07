@@ -1,4 +1,5 @@
 import { RefreshCw } from "lucide-react";
+import { InlineLoader } from "@/components/ui/KoinXLoader";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -119,7 +120,12 @@ export function PerformanceToolbar({
         {rangeBadge ? (
           <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/80 bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
             <span className="truncate">{rangeBadge}</span>
-            {isPeriodUpdating ? <span className="shrink-0 text-[10px] uppercase tracking-wide">Updating…</span> : null}
+            {isPeriodUpdating ? (
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-[10px] uppercase tracking-wide">
+                <InlineLoader label={null} size={14} />
+                Updating…
+              </span>
+            ) : null}
           </span>
         ) : null}
       </div>
@@ -135,7 +141,11 @@ export function PerformanceToolbar({
             disabled={isRefreshing}
             aria-label="Refresh dashboard data"
           >
-            <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin")} aria-hidden />
+            {isRefreshing ? (
+              <InlineLoader label={null} size={14} />
+            ) : (
+              <RefreshCw className="size-3.5" aria-hidden />
+            )}
             Refresh
           </Button>
         ) : null}

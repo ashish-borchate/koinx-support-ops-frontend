@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { InlineLoader } from "@/components/ui/KoinXLoader";
 import { Button } from "@/components/ui/button";
 import { formatNumber, formatWhen } from "@/lib/format";
 import { api } from "@/lib/api";
@@ -109,7 +109,7 @@ function StageRow({ job }: { job: SaExportJob }) {
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <span className="text-muted-foreground">Support Hub stage:</span>
       <span className="inline-flex items-center gap-1 font-medium text-foreground">
-        {active ? <Loader2 className="h-3 w-3 animate-spin text-primary" /> : null}
+        {active ? <InlineLoader label={null} size={16} /> : null}
         {label}
       </span>
     </div>

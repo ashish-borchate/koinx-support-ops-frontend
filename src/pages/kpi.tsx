@@ -895,7 +895,7 @@ export function KpiPage() {
         action={headerActions}
       />
 
-      {showPeriodLoading ? <LoadingBlock label="Loading KPI data…" /> : null}
+      {showPeriodLoading ? <LoadingBlock page label="Loading KPI data…" /> : null}
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
 
       {query.data && periodSynced ? (

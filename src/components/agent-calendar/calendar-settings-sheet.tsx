@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { InlineLoader } from "@/components/ui/KoinXLoader";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { DOW_FULL } from "@/components/agent-calendar/constants";
@@ -366,7 +366,7 @@ export function CalendarSettingsSheet({
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={readOnly || weeklyM.isPending || !weeklyValid}>
-                      {weeklyM.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                      {weeklyM.isPending ? <InlineLoader label={null} className="mr-2" /> : null}
                       Save
                     </Button>
                     <Button
@@ -433,7 +433,7 @@ export function CalendarSettingsSheet({
                   </Field>
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={readOnly || shiftM.isPending || !shiftValid}>
-                      {shiftM.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                      {shiftM.isPending ? <InlineLoader label={null} className="mr-2" /> : null}
                       Save
                     </Button>
                     <Button
@@ -543,7 +543,7 @@ export function CalendarSettingsSheet({
                       </Field>
                       <div className="flex flex-wrap gap-2">
                         <Button type="submit" disabled={holidayM.isPending || !holidayValid}>
-                          {holidayM.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                          {holidayM.isPending ? <InlineLoader label={null} className="mr-2" /> : null}
                           {editingHolidayDate ? "Save changes" : "Add holiday"}
                         </Button>
                         <Button

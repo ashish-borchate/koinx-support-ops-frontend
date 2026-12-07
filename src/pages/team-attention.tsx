@@ -62,7 +62,7 @@ export function TeamAttentionPage() {
     return <ErrorBlock message="Team Attention is available to Senior Agents, Supervisors, and Admins." />;
   }
 
-  if (attentionQ.isLoading) return <LoadingBlock label="Loading team concerns…" />;
+  if (attentionQ.isLoading) return <LoadingBlock page label="Loading team concerns…" />;
   if (attentionQ.isError) return <ErrorBlock message={String(attentionQ.error)} />;
 
   const summary = attentionQ.data?.summary;

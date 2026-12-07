@@ -137,7 +137,7 @@ function TimelineBody({
     staleTime: STALE.operational,
   });
 
-  if (q.isLoading) return <LoadingBlock label="Loading customer timeline…" />;
+  if (q.isLoading) return <LoadingBlock page label="Loading customer timeline…" />;
   if (q.isError) return <p className="text-sm text-destructive p-4">{(q.error as Error).message}</p>;
   if (!q.data) return null;
 

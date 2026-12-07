@@ -856,7 +856,7 @@ export function CallAnalyticsPage() {
         {metricsRefreshing ? (
           <DataRefreshBanner active label="Updating metrics — please wait…" />
         ) : null}
-        {metricsInitialLoading ? <LoadingBlock label="Loading call analytics…" /> : null}
+        {metricsInitialLoading ? <LoadingBlock page label="Loading call analytics…" /> : null}
         {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
 
         <TabsContent value="team" className="mt-4 space-y-4">

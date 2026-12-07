@@ -119,7 +119,7 @@ export function CallAnalyticsMyDay({
     staleTime: STALE.operational,
   });
 
-  if (q.isLoading) return <LoadingBlock label="Loading My day…" />;
+  if (q.isLoading) return <LoadingBlock page label="Loading My day…" />;
   if (!q.data) return null;
 
   if (q.data.mode === "team") {

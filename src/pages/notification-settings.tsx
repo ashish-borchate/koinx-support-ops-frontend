@@ -412,7 +412,7 @@ export function NotificationSettingsPage() {
   if (!can("notification_center.manage")) {
     return <ErrorBlock message="Only Admins can manage notification settings." />;
   }
-  if (configQ.isLoading || !draft) return <LoadingBlock label="Loading notification settings…" />;
+  if (configQ.isLoading || !draft) return <LoadingBlock page label="Loading notification settings…" />;
   if (configQ.isError) return <ErrorBlock message={String(configQ.error)} />;
 
   const c = draft.categories;

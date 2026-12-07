@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
+import { ErrorBlock, LoadingBlock, PageHeader, PageLoader } from "@/components/bits";
 import { HANDBOOK_META } from "@/handbook/manifest";
 import {
   DISCOVER_CHAPTERS,
@@ -288,7 +288,7 @@ function RoleHandbookPage() {
 
   if (rh.roleKey === "admin") {
     return (
-      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+      <Suspense fallback={<PageLoader label="Loading role handbook…" />}>
         <AdminRoleHandbook />
       </Suspense>
     );
@@ -296,7 +296,7 @@ function RoleHandbookPage() {
 
   if (rh.roleKey === "supervisor") {
     return (
-      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+      <Suspense fallback={<PageLoader label="Loading role handbook…" />}>
         <SupervisorRoleHandbook />
       </Suspense>
     );
@@ -304,7 +304,7 @@ function RoleHandbookPage() {
 
   if (rh.roleKey === "senior_agent") {
     return (
-      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+      <Suspense fallback={<PageLoader label="Loading role handbook…" />}>
         <SeniorAgentRoleHandbook />
       </Suspense>
     );
@@ -312,7 +312,7 @@ function RoleHandbookPage() {
 
   if (rh.roleKey === "agent") {
     return (
-      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+      <Suspense fallback={<PageLoader label="Loading role handbook…" />}>
         <AgentRoleHandbook />
       </Suspense>
     );
@@ -320,7 +320,7 @@ function RoleHandbookPage() {
 
   if (rh.roleKey === "tech_agent") {
     return (
-      <Suspense fallback={<LoadingBlock label="Loading role handbook…" />}>
+      <Suspense fallback={<PageLoader label="Loading role handbook…" />}>
         <TechAgentRoleHandbook />
       </Suspense>
     );
@@ -348,7 +348,7 @@ function RoleMarkdownHandbook({
     };
   }, [rh.roleKey]);
 
-  if (doc === undefined) return <LoadingBlock label="Loading role handbook…" />;
+  if (doc === undefined) return <LoadingBlock page label="Loading role handbook…" />;
   if (!doc) return <Navigate to="/handbook/role" replace />;
 
   return (
@@ -395,7 +395,7 @@ function WorkflowPage() {
   }
 
   if (doc === undefined) {
-    return <LoadingBlock label="Loading workflow guide…" />;
+    return <LoadingBlock page label="Loading workflow guide…" />;
   }
   if (!doc) {
     return <Navigate to={guideView === "all" ? "/handbook/workflows?view=all" : "/handbook/workflows?view=my"} replace />;

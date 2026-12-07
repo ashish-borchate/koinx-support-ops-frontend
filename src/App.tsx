@@ -34,7 +34,7 @@ import { AgentCalendarPage } from "@/pages/agent-calendar";
 import { LegacyPerformanceRedirect, PerformanceCenterPage } from "@/pages/performance-center";
 import { NotificationsPage } from "@/pages/notifications";
 import { NotificationSettingsPage } from "@/pages/notification-settings";
-import { LoadingBlock } from "@/components/bits";
+import { PageLoader } from "@/components/bits";
 
 const HandbookRoutes = lazy(() =>
   import("@/handbook/pages/HandbookPages").then((m) => ({ default: m.HandbookRoutes })),
@@ -43,11 +43,7 @@ const KpiPage = lazy(() => import("@/pages/kpi").then((m) => ({ default: m.KpiPa
 function AuthLayout() {
   const { user, loading } = useAuth();
   if (loading) {
-    return (
-      <div className="flex min-h-svh items-center justify-center bg-background p-8 text-sm text-muted-foreground">
-        Checking your session…
-      </div>
-    );
+    return <PageLoader fullscreen label="Checking your session…" />;
   }
   if (!user) return <Navigate to="/login" replace />;
   return (
@@ -102,7 +98,7 @@ export default function App() {
         <Route
           path="/handbook/*"
           element={
-            <Suspense fallback={<LoadingBlock />}>
+            <Suspense fallback={<PageLoader label="Loading handbook…" />}>
               <HandbookRoutes />
             </Suspense>
           }
@@ -114,7 +110,7 @@ export default function App() {
           path="/kpi"
           element={
             <Permit any={["kpi.view_team", "kpi.view_own"]}>
-              <Suspense fallback={<LoadingBlock />}>
+              <Suspense fallback={<PageLoader label="Loading KPI…" />}>
                 <KpiPage />
               </Suspense>
             </Permit>

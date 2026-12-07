@@ -1,6 +1,7 @@
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon } from "lucide-react"
+import { InlineLoader } from "@/components/ui/KoinXLoader"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
@@ -22,9 +23,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: (
           <OctagonXIcon className="size-4" />
         ),
-        loading: (
-          <Loader2Icon className="size-4 animate-spin" />
-        ),
+        loading: <InlineLoader label={null} size={16} />,
       }}
       style={
         {

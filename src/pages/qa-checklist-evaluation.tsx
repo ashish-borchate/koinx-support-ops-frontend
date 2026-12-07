@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { InlineLoader } from "@/components/ui/KoinXLoader";
 import { QaModuleNav } from "@/components/qa-module-nav";
 import { PageHeader, ErrorBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
@@ -205,7 +206,14 @@ export function QaChecklistEvaluationPage() {
                 <Input id="ticket" value={ticketInput} onChange={(e) => setTicketInput(e.target.value)} placeholder="e.g. 28345" />
               </div>
               <Button type="button" onClick={loadTicket} disabled={loadingTicket || !ticketInput.trim()}>
-                {loadingTicket ? <Loader2 className="h-4 w-4 animate-spin" /> : "Load ticket"}
+                {loadingTicket ? (
+                  <>
+                    <InlineLoader label={null} className="mr-1.5" />
+                    Loading…
+                  </>
+                ) : (
+                  "Load ticket"
+                )}
               </Button>
             </CardContent>
             {loadError ? <CardContent className="pt-0"><ErrorBlock message={loadError} /></CardContent> : null}

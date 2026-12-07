@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Loader2, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { InlineLoader } from "@/components/ui/KoinXLoader";
 import { QaModuleNav } from "@/components/qa-module-nav";
 import { QaPerformanceHeader } from "@/components/qa-section-shell";
 import type { QaMode, Review } from "@/pages/qa-types";
@@ -844,7 +845,7 @@ export function QaDetailPage() {
     },
     onError: (e) => toast.error(e.message),
   });
-  if (query.isLoading) return <LoadingBlock />;
+  if (query.isLoading) return <LoadingBlock page />;
   if (query.isError) return <ErrorBlock message={query.error.message} />;
   const review = query.data!.review;
   const appealContext = query.data!.appealContext;
@@ -1441,7 +1442,7 @@ export function QaFormPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  if (existing.isLoading || meta.isLoading || (useChecklist && checklistDef.isLoading)) return <LoadingBlock />;
+  if (existing.isLoading || meta.isLoading || (useChecklist && checklistDef.isLoading)) return <LoadingBlock page />;
   if (existing.isError || meta.isError) return <ErrorBlock message="Could not load the review form." />;
   const agents = formMode === "senior_agent_qa" ? meta.data?.seniorAgents ?? [] : meta.data?.agents ?? [];
   const queryCategories = meta.data?.queryCategories || [];
@@ -1484,7 +1485,14 @@ export function QaFormPage() {
               />
               {useChecklist ? (
                 <Button type="button" size="sm" variant="secondary" className="h-9" disabled={loadingTicket} onClick={() => void loadTicketEvidence()}>
-                  {loadingTicket ? <Loader2 className="size-4 animate-spin" /> : "Load ticket"}
+                  {loadingTicket ? (
+                    <>
+                      <InlineLoader label={null} className="mr-1.5" />
+                      Loading…
+                    </>
+                  ) : (
+                    "Load ticket"
+                  )}
                 </Button>
               ) : null}
             </div>

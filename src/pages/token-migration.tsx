@@ -160,7 +160,7 @@ export function TmDashboardPage() {
   });
 
   if (!hasDashboard) return <Navigate to="/token-migration/tracker" replace />;
-  if (dash.isLoading) return <LoadingBlock />;
+  if (dash.isLoading) return <LoadingBlock page />;
   if (dash.isError) return <ErrorBlock message={dash.error.message} />;
   const { cards, recent } = dash.data!;
 

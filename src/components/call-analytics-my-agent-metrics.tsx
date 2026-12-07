@@ -62,7 +62,7 @@ export function CallAnalyticsMyAgentMetrics({
   /** When set, replaces the "My call metrics" title with the green Live Today pill + number. */
   liveTodayPhone?: string | null;
 }) {
-  if (loading) return <LoadingBlock label="Loading your call metrics…" />;
+  if (loading) return <LoadingBlock page label="Loading your call metrics…" />;
 
   return (
     <DataRefreshShell refreshing={Boolean(refreshing)} label="Updating your metrics…">

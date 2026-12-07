@@ -254,7 +254,7 @@ function MyCallbacksPanel({
     });
   }, [q.data, searchDigits, searchTrim]);
 
-  if (q.isLoading) return <LoadingBlock label="Loading your callbacks…" />;
+  if (q.isLoading) return <LoadingBlock page label="Loading your callbacks…" />;
 
   const agentRefreshing = Boolean(q.data) && q.isFetching;
 
@@ -417,7 +417,7 @@ function TeamCallbacksPanel({
     });
   }, [allRows, queue, searchDigits, searchTrim]);
 
-  if (q.isLoading) return <LoadingBlock label="Loading team callbacks…" />;
+  if (q.isLoading) return <LoadingBlock page label="Loading team callbacks…" />;
   if (q.isError) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
 
   const teamRefreshing = Boolean(q.data) && q.isFetching;

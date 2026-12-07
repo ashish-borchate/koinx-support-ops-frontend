@@ -429,7 +429,7 @@ export function ManagementOverviewPage() {
     return list.filter((a) => a.id === agentFilter);
   }, [agentFilter, query.data?.agents]);
 
-  if (query.isPending) return <LoadingBlock />;
+  if (query.isPending) return <LoadingBlock page />;
   if (query.isError) return <ErrorBlock message={query.error.message} />;
   const data = query.data!;
 

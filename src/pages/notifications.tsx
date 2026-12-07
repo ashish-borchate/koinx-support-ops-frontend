@@ -82,7 +82,7 @@ export function NotificationsPage() {
     return <ErrorBlock message="You do not have access to the Notification Center." />;
   }
 
-  if (listQ.isLoading) return <LoadingBlock label="Loading notifications…" />;
+  if (listQ.isLoading) return <LoadingBlock page label="Loading notifications…" />;
   if (listQ.isError) return <ErrorBlock message={String(listQ.error)} />;
 
   const items = listQ.data?.items ?? [];

@@ -303,7 +303,7 @@ export function IntegrationStepsDashboardPage() {
     ...integrationListQueryOpts,
   });
 
-  if (stats.isLoading) return <LoadingBlock />;
+  if (stats.isLoading) return <LoadingBlock page />;
   return (
     <div className="space-y-4">
       {stats.data ? (
@@ -980,7 +980,7 @@ export function IntegrationDetailPage() {
     onError: (e) => toast.error(e.message),
   });
 
-  if (query.isLoading) return <LoadingBlock />;
+  if (query.isLoading) return <LoadingBlock page />;
   if (query.isError || !query.data) return <ErrorBlock message={query.error?.message || "Not found"} />;
   const { integration } = query.data;
   const managementView = integration.documentationView !== "published";

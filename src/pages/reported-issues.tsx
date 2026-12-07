@@ -201,7 +201,7 @@ export function DeletedReportedIssuesPage() {
     },
   });
 
-  if (list.isLoading) return <LoadingBlock />;
+  if (list.isLoading) return <LoadingBlock page />;
   if (list.isError) return <ErrorBlock message={list.error.message} />;
 
   const items = list.data?.items || [];
@@ -364,7 +364,7 @@ function ReportedIssuesList({
 
   const hasFilters = Boolean(q || sourceType || priority || status || assignedTo || sort !== "date_desc" || dateFrom || dateTo);
 
-  if (list.isLoading || meta.isLoading) return <LoadingBlock />;
+  if (list.isLoading || meta.isLoading) return <LoadingBlock page />;
   if (list.isError) return <ErrorBlock message={list.error.message} />;
 
   const items = list.data?.items || [];
@@ -651,7 +651,7 @@ function ReportedIssueDetail({ id }: { id: string }) {
     onError: (e) => toast.error(e.message),
   });
 
-  if (query.isLoading) return <LoadingBlock />;
+  if (query.isLoading) return <LoadingBlock page />;
   if (query.isError) return <ErrorBlock message={query.error.message} />;
   const item = query.data!.item;
   const comments = query.data!.comments;

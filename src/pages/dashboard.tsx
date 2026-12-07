@@ -62,7 +62,7 @@ export function DashboardPage() {
     placeholderData: (prev) => prev,
   });
 
-  if (query.isPending && !query.data) return <LoadingBlock />;
+  if (query.isPending && !query.data) return <LoadingBlock page />;
   if (query.isError) return <ErrorBlock message={query.error.message} />;
   const data = query.data;
   if (!data) {

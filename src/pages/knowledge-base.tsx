@@ -94,7 +94,7 @@ export function KnowledgeBaseLibraryPage() {
   }, [items]);
 
   if (!can("knowledge_base.view")) return <Navigate to="/" replace />;
-  if (query.isLoading || meta.isLoading) return <LoadingBlock />;
+  if (query.isLoading || meta.isLoading) return <LoadingBlock page />;
   if (query.isError) return <ErrorBlock message={query.error.message} />;
 
   const canCreate = canMutate("knowledge_base.create");
@@ -274,7 +274,7 @@ function KnowledgeBaseDetailPage() {
   });
 
   if (!id) return <Navigate to="/knowledge-base" replace />;
-  if (query.isLoading) return <LoadingBlock />;
+  if (query.isLoading) return <LoadingBlock page />;
   if (query.isError) return <ErrorBlock message={query.error.message} />;
   const item = query.data!.item;
 
@@ -400,7 +400,7 @@ function KnowledgeBaseFormPage() {
   if (readOnly) return <ErrorBlock message="View As is read-only." />;
   if (!canMutate("knowledge_base.create") && !isEdit) return <Navigate to="/knowledge-base" replace />;
   if (isEdit && !canMutate("knowledge_base.edit")) return <Navigate to="/knowledge-base" replace />;
-  if (meta.isLoading || (isEdit && existing.isLoading)) return <LoadingBlock />;
+  if (meta.isLoading || (isEdit && existing.isLoading)) return <LoadingBlock page />;
 
   const categories = meta.data?.categories || [];
   const canManage = canMutate("knowledge_base.manage");

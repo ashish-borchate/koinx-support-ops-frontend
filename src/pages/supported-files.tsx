@@ -171,7 +171,7 @@ export function SupportedFilesDashboardPage() {
   });
 
   if (!hasDashboard) return <Navigate to="/supported-files/tracker" replace />;
-  if (dash.isPending && !dash.data) return <LoadingBlock />;
+  if (dash.isPending && !dash.data) return <LoadingBlock page />;
   if (dash.isError) return <ErrorBlock message={dash.error.message} />;
   const data = dash.data!;
 

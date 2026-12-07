@@ -360,7 +360,7 @@ export function SupportAnalyticsPage() {
             </div>
           ) : null}
 
-          {overview.isLoading ? <LoadingBlock label="Loading analytics…" /> : null}
+          {overview.isLoading ? <LoadingBlock page label="Loading analytics…" /> : null}
           {overview.isError ? <ErrorBlock message={overviewErrorMessage} /> : null}
 
           {data ? (

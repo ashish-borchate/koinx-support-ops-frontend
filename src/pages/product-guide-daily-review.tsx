@@ -137,7 +137,7 @@ export function ProductGuideDailyReviewPage() {
   if (effective?.roleKey !== "agent") {
     return <ErrorBlock message="Daily Review is available to Agents only." />;
   }
-  if (dash.isLoading) return <LoadingBlock />;
+  if (dash.isLoading) return <LoadingBlock page />;
   if (dash.isError || !dash.data) return <ErrorBlock message={dash.error?.message || "Unable to load daily review"} />;
 
   const data = dash.data;
@@ -347,7 +347,7 @@ export function ProductGuideDailyReviewFormPage() {
   });
 
   if (effective?.roleKey !== "agent") return <ErrorBlock message="Daily Review is available to Agents only." />;
-  if (payload.isLoading) return <LoadingBlock />;
+  if (payload.isLoading) return <LoadingBlock page />;
   if (payload.isError || !payload.data) return <ErrorBlock message={payload.error?.message || "Guide not available"} />;
 
   const guide = payload.data.guide;

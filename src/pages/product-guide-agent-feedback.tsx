@@ -48,7 +48,7 @@ export function ProductGuideAgentFeedbackPage() {
   if (!canViewFeedback(effective?.roleKey)) {
     return <ErrorBlock message="Agent Feedback is available to Supervisor and Admin only." />;
   }
-  if (summary.isLoading) return <LoadingBlock />;
+  if (summary.isLoading) return <LoadingBlock page />;
   if (summary.isError || !summary.data) return <ErrorBlock message={summary.error?.message || "Unable to load feedback"} />;
 
   const data = summary.data;
@@ -138,7 +138,7 @@ export function ProductGuideAgentFeedbackDetailPage() {
   if (!canViewFeedback(effective?.roleKey)) {
     return <ErrorBlock message="Agent Feedback is available to Supervisor and Admin only." />;
   }
-  if (detail.isLoading) return <LoadingBlock />;
+  if (detail.isLoading) return <LoadingBlock page />;
   if (detail.isError || !detail.data) return <ErrorBlock message={detail.error?.message || "Not found"} />;
 
   const { guide, reviews } = detail.data;

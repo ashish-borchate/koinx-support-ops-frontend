@@ -114,7 +114,7 @@ export function SupportUpdatesPage() {
   });
 
   if (!can("support_updates.view")) return <Navigate to="/" replace />;
-  if (list.isLoading || meta.isLoading) return <LoadingBlock />;
+  if (list.isLoading || meta.isLoading) return <LoadingBlock page />;
   if (list.isError) return <ErrorBlock message={list.error.message} />;
 
   const canPost = canMutate("support_updates.create");

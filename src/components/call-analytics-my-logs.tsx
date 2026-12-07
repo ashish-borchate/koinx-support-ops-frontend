@@ -98,7 +98,7 @@ export function CallAnalyticsMyLogs({
     });
   }, [filter, q.data?.items, searchDigits, searchTrim]);
 
-  if (q.isLoading) return <LoadingBlock label="Loading your call logs…" />;
+  if (q.isLoading) return <LoadingBlock page label="Loading your call logs…" />;
   if (q.isError) return <ErrorBlock message={(q.error as Error).message} />;
 
   return (

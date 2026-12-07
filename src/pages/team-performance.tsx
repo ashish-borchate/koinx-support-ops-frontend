@@ -75,7 +75,7 @@ export function TeamPerformancePage() {
     return list;
   }, [dashQ.data, sortKey]);
 
-  if (dashQ.isLoading) return <LoadingBlock label="Loading team performance…" />;
+  if (dashQ.isLoading) return <LoadingBlock page label="Loading team performance…" />;
   if (dashQ.isError) return <ErrorBlock message={String(dashQ.error)} />;
   const d = dashQ.data!;
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/design/empty-state";
 import { PageHeader } from "@/components/design/page-header";
+import { InlineLoader, PageLoader } from "@/components/ui/KoinXLoader";
 import { sourceLabel, type Metric } from "@/lib/format";
 
 export { PageHeader } from "@/components/design/page-header";
@@ -15,6 +16,12 @@ export { ModuleSubnav } from "@/components/design/module-subnav";
 export { DetailSection } from "@/components/design/detail-section";
 export { ActivityTimeline } from "@/components/design/activity-timeline";
 export { DataRefreshBanner, DataRefreshOverlay, DataRefreshShell } from "@/components/design/data-refresh-overlay";
+export {
+  DEFAULT_MOTION,
+  InlineLoader,
+  KoinXLoader,
+  PageLoader,
+} from "@/components/ui/KoinXLoader";
 
 export function SourceBadge({ metric }: { metric?: Metric | null }) {
   const label = sourceLabel(metric);
@@ -59,11 +66,12 @@ export function Empty({
   return <EmptyState title={title} body={body} bodyClassName={bodyClassName} />;
 }
 
-export function LoadingBlock({ label }: { label?: string }) {
+/** @param page Use full-page KoinX logo (route / first paint). Default: centred inline loader for panels and tables. */
+export function LoadingBlock({ label, page }: { label?: string; page?: boolean }) {
+  if (page) return <PageLoader label={label ?? "Loading…"} />;
   return (
-    <div className="space-y-2">
-      <div className="h-40 animate-pulse rounded-xl bg-muted/80" aria-hidden />
-      {label ? <p className="text-center text-sm text-muted-foreground">{label}</p> : null}
+    <div className="flex min-h-[10rem] w-full items-center justify-center py-8">
+      <InlineLoader label={label ?? "Loading…"} />
     </div>
   );
 }

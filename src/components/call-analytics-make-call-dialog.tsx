@@ -15,12 +15,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
+import { ExotelGoOnlineBeforeCallDialog } from "@/components/exotel-go-online-before-call-dialog";
 
 export type CallerIdOption = { phone: string; label: string };
 
 export type DialOptions = {
   agentPhone: string | null;
   canClickToCall: boolean;
+  exotelDeviceOn?: boolean | null;
   callerIds: string[];
   callerIdOptions: CallerIdOption[];
   defaultCallerId: string | null;
@@ -54,6 +56,7 @@ export function CallAnalyticsMakeCallDialog({
 }) {
   const [to, setTo] = useState("");
   const [callerId, setCallerId] = useState<string>("");
+  const [goOnlineOpen, setGoOnlineOpen] = useState(false);
 
   const optionsQ = useQuery({
     queryKey: ["call-analytics-mapped-phone"],
@@ -164,7 +167,13 @@ export function CallAnalyticsMakeCallDialog({
               type="button"
               className="w-full gap-2"
               disabled={dialM.isPending || to.replace(/\D/g, "").length < 10 || !callerId}
-              onClick={() => dialM.mutate()}
+              onClick={() => {
+                if (optionsQ.data?.exotelDeviceOn === false) {
+                  setGoOnlineOpen(true);
+                  return;
+                }
+                dialM.mutate();
+              }}
             >
               <Phone className="size-4" />
               {dialM.isPending ? "Dialing…" : "Call"}
@@ -172,6 +181,13 @@ export function CallAnalyticsMakeCallDialog({
           </div>
         )}
       </DialogContent>
+      <ExotelGoOnlineBeforeCallDialog
+        open={goOnlineOpen}
+        onOpenChange={setGoOnlineOpen}
+        onWentOnline={() => {
+          if (to.replace(/\D/g, "").length >= 10 && callerId) dialM.mutate();
+        }}
+      />
     </Dialog>
   );
 }

@@ -19,6 +19,7 @@ import {
   CallAnalyticsUnmappedMappingsBanner,
 } from "@/components/call-analytics-agent-mappings-dialog";
 import { ExotelPresenceInline, presenceByPhone, useCallAnalyticsPresence } from "@/components/call-analytics-exotel-presence";
+import { ExotelGoOnlineBeforeCallDialog } from "@/components/exotel-go-online-before-call-dialog";
 import {
   CallAnalyticsExotelStatusButton,
   CallAnalyticsExotelStatusSheet,
@@ -260,6 +261,8 @@ export function CallAnalyticsPage() {
   const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
   const [mappingsOpen, setMappingsOpen] = useState(false);
   const [mappingsPhoneFilter, setMappingsPhoneFilter] = useState<string | null>(null);
+  const [goOnlineBeforeCallOpen, setGoOnlineBeforeCallOpen] = useState(false);
+  const pendingDialExotelIdRef = useRef<string | null>(null);
 
   const openCustomerTimeline = (phone: string) => {
     setTimelinePhone(phone);
@@ -460,10 +463,9 @@ export function CallAnalyticsPage() {
     if (!exotelId || !mappedPhoneQ.data?.canClickToCall || readOnly) return;
     if (dialCooldownIds.has(exotelId) || dialMutation.isPending) return;
     if (mappedPhoneQ.data?.exotelDeviceOn === false) {
-      const ok = window.confirm(
-        "Your Exotel device is OFF — turn it on in Exotel to receive the call. Connect anyway?",
-      );
-      if (!ok) return;
+      pendingDialExotelIdRef.current = exotelId;
+      setGoOnlineBeforeCallOpen(true);
+      return;
     }
     dialMutation.mutate(exotelId);
   };
@@ -1336,6 +1338,21 @@ export function CallAnalyticsPage() {
           filterPhone={mappingsPhoneFilter}
         />
       ) : null}
+
+      <ExotelGoOnlineBeforeCallDialog
+        open={goOnlineBeforeCallOpen}
+        onOpenChange={(open) => {
+          setGoOnlineBeforeCallOpen(open);
+          if (!open) pendingDialExotelIdRef.current = null;
+        }}
+        onWentOnline={() => {
+          void qc.invalidateQueries({ queryKey: ["call-analytics-mapped-phone"] }).then(() => {
+            const pending = pendingDialExotelIdRef.current;
+            pendingDialExotelIdRef.current = null;
+            if (pending) dialMutation.mutate(pending);
+          });
+        }}
+      />
     </div>
   );
 }

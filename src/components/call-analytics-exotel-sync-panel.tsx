@@ -31,7 +31,12 @@ function labelIst(iso: string | null) {
 }
 
 function statusLabel(run: ExotelSyncRun) {
-  if (run.skipped || run.status === "skipped") return "Skipped";
+  if (run.skipped || run.status === "skipped") {
+    if (run.error?.startsWith("auth_failed")) return "Skipped (auth)";
+    if (run.error?.startsWith("scheduler_not_configured")) return "Skipped (no secret)";
+    if (run.error === "lock_held") return "Skipped (busy)";
+    return "Skipped";
+  }
   if (run.status === "success") return "Success";
   if (run.status === "failed") return "Failed";
   return run.status;
@@ -91,6 +96,9 @@ export function CallAnalyticsExotelSyncPanel({ status }: { status: ExotelSyncSta
                     )}
                   >
                     {statusLabel(run)}
+                    {run.error && (run.skipped || run.status === "skipped") ? (
+                      <span className="block text-[10px] font-normal text-muted-foreground">{run.error}</span>
+                    ) : null}
                   </td>
                   <td className="py-1 pr-2 tabular-nums">{run.upserted}</td>
                 </tr>

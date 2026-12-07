@@ -1,6 +1,6 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Empty, ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 
 type NotificationRow = {
   id: string;
+  notificationType: string;
   title: string;
   message: string;
   category: string;
@@ -23,15 +24,30 @@ type NotificationRow = {
   relatedAgentId: string | null;
 };
 
+const SECTION_OPTIONS: { value: string; label: string }[] = [
+  { value: "all", label: "All sections" },
+  { value: "callback", label: "Callback" },
+  { value: "product_guides", label: "Product Guides" },
+  { value: "quality_assurance", label: "Quality Assurance" },
+  { value: "other", label: "Other" },
+];
+
 export function NotificationsPage() {
   const { can, viewAs } = useAuth();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = useState<string>("open");
   const [filter, setFilter] = useState<string>("all");
   const [category, setCategory] = useState<string>("all");
+  const [section, setSection] = useState<string>(() => searchParams.get("section") || "all");
   const [offset, setOffset] = useState(0);
   const limit = 30;
   const readOnly = Boolean(viewAs);
+
+  useEffect(() => {
+    setSection(searchParams.get("section") || "all");
+    setOffset(0);
+  }, [searchParams]);
 
   const queryString = useMemo(() => {
     const p = new URLSearchParams({ limit: String(limit), offset: String(offset) });
@@ -39,8 +55,9 @@ export function NotificationsPage() {
     if (filter === "unread") p.set("unread", "1");
     if (filter === "action") p.set("action", "1");
     if (category !== "all") p.set("category", category);
+    if (section !== "all") p.set("section", section);
     return p.toString();
-  }, [status, filter, category, offset]);
+  }, [status, filter, category, section, offset]);
 
   const listQ = useQuery({
     queryKey: ["notifications-list", queryString],
@@ -123,6 +140,30 @@ export function NotificationsPage() {
             <SelectItem value="qa">QA</SelectItem>
             <SelectItem value="reported_issues">Reported Issues</SelectItem>
             <SelectItem value="coaching">Coaching</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select
+          value={section}
+          onValueChange={(v) => {
+            setSection(v);
+            setOffset(0);
+            if (v === "all") {
+              searchParams.delete("section");
+              setSearchParams(searchParams, { replace: true });
+            } else {
+              setSearchParams({ ...Object.fromEntries(searchParams), section: v }, { replace: true });
+            }
+          }}
+        >
+          <SelectTrigger className="w-[180px]">
+            <SelectValue placeholder="Section" />
+          </SelectTrigger>
+          <SelectContent>
+            {SECTION_OPTIONS.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>

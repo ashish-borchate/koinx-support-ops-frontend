@@ -221,10 +221,15 @@ const PRESET_LABELS: Record<string, string> = {
 
 export function CallAnalyticsPage() {
   const qc = useQueryClient();
-  const { canMutate, can, readOnly } = useAuth();
+  const { canMutate, can, readOnly, effective } = useAuth();
   const canUpload = canMutate("call_analytics.upload");
   const canViewTeam = can("call_analytics.view_team");
-  const canSyncCalls = canViewTeam && !readOnly;
+  const opsLeadRole =
+    effective?.roleKey === "admin" ||
+    effective?.roleKey === "supervisor" ||
+    effective?.roleKey === "senior_agent";
+  const canSyncCalls = canViewTeam && !readOnly && effective?.roleKey !== "agent";
+  const canViewSyncHistory = opsLeadRole && !readOnly;
   const canViewCalls = can("call_analytics.view_team") || can("call_analytics.view_own");
   const canManageMappings = canMutate("call_analytics.manage_mappings");
 
@@ -613,17 +618,19 @@ export function CallAnalyticsPage() {
                 {syncCallsMutation.isPending ? "Syncing…" : "Sync calls"}
               </Button>
             ) : null}
-            <Popover open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>
-              <PopoverTrigger asChild>
-                <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5">
-                  Sync history
-                  {syncDetailsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="z-[200] w-[min(24rem,calc(100vw-2rem))] p-3">
-                <CallAnalyticsExotelSyncPanel status={exotelSyncQ.data} />
-              </PopoverContent>
-            </Popover>
+            {canViewSyncHistory ? (
+              <Popover open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>
+                <PopoverTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5">
+                    Sync history
+                    {syncDetailsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="z-[200] w-[min(24rem,calc(100vw-2rem))] p-3">
+                  <CallAnalyticsExotelSyncPanel status={exotelSyncQ.data} />
+                </PopoverContent>
+              </Popover>
+            ) : null}
             {mappedPhoneQ.data?.canClickToCall && !readOnly ? (
               <CallAnalyticsMakeCallButton dialBlockedReason={dialBlockedReason} />
             ) : null}

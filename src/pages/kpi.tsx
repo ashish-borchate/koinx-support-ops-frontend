@@ -604,7 +604,7 @@ function WeeklyTeamArtCard({
 }
 
 export function KpiPage() {
-  const { can, canMutate } = useAuth();
+  const { can, canMutate, effective } = useAuth();
   const [searchParams] = useSearchParams();
   const teamView = can("kpi.view_team");
   const ownKpiView = can("kpi.view_own");
@@ -647,7 +647,7 @@ export function KpiPage() {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
 
   const openMetricBreakdown = (metricId: string, agentId?: string) => {
-    const useTeam = canViewTeamAggregate && agentFilter === "all";
+    const useTeam = canViewTeamAggregate && agentId == null;
     setBreakdownRequest({
       periodType,
       week,
@@ -723,7 +723,7 @@ export function KpiPage() {
 
   const summaryMetrics = useMemo(() => {
     if (!query.data || !periodSynced) return [];
-    const useTeam = canViewTeamAggregate && agentFilter === "all";
+    const useTeam = canViewTeamAggregate;
     const focusedAgentId = agentFilter !== "all" ? agentFilter : selectedRecord?.agentId ?? null;
     const qaAgent = focusedAgentId ? query.data.qaByAgent[focusedAgentId] ?? null : null;
     const qaCount = focusedAgentId ? query.data.qaByAgentCounts?.[focusedAgentId] ?? 0 : 0;
@@ -731,12 +731,12 @@ export function KpiPage() {
       query.data.scoringConfig,
       useTeam ? query.data.teamSummary : null,
       useTeam ? query.data.qaTeamAverage : null,
-      selectedRecord,
-      qaAgent,
-      activeScorecard,
+      useTeam ? null : selectedRecord,
+      useTeam ? null : qaAgent,
+      useTeam ? null : activeScorecard,
       {
-        agentId: focusedAgentId,
-        qaCount,
+        agentId: useTeam ? null : focusedAgentId,
+        qaCount: useTeam ? 0 : qaCount,
         teamOverview: useTeam,
         qaTeamReviewCount: query.data.qaReviewCount ?? 0,
         qaTeamAgentCount: query.data.qaTeamAgentCount ?? 0,
@@ -755,6 +755,14 @@ export function KpiPage() {
   }, [agentFilter, periodSynced, query.data, selectedRecord]);
 
   const agents = useMemo(() => (periodSynced ? query.data?.agents ?? [] : []), [periodSynced, query.data]);
+
+  const selectedDisplayRow = useMemo(() => {
+    if (!query.data || !periodSynced || agentFilter === "all") return null;
+    const row = buildKpiDisplayRows(agents, query.data.records).find((item) => item.agentId === agentFilter);
+    if (!row) return null;
+    const scorecard = row.scorecard ?? query.data.scorecardsByAgent?.[agentFilter];
+    return scorecard ? { ...row, scorecard } : row;
+  }, [agentFilter, agents, periodSynced, query.data]);
 
   const displayRows = useMemo(() => {
     if (!query.data || !periodSynced || !teamView) return [];
@@ -1012,16 +1020,25 @@ export function KpiPage() {
               <Empty
                 title="No KPI data for this period"
                 body={
-                  periodType === "monthly"
-                    ? "Monthly KPI has not been entered for you yet."
-                    : "Weekly KPI has not been entered for you yet."
+                  agentFilter === effective?.id
+                    ? periodType === "monthly"
+                      ? "Monthly KPI has not been entered for you yet."
+                      : "Weekly KPI has not been entered for you yet."
+                    : periodType === "monthly"
+                      ? "Monthly KPI has not been entered for this agent yet."
+                      : "Weekly KPI has not been entered for this agent yet."
                 }
               />
             ) : (
               <OwnPerformanceSection
-                record={selectedRecord ?? undefined}
+                row={selectedDisplayRow ?? undefined}
                 scoringConfig={query.data.scoringConfig}
                 qa={query.data.qaByAgent[agentFilter]}
+                title={
+                  agentFilter === effective?.id
+                    ? "Your performance"
+                    : `${agents.find((agent) => agent.id === agentFilter)?.name ?? "Agent"} performance`
+                }
               />
             )
           ) : null}
@@ -1263,22 +1280,24 @@ function AgentPerformanceSection({
 }
 
 function OwnPerformanceSection({
-  record,
+  row,
   scoringConfig,
   qa,
+  title,
 }: {
-  record?: RecordRow;
+  row?: KpiDisplayRow;
   scoringConfig: KpiScoringConfig;
   qa?: number;
+  title: string;
 }) {
-  if (!record) {
-    return <p className="text-sm text-muted-foreground">No KPI data for this week yet.</p>;
+  if (!row) {
+    return <p className="text-sm text-muted-foreground">No KPI data for this period yet.</p>;
   }
   return (
     <section>
-      <SectionHeader title="Your performance" />
+      <SectionHeader title={title} />
       <AgentBreakdown
-        row={{ ...record, hasKpiData: true }}
+        row={row}
         scoringConfig={scoringConfig}
         qaScore={qa ?? null}
         className="rounded-lg border border-border/60 bg-card px-3 py-3 shadow-[var(--shadow-card)]"

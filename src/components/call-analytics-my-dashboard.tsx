@@ -20,6 +20,7 @@ import {
 import { STALE } from "@/lib/query-client";
 import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
 import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
+import { Button } from "@/components/ui/button";
 
 type HistoricalPreset = Exclude<CallAnalyticsDatePreset, "today">;
 
@@ -50,12 +51,15 @@ export function CallAnalyticsMyDashboard({
   onDrill?: (key: string, title: string, extra?: { agentPhone?: string }) => void;
   showMakeCall?: boolean;
 }) {
-  const [dashTab, setDashTab] = useState<"live" | "historical">("live");
+  const [dashTab, setDashTab] = useState<"live" | "historical" | "call_logs">("live");
   const today = calendarDateIst();
   const [histPreset, setHistPreset] = useState<HistoricalPreset>("this_week");
   const defaultWeek = resolveCallAnalyticsPresetRange("this_week");
   const [histFrom, setHistFrom] = useState(defaultWeek.from);
   const [histTo, setHistTo] = useState(defaultWeek.to);
+  const [logsPreset, setLogsPreset] = useState<HistoricalPreset | "today">("today");
+  const [logsFrom, setLogsFrom] = useState(today);
+  const [logsTo, setLogsTo] = useState(today);
 
   const applyHistoricalPreset = (p: HistoricalPreset) => {
     setHistPreset(p);
@@ -68,6 +72,28 @@ export function CallAnalyticsMyDashboard({
   const histRange = useMemo(() => {
     return histFrom <= histTo ? { from: histFrom, to: histTo } : { from: histTo, to: histFrom };
   }, [histFrom, histTo]);
+
+  const logsRange = useMemo(() => {
+    return logsFrom <= logsTo ? { from: logsFrom, to: logsTo } : { from: logsTo, to: logsFrom };
+  }, [logsFrom, logsTo]);
+
+  const applyLogsPreset = (p: HistoricalPreset | "today") => {
+    setLogsPreset(p);
+    if (p === "today") {
+      setLogsFrom(today);
+      setLogsTo(today);
+      return;
+    }
+    if (p === "custom") return;
+    const r = resolveCallAnalyticsPresetRange(p);
+    setLogsFrom(r.from);
+    setLogsTo(r.to);
+  };
+
+  const openCallLogs = (preset: HistoricalPreset | "today" = "today") => {
+    applyLogsPreset(preset);
+    setDashTab("call_logs");
+  };
 
   const todayMetricsQ = useQuery({
     queryKey: ["call-analytics-metrics", "my-dash-live", today, mappedPhone],
@@ -126,6 +152,7 @@ export function CallAnalyticsMyDashboard({
             [
               { id: "live" as const, label: "Live Today" },
               { id: "historical" as const, label: "Historical Data" },
+              { id: "call_logs" as const, label: "Call Logs" },
             ] as const
           ).map((mode) => (
             <button
@@ -154,6 +181,11 @@ export function CallAnalyticsMyDashboard({
 
       {dashTab === "live" ? (
         <>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => openCallLogs("today")}>
+              Call logs
+            </Button>
+          </div>
           <CallAnalyticsMyAgentMetrics
             agent={liveAgent}
             loading={liveMetricsLoading || myAgentMetricsLoading}
@@ -169,7 +201,7 @@ export function CallAnalyticsMyDashboard({
             onOpenCustomerTimeline={onOpenCustomerTimeline}
           />
         </>
-      ) : (
+      ) : dashTab === "historical" ? (
         <>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
             <Select value={histPreset} onValueChange={(v) => applyHistoricalPreset(v as HistoricalPreset)}>
@@ -203,9 +235,63 @@ export function CallAnalyticsMyDashboard({
             onDrill={(key, title, extra) => onDrill?.(key, title, extra)}
             agentPhone={mappedPhone ?? undefined}
           />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-foreground">Call logs</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8"
+              onClick={() => {
+                if (histPreset === "custom") {
+                  setLogsPreset("custom");
+                  setLogsFrom(histRange.from);
+                  setLogsTo(histRange.to);
+                } else {
+                  applyLogsPreset(histPreset);
+                }
+                setDashTab("call_logs");
+              }}
+            >
+              View call logs for this range
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
+            <Select
+              value={logsPreset}
+              onValueChange={(v) => applyLogsPreset(v as HistoricalPreset | "today")}
+            >
+              <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
+                <SelectValue>
+                  {logsPreset === "today" ? "Today" : HISTORICAL_PRESET_LABELS[logsPreset]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="today">Today</SelectItem>
+                {(Object.keys(HISTORICAL_PRESET_LABELS) as HistoricalPreset[]).map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {HISTORICAL_PRESET_LABELS[key]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {logsPreset === "custom" ? (
+              <>
+                <IstDatePicker value={logsFrom} onChange={setLogsFrom} className="h-9 w-[11rem] bg-card" />
+                <span className="text-xs text-muted-foreground">to</span>
+                <IstDatePicker value={logsTo} onChange={setLogsTo} className="h-9 w-[11rem] bg-card" />
+              </>
+            ) : null}
+            <p className="text-xs text-muted-foreground md:ml-auto">
+              {rangeLabel(logsRange.from, logsRange.to)}
+            </p>
+          </div>
           <CallAnalyticsMyLogs
-            from={histRange.from}
-            to={histRange.to}
+            from={logsRange.from}
+            to={logsRange.to}
             onDial={onDial}
             canDial={canDial}
             dialBlockedReason={dialBlockedReason}

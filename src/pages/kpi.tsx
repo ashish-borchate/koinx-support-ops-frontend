@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -489,31 +490,28 @@ function totalChats(records: RecordRow[]) {
   return records.reduce((sum, row) => sum + (row.ticketsHandled.value ?? 0), 0);
 }
 
-function WeeklyTeamArtCard({
+function WeeklyTeamArtPill({
   week,
-  weekLabel,
   record,
   canEdit,
 }: {
   week: string;
-  weekLabel: string;
   record: WeeklyTeamArtRecord | null | undefined;
   canEdit: boolean;
 }) {
   const client = useQueryClient();
+  const [open, setOpen] = useState(false);
   const [hours, setHours] = useState("");
-  const [editing, setEditing] = useState(false);
 
   const persisted = record != null;
   const savedHours = record ? String(record.averageResponseHours) : "";
+  const displayLabel = persisted
+    ? formatDurationHours(record!.averageResponseHours)
+    : "Not recorded";
 
   useEffect(() => {
-    if (editing) {
-      setHours(savedHours);
-    } else {
-      setHours(savedHours);
-    }
-  }, [record, week, editing, savedHours]);
+    if (open) setHours(savedHours);
+  }, [open, savedHours, week]);
 
   const save = useMutation({
     mutationFn: () => {
@@ -528,86 +526,61 @@ function WeeklyTeamArtCard({
     },
     onSuccess: () => {
       toast.success(persisted ? "Team ART updated" : "Team ART saved");
-      setEditing(false);
+      setOpen(false);
       void client.invalidateQueries({ queryKey: ["kpi"] });
       void client.invalidateQueries({ queryKey: ["management-overview"] });
     },
     onError: (error) => toast.error(error.message),
   });
 
-  const readOnlyDisplay = !canEdit || (persisted && !editing);
   const dirty = hours.trim() !== savedHours.trim();
 
   return (
-    <section className="rounded-xl border border-border/60 bg-card px-4 py-3 shadow-[var(--shadow-card)]">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-foreground">Weekly team ART</p>
-            {persisted && !editing ? (
-              <span className="rounded-md border border-emerald-600/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 dark:text-emerald-100">
-                Saved
-              </span>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Reporting week: <span className="font-medium text-foreground">{weekLabel}</span>
-          </p>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            "inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium shadow-sm transition-colors",
+            persisted
+              ? "border-border/60 bg-card text-foreground hover:bg-muted/40"
+              : "border-amber-500/40 bg-amber-500/10 text-amber-950 hover:bg-amber-500/15",
+          )}
+        >
+          Weekly ART · {displayLabel}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 space-y-3 p-4" align="start">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold">Weekly team ART</p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Copy Average Response Time from Freshdesk Analytics → Helpdesk Performance → Response Time. Select the
             reporting week and relevant support group, and leave the Agent filter unselected.
           </p>
         </div>
-        <div className="w-full shrink-0 sm:w-52">
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Team ART (h)</Label>
-            {canEdit && persisted && !editing ? (
-              <Button type="button" size="sm" className="h-8 shrink-0" variant="outline" onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            ) : null}
-          </div>
+        <input type="hidden" aria-hidden value={week} />
+        <div>
+          <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Team ART (h)</Label>
           <KpiDurationField
             label="Team average response time"
             value={hours}
             onChange={setHours}
-            disabled={readOnlyDisplay}
+            disabled={!canEdit}
           />
-          {!persisted && hours.trim() === "" ? (
-            <p className="mt-1 text-[11px] text-muted-foreground" role="status">
-              Not recorded
-            </p>
-          ) : null}
-          {canEdit && (editing || !persisted) ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {persisted && editing ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-8"
-                  variant="ghost"
-                  onClick={() => {
-                    setEditing(false);
-                    setHours(savedHours);
-                  }}
-                >
-                  Cancel
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                size="sm"
-                className="h-8"
-                disabled={save.isPending || hours.trim() === "" || (persisted && !dirty)}
-                onClick={() => save.mutate()}
-              >
-                {persisted ? "Save changes" : "Save team ART"}
-              </Button>
-            </div>
-          ) : null}
         </div>
-      </div>
-    </section>
+        {canEdit ? (
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 w-full"
+            disabled={save.isPending || hours.trim() === "" || (persisted && !dirty)}
+            onClick={() => save.mutate()}
+          >
+            Save
+          </Button>
+        ) : null}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -838,6 +811,9 @@ export function KpiPage() {
           </SelectContent>
         </Select>
       ) : null}
+      {periodType === "weekly" && canViewTeamAggregate && periodSynced && query.data ? (
+        <WeeklyTeamArtPill week={week} record={query.data.weeklyTeamArt} canEdit={canMutate("kpi.edit")} />
+      ) : null}
     </div>
   );
 
@@ -928,15 +904,6 @@ export function KpiPage() {
               ) : null}
             </p>
           )}
-
-          {periodType === "weekly" && canViewTeamAggregate ? (
-            <WeeklyTeamArtCard
-              week={week}
-              weekLabel={query.data.label}
-              record={query.data.weeklyTeamArt}
-              canEdit={canMutate("kpi.edit")}
-            />
-          ) : null}
 
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
             {summaryMetrics.map((metric) => (

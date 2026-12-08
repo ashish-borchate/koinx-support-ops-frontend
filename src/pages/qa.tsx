@@ -197,7 +197,12 @@ export function QaListPage({ variant = "agent_qa" }: { variant?: QaListVariant }
   const isSeniorAgentRole = roleKey === "senior_agent";
   const teamView = can("qa.view_team");
   const showSubjectFilter = teamView && variant === "sr_agent_qa";
-  const showNewReviewButton = isSeniorMode ? canMutate("qa.senior_agent_qa") : canMutate("qa.create");
+  const isSrAgentQaTab = variant === "sr_agent_qa";
+  const showNewReviewButton = isSrAgentQaTab
+    ? false
+    : isSeniorMode
+      ? canMutate("qa.senior_agent_qa")
+      : canMutate("qa.create");
 
   const [periodType, setPeriodType] = useState<"weekly" | "monthly">("weekly");
   const [week, setWeek] = useState(() => currentWeekStart());
@@ -409,42 +414,48 @@ export function QaListPage({ variant = "agent_qa" }: { variant?: QaListVariant }
       />
 
       <QaModuleNav />
-      <QaWorkflowSummaryCards counters={workflowSummary.data?.counters} />
+      {!isSrAgentQaTab ? <QaWorkflowSummaryCards counters={workflowSummary.data?.counters} /> : null}
 
       {query.isLoading ? <LoadingBlock /> : null}
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
 
       {query.data ? (
         <>
-          <div className={cn("grid gap-2", teamView ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3")}>
-            <QaSummaryCard
-              label={teamView && !isSeniorMode && agentFilter === "all" ? "Team QA" : "QA score"}
-              value={visibleStats.average == null ? "N/A" : `${formatNumber(visibleStats.average, 1)}/100`}
-              note={
-                teamView && !isSeniorMode && agentFilter === "all" && visibleStats.agentsReviewed > 0
-                  ? `${visibleStats.agentsReviewed} evaluated agents · ${visibleStats.reviewsCompleted} reviews`
-                  : teamView && !isSeniorMode && agentFilter !== "all" && visibleStats.reviewsCompleted > 0
-                    ? `${visibleStats.reviewsCompleted} review${visibleStats.reviewsCompleted === 1 ? "" : "s"}`
-                    : "Agent QA average"
-              }
-            />
-            <QaSummaryCard label="Reviews completed" value={formatNumber(visibleStats.reviewsCompleted, 0)} note="This period" />
-            <QaSummaryCard
-              label="Need coaching"
-              value={formatNumber(visibleStats.coachingNeeded, 0)}
-              note={coachingOnly ? "Filter on · click to clear" : coachingPct}
-              selected={coachingOnly}
-              disabled={visibleStats.coachingNeeded === 0}
-              onClick={() => setCoachingOnly((on) => !on)}
-            />
-            {teamView ? (
+          {!isSrAgentQaTab ? (
+            <div className={cn("grid gap-2", teamView ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3")}>
               <QaSummaryCard
-                label={isSeniorMode ? "Senior agents reviewed" : "Agents reviewed"}
-                value={formatNumber(isSeniorMode ? visibleStats.seniorAgentsReviewed ?? 0 : visibleStats.agentsReviewed, 0)}
-                note="This period"
+                label={teamView && !isSeniorMode && agentFilter === "all" ? "Team QA" : "QA score"}
+                value={visibleStats.average == null ? "N/A" : `${formatNumber(visibleStats.average, 1)}/100`}
+                note={
+                  teamView && !isSeniorMode && agentFilter === "all" && visibleStats.agentsReviewed > 0
+                    ? `${visibleStats.agentsReviewed} evaluated agents · ${visibleStats.reviewsCompleted} reviews`
+                    : teamView && !isSeniorMode && agentFilter !== "all" && visibleStats.reviewsCompleted > 0
+                      ? `${visibleStats.reviewsCompleted} review${visibleStats.reviewsCompleted === 1 ? "" : "s"}`
+                      : "Agent QA average"
+                }
               />
-            ) : null}
-          </div>
+              <QaSummaryCard label="Reviews completed" value={formatNumber(visibleStats.reviewsCompleted, 0)} note="This period" />
+              <QaSummaryCard
+                label="Need coaching"
+                value={formatNumber(visibleStats.coachingNeeded, 0)}
+                note={coachingOnly ? "Filter on · click to clear" : coachingPct}
+                selected={coachingOnly}
+                disabled={visibleStats.coachingNeeded === 0}
+                onClick={() => setCoachingOnly((on) => !on)}
+              />
+              {teamView ? (
+                <QaSummaryCard
+                  label={isSeniorMode ? "Senior agents reviewed" : "Agents reviewed"}
+                  value={formatNumber(isSeniorMode ? visibleStats.seniorAgentsReviewed ?? 0 : visibleStats.agentsReviewed, 0)}
+                  note="This period"
+                />
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Supervisor QA evaluations of senior agents for this period. Weekly performance lives on Sr Agent Scorecard.
+            </p>
+          )}
 
           <section className="space-y-3">
             <SectionHeader title="QA evaluations" />

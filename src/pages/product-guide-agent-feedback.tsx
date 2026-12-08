@@ -1,17 +1,21 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { FilterStat, StatCard } from "@/components/filter-stat";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FilterStat, toggleStringFilter } from "@/components/filter-stat";
 import { Empty, ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatCalendarDate, formatWhen } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { ProductGuideTabLink } from "@/components/product-guide-tabs";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { pgReviewOutdatedScreenshotPath } from "@/lib/pg-review-screenshot";
+import { cn } from "@/lib/utils";
+
+type FeedbackFilter = "all" | "issues" | "guides" | "today";
 
 type FeedbackSummary = {
   stats: { totalReviews: number; reviewsWithIssues: number; guidesWithFeedback: number; reviewsToday: number };
+  view: "guides" | "reviews";
   guides: {
     guideId: string;
     guideTitle: string;
@@ -21,7 +25,28 @@ type FeedbackSummary = {
     latestReviewedAt: string;
     latestReviewerName: string;
   }[];
+  reviews?: {
+    id: string;
+    agentName: string;
+    guideId: string;
+    guideTitle: string;
+    reviewedAt: string;
+    hasIssues: boolean;
+    comment: string;
+  }[];
 };
+
+const FILTER_LABELS: Record<FeedbackFilter, string> = {
+  all: "All reviews",
+  issues: "Reviews with issues",
+  guides: "Guides with feedback",
+  today: "Reviews today",
+};
+
+function parseFilter(raw: string | null): FeedbackFilter {
+  if (raw === "issues" || raw === "guides" || raw === "today") return raw;
+  return "all";
+}
 
 function canViewFeedback(roleKey?: string) {
   return roleKey === "admin" || roleKey === "supervisor";
@@ -30,20 +55,25 @@ function canViewFeedback(roleKey?: string) {
 export function ProductGuideAgentFeedbackPage() {
   const { effective } = useAuth();
   const [params, setParams] = useSearchParams();
-  const hasIssues = params.get("hasIssues") || "all";
+  const filter = parseFilter(params.get("filter"));
 
   const summary = useQuery({
-    queryKey: ["pg-agent-feedback", hasIssues],
+    queryKey: ["pg-agent-feedback", filter],
     queryFn: () => {
       const qs = new URLSearchParams();
-      if (hasIssues === "true") qs.set("hasIssues", "true");
-      if (hasIssues === "false") qs.set("hasIssues", "false");
+      if (filter !== "all") qs.set("filter", filter);
       return api<FeedbackSummary>(`/api/product-guides/agent-feedback?${qs.toString()}`);
     },
     enabled: canViewFeedback(effective?.roleKey),
     staleTime: STALE.operational,
     refetchOnMount: "always",
   });
+
+  const setFilter = (next: FeedbackFilter) => {
+    const value = toggleStringFilter(filter, next, "all");
+    if (value === "all") setParams({});
+    else setParams({ filter: value });
+  };
 
   if (!canViewFeedback(effective?.roleKey)) {
     return <ErrorBlock message="Agent Feedback is available to Supervisor and Admin only." />;
@@ -52,23 +82,88 @@ export function ProductGuideAgentFeedbackPage() {
   if (summary.isError || !summary.data) return <ErrorBlock message={summary.error?.message || "Unable to load feedback"} />;
 
   const data = summary.data;
+  const showReviewsTable = data.view === "reviews" && filter === "today";
+  const rowsEmpty = showReviewsTable ? (data.reviews ?? []).length === 0 : data.guides.length === 0;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1400px] space-y-6 px-1">
       <PageHeader eyebrow="Knowledge" title="Agent Feedback" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <FilterStat label="Total reviews" value={data.stats.totalReviews} active={hasIssues === "all"} onClick={() => setParams({})} />
+        <FilterStat
+          label="Total reviews"
+          value={data.stats.totalReviews}
+          active={filter === "all"}
+          onClick={() => setFilter("all")}
+        />
         <FilterStat
           label="Reviews with issues"
           value={data.stats.reviewsWithIssues}
-          active={hasIssues === "true"}
-          onClick={() => setParams({ hasIssues: "true" })}
+          active={filter === "issues"}
+          onClick={() => setFilter("issues")}
         />
-        <StatCard label="Guides with feedback" value={data.stats.guidesWithFeedback} />
-        <StatCard label="Reviews today" value={data.stats.reviewsToday} />
+        <FilterStat
+          label="Guides with feedback"
+          value={data.stats.guidesWithFeedback}
+          active={filter === "guides"}
+          onClick={() => setFilter("guides")}
+        />
+        <FilterStat
+          label="Reviews today"
+          value={data.stats.reviewsToday}
+          active={filter === "today"}
+          onClick={() => setFilter("today")}
+        />
       </div>
-      {data.guides.length === 0 ? (
+
+      {filter !== "all" ? (
+        <p className="text-sm text-muted-foreground">
+          Showing: {FILTER_LABELS[filter]}{" "}
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => setParams({})}>
+            Clear
+          </button>
+        </p>
+      ) : null}
+
+      {rowsEmpty ? (
         <Empty title="No agent reviews yet" body="Submitted daily reviews will appear here grouped by guide." />
+      ) : showReviewsTable ? (
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead className="text-left text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3 font-medium">Agent</th>
+                <th className="px-3 py-3 font-medium">Guide</th>
+                <th className="px-3 py-3 font-medium">Time</th>
+                <th className="px-3 py-3 font-medium">Issue</th>
+                <th className="px-3 py-3 font-medium">Comment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.reviews ?? []).map((row) => (
+                <tr key={row.id} className="border-t border-border/60 hover:bg-muted/40">
+                  <td className="px-4 py-3 font-medium">{row.agentName}</td>
+                  <td className="px-3 py-3">
+                    <Link to={`/product-guides/agent-feedback/${row.guideId}`} className="hover:text-primary">
+                      {row.guideTitle}
+                    </Link>
+                  </td>
+                  <td className="px-3 py-3 text-muted-foreground">{formatWhen(row.reviewedAt)}</td>
+                  <td className="px-3 py-3">
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                        row.hasIssues ? "bg-amber-500/15 text-amber-900" : "bg-emerald-500/15 text-emerald-800",
+                      )}
+                    >
+                      {row.hasIssues ? "Yes" : "No"}
+                    </span>
+                  </td>
+                  <td className="max-w-md px-3 py-3 text-muted-foreground">{row.comment || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
           <table className="w-full min-w-[720px] text-sm">
@@ -138,7 +233,7 @@ export function ProductGuideAgentFeedbackDetailPage() {
   if (!canViewFeedback(effective?.roleKey)) {
     return <ErrorBlock message="Agent Feedback is available to Supervisor and Admin only." />;
   }
-  if (detail.isLoading) return <LoadingBlock page />;
+  if (detail.isLoading) return <LoadingBlock />;
   if (detail.isError || !detail.data) return <ErrorBlock message={detail.error?.message || "Not found"} />;
 
   const { guide, reviews } = detail.data;

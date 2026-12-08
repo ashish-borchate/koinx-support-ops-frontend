@@ -451,6 +451,8 @@ export function SeniorAgentScorecardPanel({
             seniorUserId={effectiveSenior}
             weekStartIst={week}
             sectionKey={drawerSection ?? ""}
+            sectionScore={sectionList.find((s) => s.key === drawerSection)?.score}
+            sectionMax={sectionList.find((s) => s.key === drawerSection)?.max}
           />
 
           {mode === "team" ? (

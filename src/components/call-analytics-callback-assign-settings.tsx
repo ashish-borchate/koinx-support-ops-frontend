@@ -9,7 +9,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +20,7 @@ type CallbackAssignSettings = {
   cap: number;
   slaMinutes: number;
   backlogHours: number;
+  maxSlaReassignments: number;
 };
 
 function CallbackAssignSettingsForm({ readOnly, onSaved }: { readOnly?: boolean; onSaved?: () => void }) {
@@ -62,7 +62,7 @@ function CallbackAssignSettingsForm({ readOnly, onSaved }: { readOnly?: boolean;
         />
         Auto-assignment enabled
       </label>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-1.5">
           <Label htmlFor="cb-assign-cap">Open cap per agent</Label>
           <Input
@@ -94,6 +94,23 @@ function CallbackAssignSettingsForm({ readOnly, onSaved }: { readOnly?: boolean;
           />
         </div>
         <div className="space-y-1.5">
+          <Label htmlFor="cb-assign-max-sla">Max SLA reassignments</Label>
+          <Input
+            id="cb-assign-max-sla"
+            type="number"
+            min={0}
+            max={10}
+            defaultValue={s.maxSlaReassignments}
+            disabled={readOnly}
+            onBlur={(e) => {
+              const maxSlaReassignments = Number(e.target.value);
+              if (Number.isFinite(maxSlaReassignments) && maxSlaReassignments !== s.maxSlaReassignments) {
+                save.mutate({ maxSlaReassignments });
+              }
+            }}
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
           <Label htmlFor="cb-assign-backlog">Auto-assign backlog (hours)</Label>
           <Input
             id="cb-assign-backlog"
@@ -124,27 +141,42 @@ function CallbackAssignSettingsForm({ readOnly, onSaved }: { readOnly?: boolean;
   );
 }
 
-export function CallAnalyticsCallbackAssignSettingsButton({ readOnly }: { readOnly?: boolean }) {
-  const [open, setOpen] = useState(false);
-
+export function CallAnalyticsCallbackAssignSettingsDialog({
+  open,
+  onOpenChange,
+  readOnly,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  readOnly?: boolean;
+}) {
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 gap-1.5">
-          <Settings2 className="size-3.5" />
-          Callback auto-assignment
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Callback auto-assignment</DialogTitle>
           <DialogDescription>
-            Auto-assign only applies to open callbacks within the backlog window. Older rows stay in the team pool for
-            manual assignment.
+            Auto-assign only applies to open callbacks within the backlog window. SLA timers use in-shift minutes (09:00–
+            21:00 IST) and pause when no agent is online.
           </DialogDescription>
         </DialogHeader>
         <CallbackAssignSettingsForm readOnly={readOnly} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** @deprecated Use gear menu → CallAnalyticsCallbackAssignSettingsDialog */
+export function CallAnalyticsCallbackAssignSettingsButton({ readOnly }: { readOnly?: boolean }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+  <>
+      <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 gap-1.5" onClick={() => setOpen(true)}>
+        <Settings2 className="size-3.5" />
+        Callback auto-assignment
+      </Button>
+      <CallAnalyticsCallbackAssignSettingsDialog open={open} onOpenChange={setOpen} readOnly={readOnly} />
+  </>
   );
 }

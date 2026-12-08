@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { CallAnalyticsShell, type MainTab } from "@/features/call-analytics/call-analytics-shell";
+import { CallAnalyticsCallbackAssignSettingsDialog } from "@/components/call-analytics-callback-assign-settings";
 import { METRIC_TOOLTIP_BY_KEY } from "@/features/call-analytics/metric-tooltip-map";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -52,6 +53,11 @@ type TeamMetrics = {
   callbacksDone: number;
   customerReconnected: number;
   openCallbacks: number;
+  heroSparklines?: {
+    inboundAnswerRate: number[];
+    openCallbacks: number[];
+    avgTimeToCallbackSec: number[];
+  };
   teamCallbackRate: number | null;
   avgTimeToCallbackSec: number | null;
   avgTalkTimeSec: number | null;
@@ -170,6 +176,7 @@ export function CallAnalyticsPage() {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [callsGuideOpen, setCallsGuideOpen] = useState(false);
   const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
+  const [callbackAssignSettingsOpen, setCallbackAssignSettingsOpen] = useState(false);
   const [mappingsOpen, setMappingsOpen] = useState(false);
   const [mappingsPhoneFilter, setMappingsPhoneFilter] = useState<string | null>(null);
   const [goOnlineBeforeCallOpen, setGoOnlineBeforeCallOpen] = useState(false);
@@ -511,7 +518,7 @@ export function CallAnalyticsPage() {
       {opsLeadRole && canViewTeam ? (
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setMainTab("callbacks")}>Callback queue settings</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setCallbackAssignSettingsOpen(true)}>Callback auto-assignment</DropdownMenuItem>
         </>
       ) : null}
     </>
@@ -561,7 +568,16 @@ export function CallAnalyticsPage() {
         canManageCallbackAssignments={opsLeadRole && canViewTeam}
         drawerAgent={drawerAgent}
         setDrawerAgentPhone={setDrawerAgentPhone}
+        dialCooldownExotelIds={dialCooldownIds}
       />
+
+      {opsLeadRole && canViewTeam ? (
+        <CallAnalyticsCallbackAssignSettingsDialog
+          open={callbackAssignSettingsOpen}
+          onOpenChange={setCallbackAssignSettingsOpen}
+          readOnly={readOnly}
+        />
+      ) : null}
 
       {syncDetailsOpen && canViewSyncHistory ? (
         <Dialog open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>

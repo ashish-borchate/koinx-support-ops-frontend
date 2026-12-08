@@ -16,7 +16,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { CallAnalyticsCharts, type AnalyticsCharts } from "@/components/call-analytics-charts";
-import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-callbacks-tab";
+import { CallAnalyticsCallbacksBoard } from "./call-analytics-callbacks-board";
 import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
 import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
 import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-analytics-exotel-presence";
@@ -50,6 +50,11 @@ type TeamMetrics = {
   callbacksDone: number;
   customerReconnected: number;
   openCallbacks: number;
+  heroSparklines?: {
+    inboundAnswerRate: number[];
+    openCallbacks: number[];
+    avgTimeToCallbackSec: number[];
+  };
   avgTimeToCallbackSec: number | null;
   avgTalkTimeSec: number | null;
   repeatCallers: number;
@@ -115,6 +120,7 @@ export type CallAnalyticsShellProps = {
   mappedPhone: string | null;
   canClickToCall: boolean;
   dialBlockedReason?: string | null;
+  dialCooldownExotelIds?: Set<string>;
   onDial: (exotelId: string) => void;
   onOpenTimeline: (phone: string) => void;
   canManageCallbackAssignments: boolean;
@@ -280,6 +286,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     mappedPhone,
     canClickToCall,
     dialBlockedReason,
+    dialCooldownExotelIds,
     onDial,
     onOpenTimeline,
     canManageCallbackAssignments,
@@ -341,9 +348,11 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
   }, [agentFilterPhone, agents, sortDir, sortKey]);
 
   const sparkInboundRate =
-    charts?.callsOverTime.points.map((p) => p.inboundAnswerRate ?? 0).slice(-7) ?? [];
-  const sparkOpen = [team?.openCallbacks ?? 0];
-  const sparkCallback = [team?.avgTimeToCallbackSec ?? 0];
+    team?.heroSparklines?.inboundAnswerRate ??
+    charts?.callsOverTime.points.map((p) => p.inboundAnswerRate ?? 0).slice(-7) ??
+    [];
+  const sparkOpen = team?.heroSparklines?.openCallbacks ?? [];
+  const sparkCallback = team?.heroSparklines?.avgTimeToCallbackSec ?? [];
 
   const tabs: { id: MainTab; label: string }[] = canViewTeam
     ? [
@@ -657,14 +666,18 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
       )}
 
       {mainTab === "callbacks" && (
-        <CallAnalyticsOpenCallbacksTab
-          canViewTeamCallbacks={canViewTeam}
+        <CallAnalyticsCallbacksBoard
+          presenceAgents={presenceAgents}
+          canViewTeam={canViewTeam}
+          canManage={canManageCallbackAssignments}
           readOnly={readOnly}
-          canManageCallbackAssignments={canManageCallbackAssignments}
-          onDial={onDial}
           canDial={canClickToCall}
           dialBlockedReason={dialBlockedReason}
-          onOpenCustomerTimeline={onOpenTimeline}
+          dialCooldownExotelIds={dialCooldownExotelIds}
+          onDial={onDial}
+          onOpenTimeline={onOpenTimeline}
+          search={callSearch}
+          liveOpenTotal={team?.openCallbacks}
         />
       )}
 

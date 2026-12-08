@@ -36,6 +36,13 @@ export function CallbackContextPanel({ exotelId, open }: { exotelId: string; ope
           reached: boolean;
           timeToCallbackSec: number | null;
         }>;
+        assignmentTimeline: Array<{
+          at: string | null;
+          event: string | null;
+          hubAgentId: string | null;
+          previousHubAgentId: string | null;
+          reason: string | null;
+        }>;
       }>(`/api/call-analytics/callbacks/${encodeURIComponent(exotelId)}/context`),
     enabled: open && Boolean(exotelId),
     staleTime: STALE.operational,
@@ -87,6 +94,19 @@ export function CallbackContextPanel({ exotelId, open }: { exotelId: string; ope
             </li>
           ))}
         </ul>
+      ) : null}
+      {q.data.assignmentTimeline.length ? (
+        <div>
+          <p className="font-medium text-foreground">Assignment log</p>
+          <ul className="list-disc pl-4 text-muted-foreground">
+            {q.data.assignmentTimeline.map((e, i) => (
+              <li key={i}>
+                {e.at ? new Date(e.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "—"} — {e.event} —{" "}
+                {e.reason?.replaceAll("_", " ") ?? "—"}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );

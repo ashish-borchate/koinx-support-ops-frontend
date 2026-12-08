@@ -27,9 +27,24 @@ export type OpenCallbackRow = {
   reachedLabel: string;
   ageHours: number;
   overdue24h?: boolean;
+  assignedToName?: string | null;
+  assignedHubAgentId?: string | null;
+  slaSecondsRemaining?: number | null;
 };
 
 type MyDayOpenRow = OpenCallbackRow;
+
+function fmtSlaCountdown(sec: number | null | undefined) {
+  if (sec == null) return "—";
+  if (sec <= 0) return <span className="font-semibold text-destructive">SLA due</span>;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return (
+    <span className={cn("tabular-nums", sec < 600 && "font-semibold text-amber-700")}>
+      {m}m {s}s
+    </span>
+  );
+}
 
 function CallbackStatusBadge({
   lateLabel,
@@ -272,7 +287,7 @@ function MyCallbacksPanel({
     <DataRefreshShell refreshing={agentRefreshing} label="Refreshing callbacks…">
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Your open missed calls (last 24h) · {formatNumber(agent.openCallbacksCount, 0)} assigned to you ·{" "}
+        My assigned callbacks (last 24h) · {formatNumber(agent.openCallbacksCount, 0)} open ·{" "}
         {agent.agentPhone}
         {agent.agentName && agent.agentName !== agent.agentPhone ? ` · ${agent.agentName}` : ""}
         {(agent.sharedOpenCallbacksCount ?? 0) > 0 ? (
@@ -298,6 +313,7 @@ function MyCallbacksPanel({
                 <th className="px-2 py-2">Missed (IST)</th>
                 <th className="px-2 py-2">Queue</th>
                 <th className="px-2 py-2">Callback</th>
+                <th className="px-2 py-2">SLA</th>
                 <th className="px-2 py-2">Age</th>
                 <th className="px-2 py-2">Actions</th>
               </tr>
@@ -328,6 +344,7 @@ function MyCallbacksPanel({
                         attemptLabel={r.attemptLabel}
                       />
                     </td>
+                    <td className="px-2 py-2 text-xs">{fmtSlaCountdown(r.slaSecondsRemaining)}</td>
                     <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
                     <td className="px-2 py-2">
                       <CallbackActions
@@ -343,7 +360,7 @@ function MyCallbacksPanel({
                   </tr>
                   {r.exotelId && contextExotelId === r.exotelId ? (
                     <tr>
-                      <td colSpan={6} className="px-2 pb-2">
+                      <td colSpan={7} className="px-2 pb-2">
                         <CallbackContextPanel exotelId={r.exotelId} open />
                       </td>
                     </tr>
@@ -452,10 +469,12 @@ function TeamCallbacksPanel({
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 {queue === "agent" ? <th className="px-2 py-2">Agent</th> : null}
+                <th className="px-2 py-2">Assigned to</th>
                 <th className="px-2 py-2">Customer</th>
                 <th className="px-2 py-2">Missed (IST)</th>
                 {queue === "ivr" || queue === "outside_shift" ? <th className="px-2 py-2">Queue</th> : null}
                 <th className="px-2 py-2">Callback</th>
+                <th className="px-2 py-2">SLA</th>
                 <th className="px-2 py-2">Age</th>
                 <th className="px-2 py-2">Actions</th>
               </tr>
@@ -472,6 +491,7 @@ function TeamCallbacksPanel({
                     )}
                   >
                     {queue === "agent" ? <td className="px-2 py-2">{r.agentName ?? "—"}</td> : null}
+                    <td className="px-2 py-2 text-xs">{r.assignedToName ?? "Unassigned"}</td>
                     <td className="px-2 py-2">
                       <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={onOpenCustomerTimeline} />
                     </td>
@@ -491,6 +511,7 @@ function TeamCallbacksPanel({
                         attemptLabel={r.attemptLabel}
                       />
                     </td>
+                    <td className="px-2 py-2 text-xs">{fmtSlaCountdown(r.slaSecondsRemaining)}</td>
                     <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
                     <td className="px-2 py-2">
                       <CallbackActions
@@ -506,7 +527,7 @@ function TeamCallbacksPanel({
                   </tr>
                   {r.exotelId && contextExotelId === r.exotelId ? (
                     <tr>
-                      <td colSpan={queue === "agent" ? 6 : 6} className="px-2 pb-2">
+                      <td colSpan={queue === "agent" ? 9 : 8} className="px-2 pb-2">
                         <CallbackContextPanel exotelId={r.exotelId} open />
                       </td>
                     </tr>

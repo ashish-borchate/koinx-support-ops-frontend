@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -83,6 +84,14 @@ export function ExotelAvailabilityToggle({
     setOptimisticOn(null);
   }, [deviceOn]);
 
+  const returnCallbacksM = useMutation({
+    mutationFn: () =>
+      api<{ ok: true; returned: number }>("/api/call-analytics/presence/availability/return-callbacks", {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+  });
+
   const mutation = useMutation({
     mutationFn: (available: boolean) =>
       api<AvailabilityResponse>("/api/call-analytics/presence/availability", {
@@ -153,7 +162,7 @@ export function ExotelAvailabilityToggle({
         : `Set ${name} offline on Exotel?`;
     }
     if (openCallbacksWarn > 0) {
-      return `You have ${openCallbacksWarn} open callback${openCallbacksWarn === 1 ? "" : "s"}. Go offline on Exotel anyway?`;
+      return `You have ${openCallbacksWarn} open callback${openCallbacksWarn === 1 ? "" : "s"} assigned to you. Call them back, or return them to the team queue before going offline.`;
     }
     return "";
   };
@@ -219,19 +228,42 @@ export function ExotelAvailabilityToggle({
             <DialogTitle>{forOther ? "Change Exotel availability" : "Go offline on Exotel?"}</DialogTitle>
             <DialogDescription>{confirmBody()}</DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                if (pendingAvailable != null) runToggle(pendingAvailable);
-                setConfirmOpen(false);
-              }}
-            >
-              Confirm
-            </Button>
+            {openCallbacksWarn > 0 && !forOther ? (
+              <>
+                <Button type="button" variant="secondary" asChild>
+                  <Link to="/call-analytics" onClick={() => setConfirmOpen(false)}>
+                    Call now
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={returnCallbacksM.isPending}
+                  onClick={async () => {
+                    await returnCallbacksM.mutateAsync();
+                    void queryClient.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
+                    if (pendingAvailable != null) runToggle(pendingAvailable);
+                    setConfirmOpen(false);
+                  }}
+                >
+                  Return to queue & go offline
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                onClick={() => {
+                  if (pendingAvailable != null) runToggle(pendingAvailable);
+                  setConfirmOpen(false);
+                }}
+              >
+                Confirm
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

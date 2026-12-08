@@ -40,6 +40,9 @@ export function CallAnalyticsMyDashboard({
   onOpenCustomerTimeline,
   onDrill,
   showMakeCall,
+  canViewTeamCallbacks,
+  canManageCallbackAssignments,
+  readOnly,
 }: {
   mappedPhone: string | null;
   myAgent: MyDashboardAgentMetrics | null;
@@ -51,6 +54,9 @@ export function CallAnalyticsMyDashboard({
   onOpenCustomerTimeline: (phone: string) => void;
   onDrill?: (key: string, title: string, extra?: { agentPhone?: string }) => void;
   showMakeCall?: boolean;
+  canViewTeamCallbacks?: boolean;
+  canManageCallbackAssignments?: boolean;
+  readOnly?: boolean;
 }) {
   const [dashTab, setDashTab] = useState<"live" | "historical" | "call_logs">("live");
   const today = calendarDateIst();
@@ -197,6 +203,9 @@ export function CallAnalyticsMyDashboard({
             dialBlockedReason={dialBlockedReason}
             dialCooldownExotelIds={dialCooldownExotelIds}
             onOpenCustomerTimeline={onOpenCustomerTimeline}
+            canViewTeamCallbacks={canViewTeamCallbacks}
+            canManageCallbackAssignments={canManageCallbackAssignments}
+            readOnly={readOnly}
           />
         </>
       ) : dashTab === "historical" ? (

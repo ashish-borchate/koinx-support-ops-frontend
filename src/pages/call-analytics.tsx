@@ -1134,6 +1134,9 @@ export function CallAnalyticsPage() {
             onOpenCustomerTimeline={openCustomerTimeline}
             onDrill={openDrill}
             showMakeCall={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
+            canViewTeamCallbacks={canViewTeam}
+            canManageCallbackAssignments={opsLeadRole && canViewTeam}
+            readOnly={readOnly}
           />
         </TabsContent>
 
@@ -1145,6 +1148,9 @@ export function CallAnalyticsPage() {
               dialBlockedReason={dialBlockedReason}
               dialCooldownExotelIds={dialCooldownIds}
               onOpenCustomerTimeline={openCustomerTimeline}
+              canViewTeamCallbacks={canViewTeam}
+              canManageCallbackAssignments={opsLeadRole && canViewTeam}
+              readOnly={readOnly}
             />
           ) : (
             <p className="text-sm text-muted-foreground">You do not have access to call analytics callbacks.</p>

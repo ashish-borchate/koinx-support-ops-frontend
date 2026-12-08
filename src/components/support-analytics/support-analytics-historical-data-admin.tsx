@@ -20,13 +20,23 @@ import { calendarDateIst } from "@/lib/ist-date";
  * Account export upload / Freshdesk export requests (used by CSAT historical analysis and ticket historical APIs).
  * Replaces the manage-data entry point formerly on the Historical Analysis tab.
  */
-export function SupportAnalyticsHistoricalDataAdmin() {
+export function SupportAnalyticsHistoricalDataAdmin({
+  showHeaderButton = true,
+  manageOpen: manageOpenProp,
+  onManageOpenChange,
+}: {
+  showHeaderButton?: boolean;
+  manageOpen?: boolean;
+  onManageOpenChange?: (open: boolean) => void;
+} = {}) {
   const { can, readOnly } = useAuth();
   const qc = useQueryClient();
   const canImport = can("support_analytics.import") && !readOnly;
   const canView = can("support_analytics.view_team");
 
-  const [manageDataOpen, setManageDataOpen] = useState(false);
+  const [manageDataOpenInternal, setManageDataOpenInternal] = useState(false);
+  const manageDataOpen = manageOpenProp ?? manageDataOpenInternal;
+  const setManageDataOpen = onManageOpenChange ?? setManageDataOpenInternal;
   const [importFrom, setImportFrom] = useState("");
   const [importTo, setImportTo] = useState("");
   const [lastFreshdeskRange, setLastFreshdeskRange] = useState<{
@@ -149,33 +159,35 @@ export function SupportAnalyticsHistoricalDataAdmin() {
 
   return (
     <>
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 px-4">
-            <Database className="h-4 w-4" />
-            Manage historical data
-            {activeExportJob ? (
-              <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">
-                Running
-              </span>
+      {showHeaderButton ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 px-4">
+              <Database className="h-4 w-4" />
+              Manage historical data
+              {activeExportJob ? (
+                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200">
+                  Running
+                </span>
+              ) : null}
+              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="z-[200] w-[min(22rem,calc(100vw-2rem))] space-y-2 p-4 text-xs leading-relaxed">
+            <p className="font-medium text-sm text-foreground">Account export data</p>
+            <p className="text-muted-foreground">
+              Freshdesk account exports power historical CSAT analysis (ticket satisfaction_rating) and ticket-level
+              historical APIs. Scheduled daily import continues automatically.
+            </p>
+            {typeof importCount === "number" ? (
+              <p className="text-muted-foreground">{importCount} import record(s) on file.</p>
             ) : null}
-            <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="z-[200] w-[min(22rem,calc(100vw-2rem))] space-y-2 p-4 text-xs leading-relaxed">
-          <p className="font-medium text-sm text-foreground">Account export data</p>
-          <p className="text-muted-foreground">
-            Freshdesk account exports power historical CSAT analysis (ticket satisfaction_rating) and ticket-level
-            historical APIs. Scheduled daily import continues automatically.
-          </p>
-          {typeof importCount === "number" ? (
-            <p className="text-muted-foreground">{importCount} import record(s) on file.</p>
-          ) : null}
-          <Button type="button" size="sm" className="mt-1 w-full" onClick={() => setManageDataOpen(true)}>
-            Open import &amp; export tools
-          </Button>
-        </PopoverContent>
-      </Popover>
+            <Button type="button" size="sm" className="mt-1 w-full" onClick={() => setManageDataOpen(true)}>
+              Open import &amp; export tools
+            </Button>
+          </PopoverContent>
+        </Popover>
+      ) : null}
 
       <ManageHistoricalDataSheet
         open={manageDataOpen}

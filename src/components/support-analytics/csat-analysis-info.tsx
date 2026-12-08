@@ -73,8 +73,9 @@ export function CsatAnalysisInfoButton({
         {meta?.limitation ? <p className="text-muted-foreground">{meta.limitation}</p> : null}
         {meta?.ratingDatePolicy ? <p className="text-muted-foreground">{meta.ratingDatePolicy}</p> : null}
         <p className="border-t border-border pt-2 text-muted-foreground">
-          Agent table counts are performance-eligible (management exclusions apply). Company totals include every
-          genuine classified rating.
+          CSAT % = positive ÷ (positive + neutral + negative). DSAT % = negative ÷ same denominator (neutral excluded
+          from the DSAT numerator). Agent table counts are performance-eligible; company totals include every classified
+          rating.
         </p>
       </PopoverContent>
     </Popover>

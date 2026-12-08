@@ -10,11 +10,21 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PresencePolicy } from "@/components/support-analytics/presence-daily-types";
 
-export function PresencePolicyHeaderButton() {
+export function PresencePolicyHeaderButton({
+  showTrigger = true,
+  open: openControlled,
+  onOpenChange: onOpenChangeControlled,
+}: {
+  showTrigger?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+} = {}) {
   const { can, readOnly } = useAuth();
   const canManage = can("support_analytics.presence.manage_settings");
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [openInternal, setOpenInternal] = useState(false);
+  const open = openControlled ?? openInternal;
+  const setOpen = onOpenChangeControlled ?? setOpenInternal;
   const q = useQuery({
     queryKey: ["support-analytics", "presence-settings"],
     queryFn: () => api<{ policy: PresencePolicy }>("/api/support-analytics/presence/settings"),
@@ -62,12 +72,20 @@ export function PresencePolicyHeaderButton() {
         }
       }}
     >
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 px-4">
-          Edit presence policy
-          <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-        </Button>
-      </PopoverTrigger>
+      {showTrigger ? (
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5 px-4">
+            Edit presence policy
+            <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+          </Button>
+        </PopoverTrigger>
+      ) : (
+        <PopoverTrigger asChild>
+          <button type="button" className="sr-only" tabIndex={-1} aria-hidden>
+            Presence policy
+          </button>
+        </PopoverTrigger>
+      )}
       <PopoverContent align="end" className="z-[200] w-[min(22rem,calc(100vw-2rem))] space-y-3 p-4 text-sm">
         <div>
           <p className="font-medium">Presence policy (Admin)</p>

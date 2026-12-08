@@ -1,6 +1,9 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { isSupportTeamAgentName } from "@/components/support-analytics/support-agent-roster";
+import { formatSyncUpdatedAgo } from "@/components/support-analytics/support-sync-chip";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Clock, Inbox, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import { LoadingBlock, ErrorBlock } from "@/components/bits";
 import { formatNumber } from "@/lib/format";
 import { api } from "@/lib/api";
@@ -20,10 +23,8 @@ import {
 } from "@/components/support-analytics/live-workload-shared";
 import type { AgentPresencePublic } from "@/components/support-analytics/agent-presence-display";
 import {
-  formatAgentPresenceCardSubtitle,
   presenceBadgeClassName,
   presenceCardClassName,
-  presenceCardSubtitleClassName,
   presenceStaleTitle,
   resolvePresenceDisplayLabel,
 } from "@/components/support-analytics/agent-presence-display";
@@ -38,7 +39,6 @@ import {
   cardStatusDurationChips,
 } from "@/components/support-analytics/presence-attendance-shared";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -61,7 +61,7 @@ type LiveAgentWorkload = {
 type AgentMetricTab = LiveWorkloadMetricKey;
 
 type AgentCardSort = "name" | "overdue" | "open" | "status";
-type AgentCardFilter = "all" | "overdue" | "late_login";
+type PresenceFilterChip = "all" | "online" | "lunch_break" | "meeting" | "offline" | "over_limit";
 
 const STATUS_SORT_RANK: Record<string, number> = {
   online: 0,
@@ -95,6 +95,50 @@ function isExcludedAgentName(name: string): boolean {
   return EXCLUDED_AGENT_MATCHERS.some((part) => normalized === part || normalized.includes(part));
 }
 
+function agentTicketTotal(a: LiveAgentRow) {
+  return a.statusOpen + a.waitingOnCustomer + a.overdueResolution;
+}
+
+function agentHasNoShift(summary: AgentPresenceDailySummary | null | undefined, peerShift?: string) {
+  const shiftLabel = summary?.shiftDisplay ?? peerShift;
+  return !shiftLabel || shiftLabel === "No shift scheduled";
+}
+
+function agentIsSlim(a: LiveAgentRow, summary: AgentPresenceDailySummary | null, peerShift?: string) {
+  return agentTicketTotal(a) === 0 && agentHasNoShift(summary, peerShift);
+}
+
+function matchesPresenceFilter(
+  a: LiveAgentRow,
+  summary: AgentPresenceDailySummary | null,
+  filter: PresenceFilterChip,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "over_limit") return (summary?.flags.breakOverLimit.length ?? 0) > 0;
+  const label = resolvePresenceDisplayLabel(a.presence).toLowerCase();
+  if (filter === "online") return label === "online" || label === "idle";
+  if (filter === "lunch_break") return label === "lunch" || label === "break";
+  if (filter === "meeting") return label === "meeting" || label === "training" || label === "management task";
+  if (filter === "offline") return label === "unavailable" || label === "unknown";
+  return true;
+}
+
+function currentStatusDuration(
+  presence: LiveAgentRow["presence"],
+  liveSummary: AgentPresenceDailySummary | null,
+  nowMs: number,
+): { label: string; minutes: number } | null {
+  if (!presence && !liveSummary) return null;
+  const label = resolvePresenceDisplayLabel(presence);
+  const openSeg = liveSummary?.timeline.find((s) => !s.end);
+  let startMs: number | null = null;
+  if (openSeg) startMs = new Date(openSeg.start).getTime();
+  else if (presence?.updatedAt) startMs = new Date(presence.updatedAt).getTime();
+  if (startMs == null || Number.isNaN(startMs)) return { label, minutes: 0 };
+  const minutes = Math.max(0, Math.round((nowMs - startMs) / 60_000));
+  return { label, minutes };
+}
+
 function agentFilterTabs(agent: LiveAgentRow): TicketExplorerFilterTab[] {
   const responder = agentFreshdeskIdParam(agent.agentFreshdeskId);
   return buildWorkloadFilterTabs(agent, { responderFreshdeskId: responder, limit: "500" });
@@ -110,8 +154,9 @@ export function SupportAnalyticsLiveAgentWorkload({
 }) {
   const [dateIst, setDateIst] = useState(() => calendarDateIst());
   const [detailAgent, setDetailAgent] = useState<LiveAgentRow | null>(null);
-  const [cardSort, setCardSort] = useState<AgentCardSort>("name");
-  const [cardFilter, setCardFilter] = useState<AgentCardFilter>("all");
+  const [cardSort, setCardSort] = useState<AgentCardSort>("overdue");
+  const [presenceFilter, setPresenceFilter] = useState<PresenceFilterChip>("all");
+  const [othersOpen, setOthersOpen] = useState(false);
 
   const nowMs = useMinuteTicker();
 
@@ -142,33 +187,62 @@ export function SupportAnalyticsLiveAgentWorkload({
     return { map, allowed, shiftDisplay };
   }, [presenceDaily.data]);
 
-  const agents = useMemo(() => {
-    if (!data?.agents) return [];
-    let rows = data.agents.filter((a) => !isExcludedAgentName(a.agentName));
+  const presenceFetchedAt = useMemo(() => {
+    let max = 0;
+    for (const a of data?.agents ?? []) {
+      const raw = a.presence?.fetchedAt ?? a.presence?.updatedAt;
+      if (raw) max = Math.max(max, new Date(raw).getTime());
+    }
+    return max > 0 ? new Date(max).toISOString() : null;
+  }, [data?.agents]);
 
-    if (cardFilter !== "all") {
-      rows = rows.filter((a) => {
-        const fd = a.agentFreshdeskId;
-        const summary = fd != null ? summaryByFd.map.get(fd) ?? null : null;
-        if (cardFilter === "overdue") return a.overdueResolution > 0;
-        if (cardFilter === "late_login") return Boolean(summary?.flags.lateLogin);
-        return true;
-      });
+  const presenceAgeMins = presenceFetchedAt
+    ? Math.floor((nowMs - new Date(presenceFetchedAt).getTime()) / 60_000)
+    : null;
+
+  const { supportAgents, otherAgents, filterCounts } = useMemo(() => {
+    const empty = {
+      supportAgents: [] as LiveAgentRow[],
+      otherAgents: [] as LiveAgentRow[],
+      filterCounts: { online: 0, lunch_break: 0, meeting: 0, offline: 0, over_limit: 0 },
+    };
+    if (!data?.agents) return empty;
+
+    const counts = { online: 0, lunch_break: 0, meeting: 0, offline: 0, over_limit: 0 };
+    const support: LiveAgentRow[] = [];
+    const others: LiveAgentRow[] = [];
+
+    for (const a of data.agents) {
+      if (isExcludedAgentName(a.agentName)) continue;
+      const fd = a.agentFreshdeskId;
+      const summary = fd != null ? summaryByFd.map.get(fd) ?? null : null;
+      if (matchesPresenceFilter(a, summary, "online")) counts.online += 1;
+      if (matchesPresenceFilter(a, summary, "lunch_break")) counts.lunch_break += 1;
+      if (matchesPresenceFilter(a, summary, "meeting")) counts.meeting += 1;
+      if (matchesPresenceFilter(a, summary, "offline")) counts.offline += 1;
+      if (matchesPresenceFilter(a, summary, "over_limit")) counts.over_limit += 1;
+      if (!matchesPresenceFilter(a, summary, presenceFilter)) continue;
+      (isSupportTeamAgentName(a.agentName) ? support : others).push(a);
     }
 
-    const sorted = [...rows];
-    sorted.sort((a, b) => {
-      if (cardSort === "overdue") return b.overdueResolution - a.overdueResolution || a.agentName.localeCompare(b.agentName);
-      if (cardSort === "open") return b.statusOpen - a.statusOpen || a.agentName.localeCompare(b.agentName);
-      if (cardSort === "status") {
-        const ra = statusSortRank(resolvePresenceDisplayLabel(a.presence));
-        const rb = statusSortRank(resolvePresenceDisplayLabel(b.presence));
-        return ra - rb || a.agentName.localeCompare(b.agentName);
-      }
-      return a.agentName.localeCompare(b.agentName);
-    });
-    return sorted;
-  }, [data?.agents, cardFilter, cardSort, presenceDaily.data]);
+    const sortList = (rows: LiveAgentRow[]) => {
+      rows.sort((a, b) => {
+        if (cardSort === "overdue") return b.overdueResolution - a.overdueResolution || a.agentName.localeCompare(b.agentName);
+        if (cardSort === "open") return b.statusOpen - a.statusOpen || a.agentName.localeCompare(b.agentName);
+        if (cardSort === "status") {
+          const ra = statusSortRank(resolvePresenceDisplayLabel(a.presence));
+          const rb = statusSortRank(resolvePresenceDisplayLabel(b.presence));
+          return ra - rb || a.agentName.localeCompare(b.agentName);
+        }
+        return a.agentName.localeCompare(b.agentName);
+      });
+    };
+    sortList(support);
+    sortList(others);
+    return { supportAgents: support, otherAgents: others, filterCounts: counts };
+  }, [data?.agents, presenceFilter, cardSort, summaryByFd]);
+
+  const agents = useMemo(() => [...supportAgents, ...otherAgents], [supportAgents, otherAgents]);
 
   function openAgentExplorer(agent: LiveAgentRow, initialMetric: AgentMetricTab = "open") {
     const tabs = agentFilterTabs(agent);
@@ -225,42 +299,68 @@ export function SupportAnalyticsLiveAgentWorkload({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Label htmlFor="agent-sort" className="sr-only">
-            Sort
-          </Label>
           <Select value={cardSort} onValueChange={(v) => setCardSort(v as AgentCardSort)}>
-            <SelectTrigger id="agent-sort" className="h-9 w-[10.5rem] text-sm" aria-label="Sort agents">
+            <SelectTrigger className="h-8 w-[9.5rem] text-xs" aria-label="Sort agents">
               <SelectValue placeholder="Sort" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
-              <SelectItem value="overdue">Overdue (high first)</SelectItem>
-              <SelectItem value="open">Open (high first)</SelectItem>
+              <SelectItem value="overdue">Overdue first</SelectItem>
+              <SelectItem value="open">Open first</SelectItem>
               <SelectItem value="status">Status</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={cardFilter} onValueChange={(v) => setCardFilter(v as AgentCardFilter)}>
-            <SelectTrigger className="h-9 w-[9.5rem] text-sm" aria-label="Filter agents">
-              <SelectValue placeholder="Filter" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All agents</SelectItem>
-              <SelectItem value="overdue">Has overdue</SelectItem>
-              <SelectItem value="late_login">Late login</SelectItem>
-            </SelectContent>
-          </Select>
-          <Label htmlFor="presence-date" className="sr-only">
-            Presence date (IST)
-          </Label>
           <Input
             id="presence-date"
             type="date"
-            className="h-9 w-[11.5rem] text-sm"
+            className="h-8 w-[10.5rem] text-xs"
             value={dateIst}
             onChange={(e) => setDateIst(e.target.value || calendarDateIst())}
             aria-label="Presence date IST"
           />
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "all" as const, label: "All" },
+              { id: "online" as const, label: "Online", count: filterCounts.online },
+              { id: "lunch_break" as const, label: "Lunch / break", count: filterCounts.lunch_break },
+              { id: "meeting" as const, label: "Meeting", count: filterCounts.meeting },
+              { id: "offline" as const, label: "Offline", count: filterCounts.offline },
+              { id: "over_limit" as const, label: "Over limit", count: filterCounts.over_limit, risk: true },
+            ] as const
+          ).map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setPresenceFilter(chip.id)}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                presenceFilter === chip.id
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:bg-muted/50",
+                "risk" in chip && chip.risk && chip.count > 0 && presenceFilter !== chip.id && "border-destructive/30 text-destructive",
+              )}
+            >
+              {chip.label}
+              {"count" in chip && chip.count != null ? (
+                <span className={cn("ml-1 tabular-nums", chip.count === 0 && "opacity-40")}>{chip.count}</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+        <p
+          className={cn(
+            "text-xs tabular-nums",
+            presenceAgeMins != null && presenceAgeMins > 10 ? "font-medium text-amber-800 dark:text-amber-300" : "text-muted-foreground",
+          )}
+        >
+          {presenceFetchedAt ? `Presence ${formatSyncUpdatedAgo(presenceFetchedAt, nowMs).replace("Updated ", "")}` : "Presence —"}
+          {presenceAgeMins != null && presenceAgeMins > 10 ? " · may be stale" : ""}
+        </p>
       </div>
 
       {workload.isLoading ? <LoadingBlock label="Loading agent workload…" /> : null}
@@ -273,29 +373,32 @@ export function SupportAnalyticsLiveAgentWorkload({
         <>
           {agents.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {cardFilter !== "all" ? "No agents match this filter." : "No agents to display."}
+              {presenceFilter !== "all" ? "No agents match this filter." : "No agents to display."}
             </p>
           ) : (
-            <AgentCardGrid>
-              {agents.map((a) => {
-                const fd = a.agentFreshdeskId;
-                const summary = fd != null ? summaryByFd.map.get(fd) ?? null : null;
-                const detailAllowed = fd != null ? (summaryByFd.allowed.get(fd) ?? false) : false;
-                const peerShift = fd != null ? summaryByFd.shiftDisplay.get(fd) : undefined;
-                return (
-                  <AgentWorkloadCard
-                    key={String(a.agentFreshdeskId)}
-                    agent={a}
-                    summary={detailAllowed ? summary : null}
-                    peerShiftDisplay={peerShift}
-                    nowMs={nowMs}
-                    attendanceAllowed={detailAllowed && Boolean(summary)}
-                    onOpenAttendance={() => setDetailAgent(a)}
-                    onOpenMetric={(metric) => openAgentExplorer(a, metric)}
-                  />
-                );
-              })}
-            </AgentCardGrid>
+            <>
+              <AgentRosterSection
+                title="Support team"
+                defaultOpen
+                agents={supportAgents}
+                summaryByFd={summaryByFd}
+                nowMs={nowMs}
+                setDetailAgent={setDetailAgent}
+                openAgentExplorer={openAgentExplorer}
+              />
+              <AgentRosterSection
+                title="Others"
+                defaultOpen={false}
+                agents={otherAgents}
+                summaryByFd={summaryByFd}
+                nowMs={nowMs}
+                setDetailAgent={setDetailAgent}
+                openAgentExplorer={openAgentExplorer}
+                collapsible
+                open={othersOpen}
+                onOpenChange={setOthersOpen}
+              />
+            </>
           )}
         </>
       ) : null}
@@ -321,9 +424,127 @@ export function SupportAnalyticsLiveAgentWorkload({
   );
 }
 
-function AgentCardGrid({ children }: { children: ReactNode }) {
+function AgentRosterSection({
+  title,
+  agents,
+  summaryByFd,
+  nowMs,
+  setDetailAgent,
+  openAgentExplorer,
+  defaultOpen,
+  collapsible,
+  open,
+  onOpenChange,
+}: {
+  title: string;
+  agents: LiveAgentRow[];
+  summaryByFd: {
+    map: Map<number, AgentPresenceDailySummary | null>;
+    allowed: Map<number, boolean>;
+    shiftDisplay: Map<number, string>;
+  };
+  nowMs: number;
+  setDetailAgent: (a: LiveAgentRow) => void;
+  openAgentExplorer: (a: LiveAgentRow, metric?: AgentMetricTab) => void;
+  defaultOpen?: boolean;
+  collapsible?: boolean;
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
+}) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen ?? true);
+  const sectionOpen = collapsible ? (open ?? internalOpen) : true;
+  const setSectionOpen = collapsible ? (onOpenChange ?? setInternalOpen) : () => undefined;
+  if (!agents.length) return null;
+
   return (
-    <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
+    <div className="space-y-2">
+      <button
+        type="button"
+        className="flex w-full items-center gap-2 text-left"
+        onClick={() => collapsible && setSectionOpen(!sectionOpen)}
+        disabled={!collapsible}
+      >
+        {collapsible ? (
+          sectionOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />
+        ) : null}
+        <h4 className="text-sm font-semibold">
+          {title} <span className="font-normal text-muted-foreground">({agents.length})</span>
+        </h4>
+      </button>
+      {sectionOpen ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {agents.map((a) => {
+            const fd = a.agentFreshdeskId;
+            const summary = fd != null ? summaryByFd.map.get(fd) ?? null : null;
+            const detailAllowed = fd != null ? (summaryByFd.allowed.get(fd) ?? false) : false;
+            const peerShift = fd != null ? summaryByFd.shiftDisplay.get(fd) : undefined;
+            if (agentIsSlim(a, summary, peerShift)) {
+              return (
+                <AgentSlimRow
+                  className="sm:col-span-2 xl:col-span-3"
+                  key={String(a.agentFreshdeskId)}
+                  agent={a}
+                  statusLine={currentStatusDuration(a.presence, summary, nowMs)}
+                  onOpenMetric={(m) => openAgentExplorer(a, m)}
+                />
+              );
+            }
+            return (
+              <AgentWorkloadCard
+                key={String(a.agentFreshdeskId)}
+                agent={a}
+                summary={detailAllowed ? summary : null}
+                peerShiftDisplay={peerShift}
+                nowMs={nowMs}
+                attendanceAllowed={detailAllowed && Boolean(summary)}
+                onOpenAttendance={() => setDetailAgent(a)}
+                onOpenMetric={(metric) => openAgentExplorer(a, metric)}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function AgentSlimRow({
+  agent,
+  statusLine,
+  onOpenMetric,
+  className,
+}: {
+  agent: LiveAgentRow;
+  statusLine: { label: string; minutes: number } | null;
+  onOpenMetric: (m: AgentMetricTab) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-card/50 px-3 py-2", className)}>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium">{agent.agentName}</p>
+        {statusLine ? (
+          <p className="text-xs text-muted-foreground">
+            {statusLine.label} · {formatDurationHm(statusLine.minutes)}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex gap-2 text-xs tabular-nums">
+        <button type="button" className={cn("hover:underline", agent.statusOpen === 0 && "opacity-40")} onClick={() => onOpenMetric("open")}>
+          O {formatNumber(agent.statusOpen)}
+        </button>
+        <button type="button" className={cn("hover:underline", agent.waitingOnCustomer === 0 && "opacity-40")} onClick={() => onOpenMetric("waiting")}>
+          W {formatNumber(agent.waitingOnCustomer)}
+        </button>
+        <button
+          type="button"
+          className={cn("hover:underline", agent.overdueResolution === 0 && "opacity-40", agent.overdueResolution > 0 && "text-destructive")}
+          onClick={() => onOpenMetric("overdue")}
+        >
+          Od {formatNumber(agent.overdueResolution)}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -344,10 +565,10 @@ function AgentWorkloadCard({
   onOpenAttendance: () => void;
   onOpenMetric: (metric: AgentMetricTab) => void;
 }) {
-  const sinceLine = formatAgentPresenceCardSubtitle(agent.presence, "Asia/Kolkata");
   const stale = agent.presence?.stale ?? false;
-  const statusLabel = resolvePresenceDisplayLabel(agent.presence);
   const liveSummary = summary ? applyPresenceLiveTotals(summary, nowMs, agent.presence) : null;
+  const statusLine = currentStatusDuration(agent.presence, liveSummary, nowMs);
+  const overLimit = summary?.flags.breakOverLimit ?? [];
   const loginLabel = liveSummary?.loginAt ? formatIstClock(liveSummary.loginAt) : "—";
   const logoutLabel = liveSummary
     ? (liveSummary.stillLoggedIn ?? liveSummary.stillOnline)
@@ -362,30 +583,27 @@ function AgentWorkloadCard({
 
   const headerInner = (
     <>
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-base font-semibold leading-tight tracking-tight">{agent.agentName}</p>
-        <div className="flex max-w-[58%] flex-wrap items-center justify-end gap-1">
-          {summary?.flags.lateLogin ? (
-            <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium whitespace-nowrap">
-              Late login
-            </Badge>
-          ) : null}
-          <span className={cn(presenceBadgeClassName(statusLabel, stale), "shrink-0")}>{statusLabel}</span>
-        </div>
+        {statusLine ? (
+          <span className={cn(presenceBadgeClassName(statusLine.label, stale), "shrink-0 text-xs")}>
+            {statusLine.label} · {formatDurationHm(statusLine.minutes)}
+          </span>
+        ) : null}
       </div>
-      {summary && (summary.flags.breakOverLimit.length ?? 0) > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {summary.flags.breakOverLimit.map((s) => (
-            <Badge key={s} variant="outline" className="border-amber-500/50 px-1.5 py-0 text-[10px] font-medium">
+      {summary?.flags.lateLogin ? (
+        <Badge variant="destructive" className="mt-1 px-1.5 py-0 text-[10px] font-medium">
+          Late login
+        </Badge>
+      ) : null}
+      {overLimit.length > 0 ? (
+        <div className="mt-1 flex flex-wrap gap-1">
+          {overLimit.map((s) => (
+            <Badge key={s} variant="outline" className="border-destructive/40 px-1.5 py-0 text-[10px] font-medium text-destructive">
               {s === "Training" ? "Management Task" : s} over limit
             </Badge>
           ))}
         </div>
-      ) : null}
-      {sinceLine ? (
-        <p className={cn("mt-1.5 text-xs leading-snug text-muted-foreground", presenceCardSubtitleClassName(agent.presence))}>
-          {sinceLine}
-        </p>
       ) : null}
       {(() => {
         const shiftLabel = summary?.shiftDisplay ?? peerShiftDisplay;
@@ -402,7 +620,7 @@ function AgentWorkloadCard({
   return (
     <div
       className={cn(
-        "flex h-full min-h-[15rem] flex-col overflow-hidden rounded-xl border shadow-sm transition-shadow",
+        "flex h-full min-h-[12rem] flex-col overflow-hidden rounded-xl border shadow-sm transition-shadow",
         presenceCardClassName(agent.presence),
         stale && "ring-1 ring-dashed ring-muted-foreground/35",
         attendanceAllowed && "hover:shadow-md",
@@ -424,28 +642,20 @@ function AgentWorkloadCard({
         <div className="flex flex-col px-4 pt-4 pb-3">{headerInner}</div>
       )}
 
-      <div className="grid grid-cols-3 gap-2 px-4 pb-3">
+      <div className="flex flex-wrap items-center gap-3 px-4 pb-3 text-sm">
         <WorkloadMetric
-          icon={<Inbox className="size-3 text-sky-600 dark:text-sky-400" aria-hidden />}
           dotClass="bg-sky-500"
           label="Open"
           value={formatNumber(agent.statusOpen)}
           onClick={() => onOpenMetric("open")}
         />
         <WorkloadMetric
-          icon={<Clock className="size-3 text-amber-600 dark:text-amber-400" aria-hidden />}
           dotClass="bg-amber-500"
           label="Waiting"
           value={formatNumber(agent.waitingOnCustomer)}
           onClick={() => onOpenMetric("waiting")}
         />
         <WorkloadMetric
-          icon={
-            <AlertTriangle
-              className={cn("size-3", overdueHot ? "text-destructive" : "text-muted-foreground/70")}
-              aria-hidden
-            />
-          }
           dotClass={overdueHot ? "bg-destructive" : "bg-muted-foreground/40"}
           label="Overdue"
           value={formatNumber(agent.overdueResolution)}
@@ -490,14 +700,12 @@ function AgentWorkloadCard({
 }
 
 function WorkloadMetric({
-  icon,
   dotClass,
   label,
   value,
   emphasize,
   onClick,
 }: {
-  icon: ReactNode;
   dotClass: string;
   label: string;
   value: string;
@@ -511,22 +719,12 @@ function WorkloadMetric({
         e.stopPropagation();
         onClick();
       }}
-      className="flex flex-col items-center rounded-lg border border-border/35 bg-background/35 px-2 py-2 transition hover:border-primary/45 hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 transition hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`${label}: ${value} tickets. Open filtered ticket list.`}
     >
-      <div className="mb-0.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-        <span className={cn("size-1.5 rounded-full", dotClass)} aria-hidden />
-        {icon}
-        <span>{label}</span>
-      </div>
-      <span
-        className={cn(
-          "text-xl font-semibold leading-none tabular-nums",
-          emphasize ? "text-destructive" : "text-foreground",
-        )}
-      >
-        {value}
-      </span>
+      <span className={cn("size-1.5 rounded-full", dotClass)} aria-hidden />
+      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className={cn("font-semibold tabular-nums", emphasize ? "text-destructive" : "text-foreground")}>{value}</span>
     </button>
   );
 }

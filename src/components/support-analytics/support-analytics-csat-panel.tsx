@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { isSupportTeamAgentName } from "@/components/support-analytics/support-agent-roster";
+import { addDays, lastCompletedWeekStart } from "@/lib/format";
 import { SectionHeader, LoadingBlock, ErrorBlock } from "@/components/bits";
 import { CsatAnalysisInfoButton } from "@/components/support-analytics/csat-analysis-info";
 import { Button } from "@/components/ui/button";
@@ -126,6 +128,7 @@ export function SupportAnalyticsCsatPanel() {
   const [excludeExplanation, setExcludeExplanation] = useState("");
   const [reinstateRow, setReinstateRow] = useState<DsatRow | null>(null);
   const [reinstateExplanation, setReinstateExplanation] = useState("");
+  const [showOtherAgents, setShowOtherAgents] = useState(false);
 
   const exclusionMeta = useQuery({
     queryKey: ["support-analytics", "csat", "exclusion-reasons"],
@@ -142,10 +145,42 @@ export function SupportAnalyticsCsatPanel() {
     return params.toString();
   }, [preset, customFrom, customTo]);
 
+  const previousQs = useMemo(() => {
+    if (preset === "today") return "preset=yesterday";
+    if (preset === "yesterday") {
+      const y = addDays(customFrom || "", -1);
+      return y ? `preset=custom&from=${y}&to=${y}` : "preset=yesterday";
+    }
+    if (preset === "this_week") return "preset=last_week";
+    if (preset === "last_week") {
+      const w = lastCompletedWeekStart();
+      const prevEnd = addDays(w, -1);
+      const prevStart = addDays(w, -7);
+      return `preset=custom&from=${prevStart}&to=${prevEnd}`;
+    }
+    if (preset === "this_month") return "preset=last_month";
+    if (preset === "last_month") return null;
+    if (preset === "this_year") return null;
+    if (preset === "custom" && customFrom && customTo) {
+      const days = Math.max(1, Math.round((new Date(customTo).getTime() - new Date(customFrom).getTime()) / 86400000) + 1);
+      const prevTo = addDays(customFrom, -1);
+      const prevFrom = addDays(prevTo, -(days - 1));
+      return `preset=custom&from=${prevFrom}&to=${prevTo}`;
+    }
+    return null;
+  }, [preset, customFrom, customTo]);
+
   const analysis = useQuery({
     queryKey: ["support-analytics", "csat", "analysis", analysisQs],
     queryFn: () => api<AnalysisPayload>(`/api/support-analytics/csat/analysis?${analysisQs}`),
     enabled: preset !== "custom" || Boolean(customFrom && customTo),
+    staleTime: STALE.operational,
+  });
+
+  const previousAnalysis = useQuery({
+    queryKey: ["support-analytics", "csat", "analysis", "previous", previousQs],
+    queryFn: () => api<AnalysisPayload>(`/api/support-analytics/csat/analysis?${previousQs}`),
+    enabled: Boolean(previousQs && (preset !== "custom" || Boolean(customFrom && customTo))),
     staleTime: STALE.operational,
   });
 
@@ -226,6 +261,26 @@ export function SupportAnalyticsCsatPanel() {
 
   const company = analysis.data?.company;
   const trendData = analysis.data?.trend ?? [];
+  const prevCompany = previousAnalysis.data?.company;
+
+  const donutData = company
+    ? [
+        { name: "Positive", value: company.positive, fill: "#16a34a" },
+        { name: "Neutral", value: company.neutral, fill: "#ca8a04" },
+        { name: "Negative", value: company.negative, fill: "#dc2626" },
+      ].filter((d) => d.value > 0)
+    : [];
+
+  const visibleAgents = useMemo(() => {
+    const rows = analysis.data?.agents ?? [];
+    if (showOtherAgents) return rows;
+    return rows.filter((a) => isSupportTeamAgentName(a.agentName));
+  }, [analysis.data?.agents, showOtherAgents]);
+
+  function pctDelta(current: number | null | undefined, prev: number | null | undefined) {
+    if (current == null || prev == null) return null;
+    return Math.round((current - prev) * 10) / 10;
+  }
 
   return (
     <div className="space-y-4">
@@ -251,73 +306,89 @@ export function SupportAnalyticsCsatPanel() {
 
           {company ? (
             <>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                <StatCard
-                  label="Total ratings"
-                  value={String(company.total)}
-                  onClick={() => setDrill({ title: "All ratings", classification: "all" })}
-                />
-                <StatCard
-                  label="Positive (CSAT)"
-                  value={String(company.positive)}
-                  onClick={() => setDrill({ title: "Positive (CSAT) ratings", classification: "positive" })}
-                />
-                <StatCard
-                  label="Negative ratings"
-                  value={String(company.negative)}
-                  onClick={() => setDrill({ title: "Negative ratings", classification: "negative" })}
-                />
-                <StatCard
-                  label="Neutral"
-                  value={String(company.neutral)}
-                  onClick={() => setDrill({ title: "Neutral ratings", classification: "neutral" })}
-                />
-                <StatCard
-                  label="CSAT %"
-                  value={company.csatPercent != null ? `${company.csatPercent}%` : "—"}
-                  onClick={() =>
-                    setDrill({
-                      title: "CSAT % breakdown",
-                      classification: "all",
-                      subtitle: `Numerator: ${company.positive} positive · Denominator: ${company.total} classified ratings`,
-                    })
-                  }
-                />
-                <StatCard
-                  label="DSAT %"
-                  value={company.dsatPercent != null ? `${company.dsatPercent}%` : "—"}
-                  onClick={() =>
-                    setDrill({
-                      title: "DSAT % breakdown",
-                      classification: "all",
-                      subtitle: `Numerator: ${company.negative} negative · Denominator: ${company.total} classified ratings`,
-                    })
-                  }
-                />
+              <div className="grid gap-4 lg:grid-cols-[minmax(10rem,12rem)_1fr] xl:grid-cols-[12rem_1fr_auto]">
+                {donutData.length ? (
+                  <ChartCard title="Sentiment mix">
+                    <ResponsiveContainer width="100%" height={200}>
+                      <PieChart>
+                        <Pie data={donutData} dataKey="value" nameKey="name" innerRadius={52} outerRadius={72} paddingAngle={2}>
+                          {donutData.map((d) => (
+                            <Cell key={d.name} fill={d.fill} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </ChartCard>
+                ) : null}
+                {trendData.length > 0 ? (
+                  <ChartCard title="Daily sentiment (IST)">
+                    <ResponsiveContainer width="100%" height={200}>
+                      <BarChart data={trendData}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="period" tick={{ fontSize: 10 }} />
+                        <YAxis allowDecimals={false} width={28} />
+                        <Tooltip />
+                        <Bar dataKey="positive" stackId="a" fill="#16a34a" name="Pos" />
+                        <Bar dataKey="neutral" stackId="a" fill="#ca8a04" name="Neu" />
+                        <Bar dataKey="negative" stackId="a" fill="#dc2626" name="Neg" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </ChartCard>
+                ) : null}
+                <div className="flex flex-col gap-2">
+                  <HeroPct
+                    label="CSAT %"
+                    value={company.csatPercent}
+                    delta={pctDelta(company.csatPercent, prevCompany?.csatPercent)}
+                    tooltip={`${company.positive} positive of ${company.total} classified`}
+                    onClick={() =>
+                      setDrill({
+                        title: "CSAT % breakdown",
+                        classification: "all",
+                        subtitle: `Numerator: ${company.positive} positive · Denominator: ${company.total} classified ratings`,
+                      })
+                    }
+                  />
+                  <HeroPct
+                    label="DSAT %"
+                    value={company.dsatPercent}
+                    delta={pctDelta(company.dsatPercent, prevCompany?.dsatPercent)}
+                    tooltip={`${company.negative} negative of ${company.total} classified`}
+                    onClick={() =>
+                      setDrill({
+                        title: "DSAT % breakdown",
+                        classification: "all",
+                        subtitle: `Numerator: ${company.negative} negative · Denominator: ${company.total} classified ratings`,
+                      })
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="text-left text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => setDrill({ title: "All ratings", classification: "all" })}
+                  >
+                    <span className={cn(company.total === 0 && "opacity-40")}>{company.total} ratings total</span>
+                  </button>
+                </div>
               </div>
-              {trendData.length > 0 ? (
-                <ChartCard title="Sentiment trend (daily, IST)">
-                  <ResponsiveContainer width="100%" height={240}>
-                    <BarChart data={trendData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="period" tick={{ fontSize: 11 }} />
-                      <YAxis allowDecimals={false} />
-                      <Tooltip />
-                      <Legend />
-                      <Bar dataKey="positive" stackId="a" fill="#16a34a" name="Positive" />
-                      <Bar dataKey="neutral" stackId="a" fill="#ca8a04" name="Neutral" />
-                      <Bar dataKey="negative" stackId="a" fill="#dc2626" name="Negative" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </ChartCard>
-              ) : null}
 
-              <SectionHeader title="Agent CSAT" />
-              {analysis.data?.agents && analysis.data.agents.length > 0 ? (
-                <CsatAgentsTable
-                  agents={analysis.data.agents}
-                  onDrill={(filter) => setDrill(filter)}
-                />
+              <div>
+                <SectionHeader title="Agent CSAT" />
+                <label className="mb-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    className="size-3.5 rounded border"
+                    checked={showOtherAgents}
+                    onChange={(e) => setShowOtherAgents(e.target.checked)}
+                  />
+                  Show others
+                </label>
+              </div>
+
+              {visibleAgents.length > 0 ? (
+                <CsatAgentsTable agents={visibleAgents} onDrill={(filter) => setDrill(filter)} />
               ) : (
                 <p className="text-sm text-muted-foreground">
                   No mapped agent ratings in this period for the agent table. Historical export rows need a Freshdesk
@@ -458,20 +529,36 @@ export function SupportAnalyticsCsatPanel() {
   );
 }
 
-function StatCard({ label, value, onClick }: { label: string; value: string; onClick?: () => void }) {
-  const clickable = Boolean(onClick);
+function HeroPct({
+  label,
+  value,
+  delta,
+  tooltip,
+  onClick,
+}: {
+  label: string;
+  value: number | null;
+  delta: number | null;
+  tooltip: string;
+  onClick?: () => void;
+}) {
   return (
     <button
       type="button"
-      disabled={!clickable}
+      title={tooltip}
       onClick={onClick}
-      className={cn(
-        "rounded-lg border border-border/60 bg-card/40 px-3 py-2.5 text-left transition-colors",
-        clickable && "cursor-pointer hover:border-primary/40 hover:bg-primary/5",
-      )}
+      className="rounded-xl border bg-card px-4 py-3 text-left transition hover:border-primary/40 hover:bg-primary/5"
     >
-      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 text-3xl font-semibold tabular-nums">{value != null ? `${value}%` : "—"}</p>
+      {delta != null ? (
+        <p className={cn("mt-1 text-xs tabular-nums", delta > 0 ? "text-emerald-700" : delta < 0 ? "text-destructive" : "text-muted-foreground")}>
+          {delta > 0 ? "+" : ""}
+          {delta} pts vs previous period
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-muted-foreground">vs previous period</p>
+      )}
     </button>
   );
 }
@@ -522,6 +609,23 @@ function CsatPresetBar(props: {
   );
 }
 
+function AgentSentimentBar({ positive, neutral, negative }: { positive: number; neutral: number; negative: number }) {
+  const total = positive + neutral + negative;
+  if (total <= 0) return <span className="text-xs text-muted-foreground">—</span>;
+  return (
+    <div className="flex min-w-[5rem] items-center gap-2">
+      <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-muted/40">
+        {positive > 0 ? <span className="bg-emerald-500" style={{ width: `${(positive / total) * 100}%` }} /> : null}
+        {neutral > 0 ? <span className="bg-amber-500" style={{ width: `${(neutral / total) * 100}%` }} /> : null}
+        {negative > 0 ? <span className="bg-destructive" style={{ width: `${(negative / total) * 100}%` }} /> : null}
+      </div>
+      <span className="text-[10px] tabular-nums text-muted-foreground">
+        {positive}/{neutral}/{negative}
+      </span>
+    </div>
+  );
+}
+
 function CsatAgentsTable({
   agents,
   onDrill,
@@ -536,80 +640,69 @@ function CsatAgentsTable({
           <tr>
             <th className="px-3 py-2">Agent</th>
             <th className="px-3 py-2 text-right">Total</th>
-            <th className="px-3 py-2 text-right">CSAT</th>
-            <th className="px-3 py-2 text-right">DSAT</th>
-            <th className="px-3 py-2 text-right">Neutral</th>
+            <th className="px-3 py-2">Mix</th>
             <th className="px-3 py-2 text-right">CSAT %</th>
           </tr>
         </thead>
         <tbody>
-          {agents.map((a) => (
-            <tr key={a.agentId} className="border-t border-border/50">
-              <td className="px-3 py-2">
-                <button
-                  type="button"
-                  className="font-medium text-primary hover:underline"
-                  onClick={() =>
-                    onDrill({
-                      title: `${a.agentName} — all ratings`,
-                      classification: "all",
-                      agentId: a.agentId,
-                    })
-                  }
-                >
-                  {a.agentName}
-                </button>
-              </td>
-              <td className="px-3 py-2 text-right">
-                <CountLink
-                  count={a.company.total}
-                  onClick={() =>
-                    onDrill({ title: `${a.agentName} — total`, classification: "all", agentId: a.agentId })
-                  }
-                />
-              </td>
-              <td className="px-3 py-2 text-right">
-                <CountLink
-                  count={a.company.positive}
-                  onClick={() =>
-                    onDrill({ title: `${a.agentName} — CSAT`, classification: "positive", agentId: a.agentId })
-                  }
-                />
-              </td>
-              <td className="px-3 py-2 text-right">
-                <CountLink
-                  count={a.company.negative}
-                  onClick={() =>
-                    onDrill({ title: `${a.agentName} — DSAT`, classification: "negative", agentId: a.agentId })
-                  }
-                />
-              </td>
-              <td className="px-3 py-2 text-right">
-                <CountLink
-                  count={a.company.neutral}
-                  onClick={() =>
-                    onDrill({ title: `${a.agentName} — neutral`, classification: "neutral", agentId: a.agentId })
-                  }
-                />
-              </td>
-              <td className="px-3 py-2 text-right">
-                <button
-                  type="button"
-                  className="tabular-nums text-primary hover:underline"
-                  onClick={() =>
-                    onDrill({
-                      title: `${a.agentName} — CSAT %`,
-                      classification: "all",
-                      agentId: a.agentId,
-                      subtitle: `${a.company.positive} positive of ${a.company.total} classified`,
-                    })
-                  }
-                >
-                  {a.company.csatPercent ?? "—"}%
-                </button>
-              </td>
-            </tr>
-          ))}
+          {agents.map((a) => {
+            const csatDisplay =
+              a.company.positive === 0 && a.company.negative === 0 && a.company.neutral > 0
+                ? "—"
+                : a.company.csatPercent != null
+                  ? `${a.company.csatPercent}%`
+                  : "—";
+            return (
+              <tr key={a.agentId} className="border-t border-border/50">
+                <td className="px-3 py-2">
+                  <button
+                    type="button"
+                    className="font-medium text-primary hover:underline"
+                    onClick={() =>
+                      onDrill({
+                        title: `${a.agentName} — all ratings`,
+                        classification: "all",
+                        agentId: a.agentId,
+                      })
+                    }
+                  >
+                    {a.agentName}
+                  </button>
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <CountLink
+                    count={a.company.total}
+                    onClick={() =>
+                      onDrill({ title: `${a.agentName} — total`, classification: "all", agentId: a.agentId })
+                    }
+                  />
+                </td>
+                <td className="px-3 py-2">
+                  <AgentSentimentBar
+                    positive={a.company.positive}
+                    neutral={a.company.neutral}
+                    negative={a.company.negative}
+                  />
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  <button
+                    type="button"
+                    className="hover:underline"
+                    onClick={() =>
+                      onDrill({
+                        title: `${a.agentName} — CSAT %`,
+                        classification: "all",
+                        agentId: a.agentId,
+                        subtitle: `${a.company.positive} positive of ${a.company.total} classified`,
+                      })
+                    }
+                  >
+                    {csatDisplay}
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -663,6 +756,22 @@ function CsatResponsesTable({ rows }: { rows: CsatResponseRow[] }) {
   );
 }
 
+function dsatStatusChip(row: DsatRow) {
+  if (row.excludedFromAgentPerformance) return { label: "Excluded", variant: "muted" as const };
+  if (row.reviewStatus === "export_only") return { label: "Export only", variant: "muted" as const };
+  if (row.negativeReviewId || row.reviewStatus === "reviewed" || row.reviewStatus === "in_tracker") {
+    return { label: "Reviewed", variant: "default" as const };
+  }
+  return { label: "In tracker", variant: "warn" as const };
+}
+
+function ratingAgeLabel(iso: string) {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "1 day";
+  return `${days} days`;
+}
+
 function CsatDsatTable({
   rows,
   onReview,
@@ -677,60 +786,60 @@ function CsatDsatTable({
   onReinstate?: (row: DsatRow) => void;
 }) {
   if (rows.length === 0) {
-    return <p className="text-sm text-muted-foreground">No DSAT ratings in this period.</p>;
+    return (
+      <div className="rounded-xl border border-dashed bg-muted/20 px-4 py-10 text-center text-sm text-muted-foreground">
+        No negative ratings in this period.
+      </div>
+    );
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-border/60">
-      <table className="w-full min-w-[720px] text-sm">
-        <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2">Ticket</th>
-            <th className="px-3 py-2">Agent</th>
-            <th className="px-3 py-2">Rating</th>
-            <th className="px-3 py-2">Date (IST)</th>
-            <th className="px-3 py-2">Review</th>
-            {canExclude ? <th className="px-3 py-2" /> : null}
-            <th className="px-3 py-2" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} className="border-t border-border/50">
-              <td className="px-3 py-2">
-                {row.ticketNumber ? <FreshdeskTicketLink ticketRef={row.ticketNumber} /> : "—"}
-              </td>
-              <td className="px-3 py-2">{row.agentMapped ? row.agentName ?? "Agent" : "Unmapped"}</td>
-              <td className="px-3 py-2 tabular-nums">{row.score ?? "—"}</td>
-              <td className="px-3 py-2 text-xs">{formatIstShort(row.ratingAt)}</td>
-              <td className="px-3 py-2 text-xs capitalize">
-                {row.excludedFromAgentPerformance
-                  ? "Excluded"
-                  : row.reviewStatus === "export_only"
-                    ? "Export only"
-                    : row.reviewStatus.replace(/_/g, " ")}
-              </td>
-              {canExclude ? (
-                <td className="px-3 py-2 text-right">
-                  {row.excludedFromAgentPerformance && onReinstate ? (
-                    <Button type="button" size="sm" variant="ghost" onClick={() => onReinstate(row)}>
-                      Reinstate
-                    </Button>
-                  ) : !row.excludedFromAgentPerformance && onExclude ? (
-                    <Button type="button" size="sm" variant="ghost" onClick={() => onExclude(row)}>
-                      Exclude
-                    </Button>
-                  ) : null}
-                </td>
-              ) : null}
-              <td className="px-3 py-2 text-right">
-                <Button type="button" size="sm" variant="outline" onClick={() => onReview(row)}>
-                  Review this DSAT
+    <div className="space-y-2">
+      {rows.map((row) => {
+        const chip = dsatStatusChip(row);
+        return (
+          <div
+            key={row.id}
+            className="flex flex-col gap-3 rounded-xl border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {row.ticketNumber ? <FreshdeskTicketLink ticketRef={row.ticketNumber} /> : <span>—</span>}
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-medium capitalize",
+                    chip.variant === "warn" && "bg-amber-500/15 text-amber-900 dark:text-amber-100",
+                    chip.variant === "muted" && "bg-muted text-muted-foreground",
+                    chip.variant === "default" && "bg-primary/10 text-primary",
+                  )}
+                >
+                  {chip.label}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {row.agentMapped ? row.agentName ?? "Agent" : "Unmapped"} ·{" "}
+                <span className="tabular-nums">{row.score != null ? `${row.score}★` : "—"}</span> ·{" "}
+                {ratingAgeLabel(row.ratingAt)}
+              </p>
+              <p className="text-xs text-muted-foreground">{formatIstShort(row.ratingAt)}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 sm:justify-end">
+              {canExclude && row.excludedFromAgentPerformance && onReinstate ? (
+                <Button type="button" size="sm" variant="ghost" onClick={() => onReinstate(row)}>
+                  Reinstate
                 </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              ) : null}
+              {canExclude && !row.excludedFromAgentPerformance && onExclude ? (
+                <Button type="button" size="sm" variant="ghost" onClick={() => onExclude(row)}>
+                  Exclude
+                </Button>
+              ) : null}
+              <Button type="button" size="sm" onClick={() => onReview(row)}>
+                Review
+              </Button>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

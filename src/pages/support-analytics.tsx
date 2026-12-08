@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { STALE } from "@/lib/query-client";
@@ -12,7 +10,6 @@ import {
   isSupportAnalyticsLivePollQuery,
   useSupportAnalyticsLivePolling,
 } from "@/lib/support-analytics-live-polling";
-import { incrementalPhaseProgressLabel } from "@/lib/support-analytics-incremental-phase";
 import { useAuth } from "@/lib/auth";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { SupportAnalyticsLiveAgentWorkload } from "@/components/support-analytics/live-agent-workload";
@@ -22,8 +19,10 @@ import { LIVE_WORKLOAD_EXPLORER_NOTES } from "@/components/support-analytics/liv
 import { SupportAnalyticsSchedulerStatusPanel } from "@/components/support-analytics/scheduler-status-panel";
 import { SupportAnalyticsCsatPanel } from "@/components/support-analytics/support-analytics-csat-panel";
 import { SupportAnalyticsHistoricalDataAdmin } from "@/components/support-analytics/support-analytics-historical-data-admin";
-import { LiveBacklogMetricCard } from "@/components/support-analytics/live-metric-card";
 import type { LiveMetricDefinition } from "@/components/support-analytics/live-metric-info";
+import { LiveBacklogFlowStrip } from "@/components/support-analytics/live-backlog-flow-strip";
+import { SupportAnalyticsControlPanel } from "@/components/support-analytics/support-analytics-control-panel";
+import { SupportSyncChip } from "@/components/support-analytics/support-sync-chip";
 import {
   SupportAnalyticsTicketExplorerModal,
   type SupportAnalyticsTicketExplorerRequest,
@@ -146,6 +145,8 @@ export function SupportAnalyticsPage() {
   const [explorerRequest, setExplorerRequest] = useState<SupportAnalyticsTicketExplorerRequest | null>(null);
   const [mainTab, setMainTab] = useState<"live" | "workload" | "csat">("live");
   const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
+  const [presencePolicyOpen, setPresencePolicyOpen] = useState(false);
+  const [historicalManageOpen, setHistoricalManageOpen] = useState(false);
 
   const livePollingActive = mainTab === "live" || mainTab === "workload";
   const { refreshLiveQueries } = useSupportAnalyticsLivePolling(livePollingActive);
@@ -227,84 +228,82 @@ export function SupportAnalyticsPage() {
     enabled: showSyncHistory && canViewExotelSync,
     staleTime: STALE.operational,
   });
-  const incrementalPhaseLabel = incrementalPhaseProgressLabel(
-    (freshness?.ticketIncrementalPhase ?? "") as "" | "initial" | "catchup",
-  );
+  const metricDefinitions = useMemo(() => {
+    const map: Record<string, LiveMetricDefinition> = {};
+    for (const d of definitions) {
+      map[d.id] = { label: d.label, description: d.description, kind: d.kind, notes: d.notes };
+    }
+    return map;
+  }, [definitions]);
+
+  const showControlPanel =
+    canSync || syncPreviewInViewAs || showSyncHistory || canPresencePolicy || canHistoricalImport;
 
   return (
-    <div className="space-y-5 pb-10">
-      <PageHeader
-        eyebrow="Operations"
-        title="Support Analytics"
-        description="Freshdesk ticket operations — separate from official KPI Performance scoring."
-        action={
-          canSync || syncPreviewInViewAs || showSyncHistory || canPresencePolicy || canHistoricalImport ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {canSync ? (
-                <Button
-                  variant="default"
-                  size="sm"
-                  className="h-9 min-w-[8.5rem] px-4"
-                  disabled={syncRun.isPending}
-                  onClick={() => syncRun.mutate()}
-                >
-                  {syncRun.isPending ? "Syncing…" : "Sync Freshdesk"}
-                </Button>
-              ) : null}
-              {syncPreviewInViewAs ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-9 min-w-[8.5rem] px-4"
-                  disabled
-                  title="View As is read-only. Exit View As (or sign in as this user) to run Freshdesk sync."
-                >
-                  Sync Freshdesk
-                </Button>
-              ) : null}
-              {showSyncHistory ? (
-                <Popover open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-9 gap-1.5 px-4"
-                      aria-expanded={syncDetailsOpen}
-                    >
-                      Sync History
-                      {syncDetailsOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="z-[200] w-[min(22rem,calc(100vw-2rem))] p-3">
-                    <SupportAnalyticsSchedulerStatusPanel
-                      display={freshness!.display}
-                      inOperationalWindow={freshness!.schedule?.inQuietHours === false}
-                      ticketsStored={freshness!.ticketsStored}
-                      lastSyncTicketIncrementalPhase={freshness!.lastSyncTicketIncrementalPhase}
-                      exotelSync={exotelSyncStatus.data ?? null}
-                    />
-                  </PopoverContent>
-                </Popover>
-              ) : null}
-              {canPresencePolicy ? <PresencePolicyHeaderButton /> : null}
-              {canHistoricalImport ? <SupportAnalyticsHistoricalDataAdmin /> : null}
-            </div>
-          ) : null
-        }
-      />
+    <div className="space-y-4 p-4 pb-10 sm:p-6">
+      <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="min-w-0">
+            <PageHeader
+              eyebrow="Operations"
+              title="Support Analytics"
+              description="Freshdesk operations — separate from official KPI Performance."
+              className="mb-0"
+            />
+          </div>
+          <SupportSyncChip
+            syncing={syncRun.isPending}
+            incrementalPhase={freshness?.ticketIncrementalPhase}
+            lastSuccessAt={freshness?.lastSuccessfulTicketSyncAt ?? null}
+          />
+        </div>
+        {showControlPanel ? (
+          <SupportAnalyticsControlPanel
+            canSync={canSync && !syncPreviewInViewAs}
+            syncPending={syncRun.isPending}
+            onSync={() => syncRun.mutate()}
+            canSyncHistory={showSyncHistory}
+            onSyncHistory={() => setSyncDetailsOpen(true)}
+            canPresencePolicy={canPresencePolicy}
+            onPresencePolicy={() => setPresencePolicyOpen(true)}
+            canHistorical={canHistoricalImport}
+            onManageHistorical={() => setHistoricalManageOpen(true)}
+          />
+        ) : null}
+      </header>
+
+      {showSyncHistory ? (
+        <Dialog open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>
+          <DialogContent className="max-w-lg">
+            {freshness?.display ? (
+              <SupportAnalyticsSchedulerStatusPanel
+                display={freshness.display}
+                inOperationalWindow={freshness.schedule?.inQuietHours === false}
+                ticketsStored={freshness.ticketsStored}
+                lastSyncTicketIncrementalPhase={freshness.lastSyncTicketIncrementalPhase}
+                exotelSync={exotelSyncStatus.data ?? null}
+              />
+            ) : null}
+          </DialogContent>
+        </Dialog>
+      ) : null}
+      {canPresencePolicy ? (
+        <PresencePolicyHeaderButton showTrigger={false} open={presencePolicyOpen} onOpenChange={setPresencePolicyOpen} />
+      ) : null}
+      {canHistoricalImport ? (
+        <SupportAnalyticsHistoricalDataAdmin
+          showHeaderButton={false}
+          manageOpen={historicalManageOpen}
+          onManageOpenChange={setHistoricalManageOpen}
+        />
+      ) : null}
 
       <Tabs
         value={mainTab}
         onValueChange={(v) => setMainTab(v as "live" | "workload" | "csat")}
         className="gap-4"
       >
-        <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Analytics mode">
+        <nav className="flex gap-1 overflow-x-auto border-b border-border pb-px" aria-label="Analytics mode">
           {(
             [
               { id: "live" as const, label: "Live Sync" },
@@ -318,10 +317,10 @@ export function SupportAnalyticsPage() {
               aria-pressed={mainTab === mode.id}
               onClick={() => setMainTab(mode.id)}
               className={cn(
-                "rounded-lg border px-3.5 py-2 text-sm font-medium motion-safe:transition-colors",
+                "shrink-0 rounded-t-md px-4 py-2 text-sm font-medium transition-colors",
                 mainTab === mode.id
-                  ? "border-primary bg-primary/10 text-primary shadow-sm"
-                  : "border-border text-muted-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-foreground",
+                  ? "border border-b-0 border-border bg-card text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {mode.label}
@@ -346,13 +345,6 @@ export function SupportAnalyticsPage() {
               Refreshing live data…
             </p>
           ) : null}
-          {incrementalPhaseLabel ? (
-            <p className="text-xs text-muted-foreground" aria-live="polite">
-              {incrementalPhaseLabel}
-            </p>
-          ) : null}
-          {syncRun.isPending ? <LoadingBlock label="Syncing Freshdesk tickets into the analytics store…" /> : null}
-
           {syncRun.isError ? (
             <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
               <p className="font-medium">Sync failed</p>
@@ -365,86 +357,34 @@ export function SupportAnalyticsPage() {
 
           {data ? (
             <>
-              <section className="space-y-3">
-                <SectionHeader title="Live Operation Dashboard" />
-                <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                  <LiveBacklogMetricCard
-                    label="Total backlog"
-                    value={data.snapshot.metrics.backlogOpen}
-                    definition={definitionFromApi(definitions, "backlog_open", {
-                      label: "Total backlog",
-                      kind: "snapshot",
-                      description: "Unresolved workload statuses in the Live store.",
-                      notes: LIVE_WORKLOAD_EXPLORER_NOTES,
-                    })}
-                    onDrill={() => openLiveTickets("Total backlog", "backlog")}
-                  />
-                  <LiveBacklogMetricCard
-                    label="Unassigned backlog"
-                    value={data.snapshot.metrics.unassigned}
-                    definition={definitionFromApi(definitions, "unassigned", {
-                      label: "Unassigned",
-                      kind: "snapshot",
-                      description: "Backlog tickets with no responder_id at last sync.",
-                    })}
-                    onDrill={() => openLiveTickets("Unassigned backlog", "unassigned")}
-                  />
-                  <LiveBacklogMetricCard
-                    label="Open"
-                    value={data.snapshot.metrics.statusOpen}
-                    definition={definitionFromApi(definitions, "status_open", SNAPSHOT_FALLBACKS.status_open)}
-                    onDrill={() => openLiveTickets("Open", "open")}
-                  />
-                  <LiveBacklogMetricCard
-                    label="Waiting on customer"
-                    value={data.snapshot.metrics.waitingOnCustomer}
-                    definition={definitionFromApi(definitions, "waiting", SNAPSHOT_FALLBACKS.waiting)}
-                    onDrill={() => openLiveTickets("Waiting on customer", "waiting")}
-                  />
-                  <LiveBacklogMetricCard
-                    label="Overdue (resolution SLA)"
-                    value={data.snapshot.metrics.overdueResolution}
-                    definition={definitionFromApi(definitions, "overdue_resolution", {
-                      label: "Overdue (resolution SLA)",
-                      kind: "fact",
-                      description: "Backlog tickets where due_by is set and due_by < now (UTC).",
-                    })}
-                    onDrill={() => openLiveTickets("Overdue (resolution)", "overdue_resolution")}
-                  />
-                  <LiveBacklogMetricCard
-                    label="High / urgent priority"
-                    value={data.snapshot.metrics.highUrgent}
-                    definition={definitionFromApi(definitions, "high_urgent", SNAPSHOT_FALLBACKS.high_urgent)}
-                    onDrill={() => openLiveTickets("High / urgent priority", "high_urgent")}
-                  />
-                  <LiveBacklogMetricCard
-                    label="FR SLA overdue / missed"
-                    value={data.snapshot.metrics.overdueFirstResponse}
-                    definition={definitionFromApi(definitions, "overdue_first_response", {
-                      label: "Overdue / missed first response SLA",
-                      kind: "fact",
-                      description:
-                        "Unresolved backlog tickets where fr_due_by is set, now is past fr_due_by, and stats.first_responded_at is absent.",
-                    })}
-                    onDrill={() =>
-                      openLiveTickets("FR SLA overdue (no first response)", "overdue_first_response")
-                    }
-                  />
-                  {(data.snapshot.metrics.assignedToAi ?? 0) > 0 ? (
-                    <LiveBacklogMetricCard
-                      label="Assigned to AI"
-                      value={data.snapshot.metrics.assignedToAi!}
-                      definition={{
-                        label: "Assigned to AI",
-                        kind: "snapshot",
-                        description: "Backlog in Freshdesk Assigned to AI Agent status (9000).",
-                      }}
-                      onDrill={() => openLiveTickets("Assigned to AI", "assigned_to_ai")}
-                    />
-                  ) : null}
-                </div>
-              </section>
-
+              <LiveBacklogFlowStrip
+                metrics={data.snapshot.metrics}
+                definitions={{
+                  ...metricDefinitions,
+                  backlog_open: definitionFromApi(definitions, "backlog_open", {
+                    label: "Total backlog",
+                    kind: "snapshot",
+                    description: "Unresolved workload statuses in the Live store.",
+                    notes: LIVE_WORKLOAD_EXPLORER_NOTES,
+                  }),
+                  status_open: definitionFromApi(definitions, "status_open", SNAPSHOT_FALLBACKS.status_open),
+                  waiting: definitionFromApi(definitions, "waiting", SNAPSHOT_FALLBACKS.waiting),
+                  high_urgent: definitionFromApi(definitions, "high_urgent", SNAPSHOT_FALLBACKS.high_urgent),
+                }}
+                onDrill={(title, kind) => openLiveTickets(title, kind)}
+              />
+              {(data.snapshot.metrics.assignedToAi ?? 0) > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Assigned to AI:{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-primary hover:underline"
+                    onClick={() => openLiveTickets("Assigned to AI", "assigned_to_ai")}
+                  >
+                    {data.snapshot.metrics.assignedToAi}
+                  </button>
+                </p>
+              ) : null}
               <SupportAnalyticsLiveGroupWorkload onExplore={setExplorerRequest} />
             </>
           ) : null}

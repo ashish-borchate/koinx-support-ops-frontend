@@ -36,6 +36,8 @@ export type MissedWhenPoint = {
   ivrDrop: number;
 };
 
+export type MissedHeatmapCell = { weekday: number; hour: number; count: number };
+
 export type AnalyticsCharts = {
   callsOverTime: {
     granularity: "day" | "hour";
@@ -48,6 +50,12 @@ export type AnalyticsCharts = {
     dayCount: number;
     includeIvr: boolean;
     points: MissedWhenPoint[];
+  };
+  missedHeatmap?: {
+    cells: MissedHeatmapCell[];
+    maxCount: number;
+    shiftStartHour: number;
+    shiftEndHour: number;
   };
 };
 
@@ -326,11 +334,14 @@ export function CallAnalyticsCharts({
   onDrill,
   agentPhone,
   agentName,
+  compactMissedWhen,
 }: {
   charts: AnalyticsCharts | undefined;
   onDrill: ChartDrillFn;
   agentPhone?: string;
   agentName?: string;
+  /** Hide legacy hourly missed chart (e.g. when heatmap is shown on Overview). */
+  compactMissedWhen?: boolean;
 }) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const [expand, setExpand] = useState<"calls" | "missed" | null>(null);
@@ -366,16 +377,18 @@ export function CallAnalyticsCharts({
             <CallsOverTimeChartBody callsOverTime={callsOverTime} heightClass={heightClass} {...shared} />
           )}
         </ChartShell>
-        <ChartShell
-          title={`When customers get missed${subtitle}`}
-          description={missedDesc}
-          compactHeight="h-[360px]"
-          onExpand={() => setExpand("missed")}
-        >
-          {(heightClass) => (
-            <MissedWhenChartBody missedWhen={missedWhen} heightClass={heightClass} {...shared} />
-          )}
-        </ChartShell>
+        {!compactMissedWhen ? (
+          <ChartShell
+            title={`When customers get missed${subtitle}`}
+            description={missedDesc}
+            compactHeight="h-[360px]"
+            onExpand={() => setExpand("missed")}
+          >
+            {(heightClass) => (
+              <MissedWhenChartBody missedWhen={missedWhen} heightClass={heightClass} {...shared} />
+            )}
+          </ChartShell>
+        ) : null}
       </div>
 
       <Dialog open={expand !== null} onOpenChange={(o) => !o && setExpand(null)}>

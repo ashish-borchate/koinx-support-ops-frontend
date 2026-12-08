@@ -1,53 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CallAnalyticsCharts, type AnalyticsCharts } from "@/components/call-analytics-charts";
-import { ChevronDown, ChevronRight, ChevronUp, Download, Info, Phone, Upload } from "lucide-react";
-import { CallAnalyticsMyDashboard } from "@/components/call-analytics-my-dashboard";
-import { CallAnalyticsOpenCallbacksTab } from "@/components/call-analytics-open-callbacks-tab";
+import { type AnalyticsCharts } from "@/components/call-analytics-charts";
+import { Download, Phone } from "lucide-react";
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
 import { CallRecordingListen } from "@/components/call-recording-listen";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
-import {
-  CallAnalyticsCompareRecordsButton,
-  CallAnalyticsCompareSheet,
-} from "@/components/call-analytics-compare-panel";
-import { DataRefreshBanner, DataRefreshShell, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
+import { CallAnalyticsCompareSheet } from "@/components/call-analytics-compare-panel";
+import { DataRefreshShell, LoadingBlock } from "@/components/bits";
 import { CallAnalyticsUploadDialog } from "@/components/call-analytics-upload-dialog";
-import {
-  CallAnalyticsAgentMappingsDialog,
-  CallAnalyticsUnmappedMappingsBanner,
-} from "@/components/call-analytics-agent-mappings-dialog";
-import { ExotelPresenceInline, presenceByPhone, useCallAnalyticsPresence } from "@/components/call-analytics-exotel-presence";
+import { CallAnalyticsAgentMappingsDialog } from "@/components/call-analytics-agent-mappings-dialog";
+import { presenceByPhone, useCallAnalyticsPresence } from "@/components/call-analytics-exotel-presence";
 import { ExotelGoOnlineBeforeCallDialog } from "@/components/exotel-go-online-before-call-dialog";
-import {
-  CallAnalyticsExotelStatusButton,
-  CallAnalyticsExotelStatusSheet,
-} from "@/components/call-analytics-exotel-status-sheet";
+import { CallAnalyticsExotelStatusSheet } from "@/components/call-analytics-exotel-status-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IstDatePicker } from "@/components/ui/ist-date-picker";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { CallAnalyticsShell, type MainTab } from "@/features/call-analytics/call-analytics-shell";
+import { METRIC_TOOLTIP_BY_KEY } from "@/features/call-analytics/metric-tooltip-map";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import {
-  addDays,
-  currentWeekStart,
-  formatNumber,
-  lastCompletedWeekStart,
-  monthKey,
-  previousMonthKey,
-} from "@/lib/format";
+import { addDays, currentWeekStart, lastCompletedWeekStart, monthKey, previousMonthKey } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
-import {
-  CALL_ANALYTICS_GUIDE,
-  CALL_ANALYTICS_TABLE_TOOLTIPS,
-  CALL_ANALYTICS_TEAM_TOOLTIPS,
-} from "@/lib/call-analytics-tooltips";
+import { CALL_ANALYTICS_GUIDE } from "@/lib/call-analytics-tooltips";
 
 type MetricTrend = {
   current: number | null;
@@ -136,10 +116,6 @@ function fmtDuration(sec: number) {
   return `${m}m ${s}s`;
 }
 
-function fmtRate(v: number | null) {
-  return v != null ? `${v}%` : "—";
-}
-
 function drillRecordStatus(r: CallRecord) {
   const st = (r.status || r.outcome || "").trim();
   return st || "—";
@@ -151,105 +127,6 @@ function lastMonthRange() {
   const lastDay = new Date(Date.UTC(y!, m!, 0)).getUTCDate();
   return { from: `${mk}-01`, to: `${mk}-${String(lastDay).padStart(2, "0")}` };
 }
-
-function MetricInfo({ definition }: { definition: string }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" className="text-muted-foreground hover:text-foreground" aria-label="Definition">
-          <Info className="size-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="max-w-[320px] text-[13px] leading-snug" side="top">
-        <p>{definition}</p>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function ColumnMetricInfo({ label, definition }: { label: string; definition: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      {label}
-      <MetricInfo definition={definition} />
-    </span>
-  );
-}
-
-function MetricTrendLine({ trend }: { trend?: MetricTrend }) {
-  if (trend?.pctChange == null && trend?.current == null) return null;
-  const prev = trend?.previous ?? 0;
-  const curr = trend?.current ?? 0;
-  if (prev < 10 && (curr !== prev || prev === 0)) {
-    const delta = curr - prev;
-    const sign = delta > 0 ? "+" : delta < 0 ? "" : "";
-    return (
-      <p className="mt-0.5 text-[10px] tabular-nums leading-tight text-muted-foreground">
-        {sign}
-        {delta} vs {prev} ({trend?.periodLabel})
-      </p>
-    );
-  }
-  if (trend?.pctChange == null) return null;
-  const arrow = trend.pctChange > 0 ? "▲" : trend.pctChange < 0 ? "▼" : "—";
-  const color =
-    trend.good === true ? "text-emerald-600" : trend.good === false ? "text-destructive" : "text-muted-foreground";
-  return (
-    <p className={cn("mt-0.5 text-[10px] tabular-nums leading-tight", color)}>
-      {arrow} {Math.abs(trend.pctChange)}% vs {trend.periodLabel}
-    </p>
-  );
-}
-
-function MetricCard({
-  label,
-  value,
-  definition,
-  onDrill,
-  alert,
-  trend,
-}: {
-  label: string;
-  value: string;
-  definition: string;
-  onDrill?: () => void;
-  alert?: boolean;
-  trend?: MetricTrend;
-}) {
-  const inner = (
-    <div
-      className={cn(
-        "rounded-lg border bg-card px-3 py-2.5 shadow-[var(--shadow-card)] text-left w-full",
-        alert && "border-destructive/60 bg-destructive/5",
-      )}
-    >
-      <div className="flex items-center gap-1.5">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-        <MetricInfo definition={definition} />
-      </div>
-      <p className={cn("mt-1 text-lg font-semibold tabular-nums", alert && "text-destructive")}>{value}</p>
-      <MetricTrendLine trend={trend} />
-    </div>
-  );
-  if (onDrill) {
-    return (
-      <button type="button" onClick={onDrill} className="cursor-pointer rounded-lg transition hover:ring-2 hover:ring-primary/30">
-        {inner}
-      </button>
-    );
-  }
-  return inner;
-}
-
-const PRESET_LABELS: Record<string, string> = {
-  yesterday: "Yesterday",
-  today: "Live today",
-  this_week: "This week",
-  last_week: "Last week",
-  this_month: "This month",
-  last_month: "Last month",
-  custom: "Custom range",
-};
 
 export function CallAnalyticsPage() {
   const qc = useQueryClient();
@@ -274,16 +151,16 @@ export function CallAnalyticsPage() {
   const [from, setFrom] = useState(() => calendarDateIst());
   const [to, setTo] = useState(() => calendarDateIst());
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [mainTab, setMainTab] = useState<"my_dashboard" | "team" | "agent" | "open_callbacks">("my_dashboard");
+  const [mainTab, setMainTab] = useState<MainTab>("overview");
+  const [drawerAgentPhone, setDrawerAgentPhone] = useState<string | null>(null);
+  const [agentFilterPhone, setAgentFilterPhone] = useState<string | null>(null);
+  const defaultTabSetRef = useRef(false);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [compareContext, setCompareContext] = useState<"team" | "agent">("team");
+  const [compareContext] = useState<"team" | "agent">("team");
   const [exotelStatusOpen, setExotelStatusOpen] = useState(false);
-  const [exotelStatusContext, setExotelStatusContext] = useState<"team" | "agent">("team");
+  const [exotelStatusContext] = useState<"team" | "agent">("team");
   const [callSearch, setCallSearch] = useState("");
-  const [agentSearch, setAgentSearch] = useState("");
-  const [agentPickerPhone, setAgentPickerPhone] = useState("");
-  const [expandedAgentPhone, setExpandedAgentPhone] = useState<string | null>(null);
-  const agentDetailRef = useRef<HTMLDivElement>(null);
+  const [agentPickerPhone] = useState("");
   const [drill, setDrill] = useState<{ key: string; title: string; hour?: number; chartDate?: string; agentPhone?: string } | null>(null);
   const [drillNumberSearch, setDrillNumberSearch] = useState("");
   const [drillStatus, setDrillStatus] = useState("all");
@@ -390,16 +267,13 @@ export function CallAnalyticsPage() {
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
     if (metricsAudience === "sales_other") p.set("audience", "sales_other");
     const chartPhone =
-      mainTab === "agent" && expandedAgentPhone
-        ? expandedAgentPhone
-        : mainTab === "my_dashboard" && mappedPhone
-          ? mappedPhone
-          : null;
+      drawerAgentPhone ??
+      (mainTab === "my_calls" && mappedPhone ? mappedPhone : null);
     if (chartPhone) p.set("chartAgentPhone", chartPhone);
     return p.toString();
-  }, [lineFilter, metricsAudience, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, expandedAgentPhone]);
+  }, [lineFilter, metricsAudience, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, drawerAgentPhone]);
 
-  const metricsNeedsMappedPhone = mainTab === "my_dashboard";
+  const metricsNeedsMappedPhone = mainTab === "my_calls";
   const metricsQ = useQuery({
     queryKey: ["call-analytics-metrics", metricsQs],
     queryFn: () =>
@@ -412,50 +286,31 @@ export function CallAnalyticsPage() {
       }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
     placeholderData: keepPreviousData,
-    enabled: mainTab !== "open_callbacks" && (!metricsNeedsMappedPhone || Boolean(mappedPhone)),
+    enabled: mainTab !== "callbacks" && (!metricsNeedsMappedPhone || Boolean(mappedPhone)),
   });
 
   const callSearchTrim = callSearch.trim();
 
   useEffect(() => {
-    if (mainTab === "my_dashboard" || mainTab === "open_callbacks") return;
     const digits = callSearchTrim.replace(/\D/g, "");
     if (digits.length >= 10) {
-      setTimelinePhone(callSearchTrim);
-      setTimelineOpen(true);
+      openCustomerTimeline(callSearchTrim);
     }
-  }, [callSearchTrim, mainTab]);
-  const callsSearchQ = useQuery({
-    queryKey: ["call-analytics-calls-search", queryRange.from, queryRange.to, callSearchTrim],
-    queryFn: () =>
-      api<{ total: number; items: CallRecord[] }>(
-        `/api/call-analytics/calls?from=${queryRange.from}&to=${queryRange.to}&search=${encodeURIComponent(callSearchTrim)}&limit=50`,
-      ),
-    enabled: callSearchTrim.length >= 3,
-    staleTime: STALE.operational,
-  });
-
+  }, [callSearchTrim]);
   const team = metricsQ.data?.team;
   const charts = metricsQ.data?.charts;
   const agents = metricsQ.data?.agents ?? [];
   const lines = metricsQ.data?.lines ?? [];
   const syncInfo = metricsQ.data?.sync;
 
+  const metricsTabLoads =
+    mainTab === "overview" || mainTab === "agents" || (mainTab === "my_calls" && Boolean(mappedPhone));
+
   const metricsInitialLoading =
-    mainTab !== "my_dashboard" && (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
+    metricsTabLoads && (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
 
   const metricsRefreshing =
-    mainTab !== "my_dashboard" && Boolean(metricsQ.data) && metricsQ.isFetching && !metricsInitialLoading;
-
-  const myDashboardAgent = useMemo(() => {
-    if (!mappedPhone) return null;
-    return agents.find((a) => a.agentPhone === mappedPhone) ?? null;
-  }, [agents, mappedPhone]);
-
-  const myDashboardMetricsLoading =
-    mainTab === "my_dashboard" &&
-    Boolean(mappedPhone) &&
-    (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
+    metricsTabLoads && Boolean(metricsQ.data) && metricsQ.isFetching && !metricsInitialLoading;
 
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
@@ -529,49 +384,6 @@ export function CallAnalyticsPage() {
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Exotel sync failed"),
   });
-
-  const filteredAgents = useMemo(() => {
-    const q = agentSearch.trim().toLowerCase();
-    if (!q) return agents;
-    return agents.filter(
-      (a) =>
-        a.agentName.toLowerCase().includes(q) ||
-        a.agentPhone.includes(q) ||
-        q.split(/\s+/).every((part) => a.agentName.toLowerCase().includes(part)),
-    );
-  }, [agentSearch, agents]);
-
-  useEffect(() => {
-    if (agentPickerPhone && !filteredAgents.some((a) => a.agentPhone === agentPickerPhone)) {
-      setAgentPickerPhone("");
-      setExpandedAgentPhone(null);
-    }
-  }, [filteredAgents, agentPickerPhone]);
-
-  const scrollToAgentDetail = () => {
-    requestAnimationFrame(() => {
-      agentDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  };
-
-  const openAgentDetail = (phone: string) => {
-    setAgentPickerPhone(phone);
-    setExpandedAgentPhone(phone);
-    scrollToAgentDetail();
-  };
-
-  const toggleAgentRow = (phone: string) => {
-    if (expandedAgentPhone === phone) {
-      setExpandedAgentPhone(null);
-      return;
-    }
-    openAgentDetail(phone);
-  };
-
-  const detailAgent =
-    expandedAgentPhone != null
-      ? (filteredAgents.find((a) => a.agentPhone === expandedAgentPhone) ?? null)
-      : null;
 
   const drillQs = useMemo(() => {
     if (!drill) return "";
@@ -653,583 +465,111 @@ export function CallAnalyticsPage() {
     drillAgent !== "all" ||
     drillDirection !== "all";
 
-  const openDrill = (key: string, title: string, extra?: Partial<typeof drill>) =>
-    setDrill({ key, title, ...extra });
+  const openDrill = (
+    key: string,
+    title: string,
+    extra?: { agentPhone?: string; hour?: number; chartDate?: string },
+  ) => setDrill({ key, title, ...extra });
 
-  const dateRangeLabel = from === to ? from : `${from} → ${to}`;
+  const supervisorOpenQ = useQuery({
+    queryKey: ["call-analytics-supervisor-open"],
+    queryFn: () =>
+      api<{ items: Array<{ assignedHubAgentId?: string | null; slaSecondsRemaining?: number | null }> }>(
+        "/api/call-analytics/callbacks/open/supervisor",
+      ),
+    enabled: canViewTeam,
+    staleTime: STALE.operational,
+  });
+
+  useEffect(() => {
+    if (defaultTabSetRef.current || !effective?.roleKey) return;
+    if (effective.roleKey === "agent") setMainTab("my_calls");
+    else if (canViewTeam) setMainTab("overview");
+    defaultTabSetRef.current = true;
+  }, [canViewTeam, effective?.roleKey]);
+
+  const drawerAgent =
+    drawerAgentPhone != null ? agents.find((a) => a.agentPhone === drawerAgentPhone) ?? null : null;
+
+  const opsMenu = (
+    <>
+      {canSyncCalls ? (
+        <DropdownMenuItem
+          disabled={syncCallsMutation.isPending || !exotelSyncQ.data?.enabled}
+          onClick={() => syncCallsMutation.mutate()}
+        >
+          Sync calls
+        </DropdownMenuItem>
+      ) : null}
+      {canViewSyncHistory ? (
+        <DropdownMenuItem onClick={() => setSyncDetailsOpen(true)}>Sync history</DropdownMenuItem>
+      ) : null}
+      {canManageMappings ? (
+        <DropdownMenuItem onClick={() => openAgentMappings()}>Exotel mappings</DropdownMenuItem>
+      ) : null}
+      {canUpload ? <DropdownMenuItem onClick={() => setUploadOpen(true)}>Upload CDR</DropdownMenuItem> : null}
+      {opsLeadRole && canViewTeam ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setMainTab("callbacks")}>Callback queue settings</DropdownMenuItem>
+        </>
+      ) : null}
+    </>
+  );
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <PageHeader title="Call Analytics" className="mb-0" />
-        {canViewCalls || canManageMappings ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {canSyncCalls ? (
-              <Button
-                size="sm"
-                className="h-9"
-                disabled={syncCallsMutation.isPending || !exotelSyncQ.data?.enabled}
-                onClick={() => syncCallsMutation.mutate()}
-              >
-                {syncCallsMutation.isPending ? "Syncing…" : "Sync calls"}
-              </Button>
-            ) : null}
-            {canViewSyncHistory ? (
-              <Popover open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5">
-                    Sync history
-                    {syncDetailsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="z-[200] w-[min(24rem,calc(100vw-2rem))] p-3">
-                  <CallAnalyticsExotelSyncPanel status={exotelSyncQ.data} />
-                </PopoverContent>
-              </Popover>
-            ) : null}
-            {canManageMappings ? (
-              <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => openAgentMappings()}>
-                Exotel mappings
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-      {canManageMappings ? (
-        <CallAnalyticsUnmappedMappingsBanner onOpenMappings={() => openAgentMappings()} />
+    <>
+      <CallAnalyticsShell
+        mainTab={mainTab}
+        setMainTab={setMainTab}
+        preset={preset === "last_week" || preset === "last_month" || preset === "this_month" ? "custom" : preset}
+        applyPreset={(p) => applyPreset(p)}
+        from={from}
+        to={to}
+        setFrom={setFrom}
+        setTo={setTo}
+        lineFilter={lineFilter}
+        setLineFilter={setLineFilter}
+        lines={lines}
+        metricsAudience={metricsAudience}
+        setMetricsAudience={setMetricsAudience}
+        callSearch={callSearch}
+        setCallSearch={setCallSearch}
+        lastSyncedAt={syncInfo?.lastSuccessAt ?? null}
+        team={team ?? null}
+        charts={charts ?? null}
+        agents={agents}
+        metricsLoading={metricsInitialLoading}
+        metricsRefreshing={metricsRefreshing}
+        metricsError={metricsQ.error as Error | null}
+        presenceAgents={presenceQ.data?.agents ?? []}
+        supervisorOpenItems={supervisorOpenQ.data?.items ?? []}
+        opsMenu={opsMenu}
+        canViewTeam={canViewTeam}
+        readOnly={readOnly}
+        agentFilterPhone={agentFilterPhone}
+        setAgentFilterPhone={setAgentFilterPhone}
+        openDrill={openDrill}
+        onOpenCallbacksFiltered={() => {
+          setMainTab("callbacks");
+        }}
+        mappedPhone={mappedPhone}
+        canClickToCall={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
+        dialBlockedReason={dialBlockedReason}
+        onDial={startDial}
+        onOpenTimeline={openCustomerTimeline}
+        canManageCallbackAssignments={opsLeadRole && canViewTeam}
+        drawerAgent={drawerAgent}
+        setDrawerAgentPhone={setDrawerAgentPhone}
+      />
+
+      {syncDetailsOpen && canViewSyncHistory ? (
+        <Dialog open={syncDetailsOpen} onOpenChange={setSyncDetailsOpen}>
+          <DialogContent className="max-w-lg">
+            <CallAnalyticsExotelSyncPanel status={exotelSyncQ.data} />
+          </DialogContent>
+        </Dialog>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        Live Exotel sync + daily CSV · Mon–Sun IST weeks
-        {syncInfo?.lastSuccessAt ? (
-          <>
-            {" "}
-            · Last synced{" "}
-            {new Date(syncInfo.lastSuccessAt).toLocaleTimeString("en-IN", {
-              timeZone: "Asia/Kolkata",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}{" "}
-            IST
-          </>
-        ) : null}
-      </p>
-
-      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
-        {mainTab === "open_callbacks" ? (
-          <p className="text-sm text-muted-foreground md:flex-1">
-            Open callbacks are live team-wide — not tied to the date range below.
-          </p>
-        ) : mainTab === "my_dashboard" ? (
-          <p className="text-sm text-muted-foreground md:flex-1">
-            My Dashboard uses Live Today and Historical Data tabs for your date range.
-          </p>
-        ) : (
-          <Input
-            className="min-w-0 bg-card md:min-w-[12rem] md:flex-1"
-            placeholder="Search customer phone, agent name, or number"
-            value={callSearch}
-            onChange={(e) => setCallSearch(e.target.value)}
-            aria-label="Search calls"
-          />
-        )}
-        {mainTab !== "open_callbacks" && mainTab !== "my_dashboard" ? (
-          <>
-        <Select value={preset} onValueChange={(v) => applyPreset(v as typeof preset)}>
-          <SelectTrigger className="h-9 w-full bg-card md:w-[10.5rem]">
-            <SelectValue>{PRESET_LABELS[preset]}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="yesterday">Yesterday</SelectItem>
-            <SelectItem value="today">Live today</SelectItem>
-            <SelectItem value="this_week">This week</SelectItem>
-            <SelectItem value="last_week">Last week</SelectItem>
-            <SelectItem value="this_month">This month</SelectItem>
-            <SelectItem value="last_month">Last month</SelectItem>
-            <SelectItem value="custom">Custom range</SelectItem>
-          </SelectContent>
-        </Select>
-        {preset === "custom" ? (
-          <>
-            <IstDatePicker
-              value={from}
-              onChange={(v) => {
-                setFrom(v);
-                setPreset("custom");
-              }}
-              className="h-9 w-full bg-card md:w-[10.5rem]"
-            />
-            <span className="hidden text-muted-foreground md:inline" aria-hidden>
-              →
-            </span>
-            <IstDatePicker
-              value={to}
-              onChange={(v) => {
-                setTo(v);
-                setPreset("custom");
-              }}
-              className="h-9 w-full bg-card md:w-[10.5rem]"
-            />
-          </>
-        ) : (
-          <div
-            className="flex h-9 w-full items-center rounded-md border border-input bg-card px-3 text-sm tabular-nums text-muted-foreground md:w-auto"
-            title="Date range (IST)"
-          >
-            {dateRangeLabel}
-          </div>
-        )}
-            <Select
-              value={metricsAudience}
-              onValueChange={(v) => setMetricsAudience(v as "support" | "sales_other")}
-            >
-              <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="support">Support team</SelectItem>
-                <SelectItem value="sales_other">Sales / Other</SelectItem>
-              </SelectContent>
-            </Select>
-            {lines.length > 0 ? (
-              <Select value={lineFilter} onValueChange={setLineFilter}>
-                <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
-                  <SelectValue placeholder="Line / app" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All lines</SelectItem>
-                  {lines.map((l) => (
-                    <SelectItem key={l} value={l}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-          </>
-        ) : null}
-        {canUpload ? (
-          <Button size="sm" className="h-9 gap-1.5 w-full md:w-auto" onClick={() => setUploadOpen(true)}>
-            <Upload className="size-4" />
-            Upload CDR
-          </Button>
-        ) : null}
-      </div>
-
-      {callSearchTrim.length >= 3 ? (
-        <section className="rounded-lg border bg-card">
-          {callsSearchQ.isLoading ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>
-          ) : callsSearchQ.data?.items.length ? (
-            <>
-              <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-                {callsSearchQ.data.total} match{callsSearchQ.data.total === 1 ? "" : "es"} in range · showing up to 50
-              </p>
-              <div className="max-h-56 overflow-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="px-3 py-2">When (IST)</th>
-                      <th className="px-3 py-2">Agent</th>
-                      <th className="px-3 py-2">Customer</th>
-                      <th className="px-3 py-2">Direction</th>
-                      <th className="px-3 py-2">Status</th>
-                      <th className="px-3 py-2" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {callsSearchQ.data.items.map((r) => (
-                      <tr key={r.id} className="border-b border-border/40">
-                        <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs">
-                          {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-                        </td>
-                        <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
-                        <td className="px-3 py-2">
-                          <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
-                        </td>
-                        <td className="px-3 py-2 capitalize">{r.direction}</td>
-                        <td className="px-3 py-2">{r.status || r.outcome}</td>
-                        <td className="px-3 py-2">
-                          {mappedPhoneQ.data?.canClickToCall && r.exotelId && !readOnly ? (
-                            <Button type="button" size="sm" variant="outline" className="h-7 gap-1" onClick={() => startDial(r.exotelId)}>
-                              <Phone className="size-3" /> Call
-                            </Button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : (
-            <p className="px-4 py-3 text-sm text-muted-foreground">No calls match this search in the selected range.</p>
-          )}
-        </section>
-      ) : null}
-
-      <Tabs
-        value={mainTab}
-        onValueChange={(v) => setMainTab(v as "my_dashboard" | "team" | "agent" | "open_callbacks")}
-        className="gap-4"
-      >
-        <nav className="flex flex-wrap gap-1.5 border-b border-border pb-2" aria-label="Call analytics view">
-          {(
-            [
-              { id: "my_dashboard" as const, label: "My Dashboard" },
-              { id: "team" as const, label: "Team" },
-              { id: "agent" as const, label: "Agent" },
-              { id: "open_callbacks" as const, label: "Open Callbacks" },
-            ] as const
-          ).map((mode) => (
-            <button
-              key={mode.id}
-              type="button"
-              aria-pressed={mainTab === mode.id}
-              onClick={() => setMainTab(mode.id)}
-              className={cn(
-                "rounded-lg border px-3.5 py-2 text-sm font-medium motion-safe:transition-colors",
-                mainTab === mode.id
-                  ? "border-primary bg-primary/10 text-primary shadow-sm"
-                  : "border-border text-muted-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-foreground",
-              )}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </nav>
-
-        {metricsRefreshing ? (
-          <DataRefreshBanner active label="Updating metrics — please wait…" />
-        ) : null}
-        {metricsInitialLoading ? <LoadingBlock page label="Loading call analytics…" /> : null}
-        {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
-
-        <TabsContent value="team" className="mt-4 space-y-4">
-      <DataRefreshShell refreshing={metricsRefreshing} label="Updating metrics…">
-      {!metricsInitialLoading && team ? (
-        <>
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <SectionHeader title="Team metrics" className="mb-0" />
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary underline-offset-2 hover:underline"
-                  onClick={() => setCallsGuideOpen(true)}
-                >
-                  How calls &amp; callbacks work
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <CallAnalyticsExotelStatusButton
-                  onClick={() => {
-                    setExotelStatusContext("team");
-                    setExotelStatusOpen(true);
-                  }}
-                />
-                <CallAnalyticsCompareRecordsButton
-                  onClick={() => {
-                    setCompareContext("team");
-                    setCompareOpen(true);
-                  }}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
-              <MetricCard label="Total calls" value={formatNumber(team.totalCalls, 0)} trend={team.trends?.totalCalls} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.totalCalls} onDrill={() => openDrill("team_total_calls", "Total calls")} />
-              <MetricCard label="Inbound calls" value={formatNumber(team.totalInbound, 0)} trend={team.trends?.totalInbound} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundCalls} onDrill={() => openDrill("team_total_inbound", "Inbound calls")} />
-              <MetricCard label="Inbound calls answered" value={formatNumber(team.inboundConnected, 0)} trend={team.trends?.inboundConnected} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswered} onDrill={() => openDrill("team_inbound_connected", "Inbound answered")} />
-              <MetricCard label="Outbound calls" value={formatNumber(team.totalOutbound, 0)} trend={team.trends?.totalOutbound} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.outboundCalls} onDrill={() => openDrill("team_total_outbound", "Outbound calls")} />
-              <MetricCard
-                label="IVR drops"
-                value={formatNumber(team.ivrAbandoned + team.ivrCallbacks, 0)}
-                trend={team.trends?.ivrDrops ?? team.trends?.ivrCallbacks}
-                definition={CALL_ANALYTICS_TEAM_TOOLTIPS.ivrDrops}
-                onDrill={() =>
-                  openDrill(
-                    team.ivrCallbacks > 0 ? "team_ivr_callbacks" : "team_ivr_abandoned",
-                    team.ivrCallbacks > 0 ? "IVR drops (queued)" : "IVR drops (short)",
-                  )
-                }
-              />
-              <MetricCard label="Missed calls" value={formatNumber(team.missed, 0)} trend={team.trends?.missed} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.missedCalls} onDrill={() => openDrill("team_missed", "Missed calls")} />
-              <MetricCard
-                label="Outside shift (9am–9pm)"
-                value={formatNumber(team.afterHoursCallbacks ?? 0, 0)}
-                definition={CALL_ANALYTICS_TEAM_TOOLTIPS.outsideShift}
-                onDrill={() => openDrill("team_after_hours", "Outside shift contacts")}
-              />
-              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} trend={team.trends?.openCallbacks} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.openCallbacks} onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
-              <MetricCard
-                label="Callbacks done"
-                value={formatNumber(team.callbacksDone, 0)}
-                trend={team.trends?.callbacksDone}
-                definition={CALL_ANALYTICS_TEAM_TOOLTIPS.callbacksDone}
-                onDrill={() => openDrill("team_callbacks_done", "Callbacks done")}
-              />
-              <MetricCard
-                label="Resolved by customer call-back"
-                value={formatNumber(team.customerReconnected ?? 0, 0)}
-                trend={team.trends?.customerReconnected}
-                definition={CALL_ANALYTICS_TEAM_TOOLTIPS.customerReconnected}
-                onDrill={() => openDrill("team_customer_reconnected", "Resolved by customer call-back")}
-              />
-              <MetricCard label="Inbound answer rate" value={fmtRate(team.inboundAnswerRate)} trend={team.trends?.inboundAnswerRate} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswerRate} />
-              <MetricCard label="Outbound answer rate" value={fmtRate(team.outboundConnectRate)} trend={team.trends?.outboundConnectRate} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.outboundAnswerRate} onDrill={() => openDrill("team_outbound_connected", "Outbound connected")} />
-              <MetricCard
-                label="Avg time to callback"
-                value={team.avgTimeToCallbackSec != null ? fmtDuration(team.avgTimeToCallbackSec) : "—"}
-                trend={team.trends?.avgTimeToCallbackSec}
-                definition={CALL_ANALYTICS_TEAM_TOOLTIPS.avgTimeToCallback}
-                onDrill={() => openDrill("team_callbacks_done", "Callbacks done (time to callback)")}
-              />
-              <MetricCard label="Avg talk time" value={team.avgTalkTimeSec != null ? fmtDuration(team.avgTalkTimeSec) : "—"} trend={team.trends?.avgTalkTimeSec} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.avgTalkTime} onDrill={() => openDrill("team_avg_talk_time", "Connected calls")} />
-            </div>
-          </section>
-
-          <CallAnalyticsCharts charts={charts} onDrill={openDrill} />
-        </>
-      ) : !metricsInitialLoading ? (
-        <p className="text-sm text-muted-foreground">No team metrics for this range.</p>
-      ) : null}
-      </DataRefreshShell>
-        </TabsContent>
-
-        <TabsContent value="agent" className="mt-4 space-y-4">
-          <DataRefreshShell refreshing={metricsRefreshing} label="Updating metrics…">
-          {!metricsInitialLoading ? (
-            <>
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Employee metrics</h4>
-            <span className="text-[11px] text-muted-foreground">Click an agent to see detailed metrics</span>
-          </div>
-
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <Input
-                placeholder="Search agent name or number…"
-                value={agentSearch}
-                onChange={(e) => setAgentSearch(e.target.value)}
-                className="h-9 w-full min-w-[12rem] max-w-xs bg-card"
-                aria-label="Search agents"
-              />
-              {filteredAgents.length > 0 ? (
-                <Select
-                  value={agentPickerPhone || undefined}
-                  onValueChange={(phone) => openAgentDetail(phone)}
-                >
-                  <SelectTrigger className="h-9 w-full min-w-[12rem] max-w-md bg-card">
-                    <SelectValue placeholder="Select agent" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {filteredAgents.map((a) => (
-                      <SelectItem key={a.agentPhone} value={a.agentPhone}>
-                        {a.agentName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <CallAnalyticsExotelStatusButton
-                onClick={() => {
-                  setExotelStatusContext("agent");
-                  setExotelStatusOpen(true);
-                }}
-              />
-              <CallAnalyticsCompareRecordsButton
-                onClick={() => {
-                  setCompareContext("agent");
-                  setCompareOpen(true);
-                }}
-              />
-            </div>
-          </div>
-
-          {filteredAgents.length > 0 ? (
-            <div className="overflow-auto rounded-lg border bg-card">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-                    <th className="w-8 px-2 py-2" aria-hidden />
-                    <th className="px-3 py-2">Agent</th>
-                    <th className="px-3 py-2">
-                      <ColumnMetricInfo label="Exotel status" definition={CALL_ANALYTICS_TABLE_TOOLTIPS.exotelStatus} />
-                    </th>
-                    <th className="px-3 py-2">Inbound received</th>
-                    <th className="px-3 py-2">Inbound answered</th>
-                    <th className="px-3 py-2">Inbound answer rate</th>
-                    <th className="px-3 py-2">Outbound</th>
-                    <th className="px-3 py-2">Missed</th>
-                    <th className="px-3 py-2">
-                      <ColumnMetricInfo label="Open CB" definition={CALL_ANALYTICS_TABLE_TOOLTIPS.openCb} />
-                    </th>
-                    <th className="px-3 py-2">
-                      <ColumnMetricInfo label="Assigned today" definition={CALL_ANALYTICS_TABLE_TOOLTIPS.assignedToday} />
-                    </th>
-                    <th className="px-3 py-2">
-                      <ColumnMetricInfo label="SLA %" definition={CALL_ANALYTICS_TABLE_TOOLTIPS.slaPct} />
-                    </th>
-                    <th className="px-3 py-2">
-                      <ColumnMetricInfo label="SLA misses" definition={CALL_ANALYTICS_TABLE_TOOLTIPS.slaMisses} />
-                    </th>
-                    <th className="px-3 py-2">
-                      <ColumnMetricInfo label="Returned" definition={CALL_ANALYTICS_TABLE_TOOLTIPS.returned} />
-                    </th>
-                    <th className="px-3 py-2">
-                      <ColumnMetricInfo label="CB done" definition={CALL_ANALYTICS_TABLE_TOOLTIPS.cbDone} />
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAgents.map((a) => {
-                    const expanded = expandedAgentPhone === a.agentPhone;
-                    return (
-                      <tr
-                        key={a.agentPhone}
-                        className={cn(
-                          "border-b border-border/40 cursor-pointer hover:bg-muted/30",
-                          expanded && "bg-primary/5",
-                        )}
-                        onClick={() => toggleAgentRow(a.agentPhone)}
-                      >
-                        <td className="px-2 py-2 text-muted-foreground">
-                          {expanded ? (
-                            <ChevronDown className="size-4" aria-hidden />
-                          ) : (
-                            <ChevronRight className="size-4" aria-hidden />
-                          )}
-                        </td>
-                        <td className="px-3 py-2">
-                          <div className="font-medium">{a.agentName}</div>
-                          <div className="font-mono text-[10px] text-muted-foreground">{a.agentPhone}</div>
-                        </td>
-                        <td className="px-3 py-2 text-xs">
-                          <ExotelPresenceInline
-                            agent={presencePhoneMap.get(a.agentPhone.replace(/\D/g, "").slice(-10))}
-                            compact
-                          />
-                        </td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsReceived, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callsAnswered, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">{fmtRate(a.inboundAnswerRate)}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.missed, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.openCallbacks, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksAssignedToday ?? 0, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">
-                          {a.callbacksDoneWithinSlaPct != null ? `${a.callbacksDoneWithinSlaPct}%` : "—"}
-                        </td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbackSlaMisses ?? 0, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksReturned ?? 0, 0)}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              No agents found. Check agent phone mappings, widen the date range, or upload CDR for this period.
-            </p>
-          )}
-
-          {detailAgent ? (
-            <div ref={agentDetailRef} className="space-y-4 scroll-mt-4">
-              <article className="space-y-3 rounded-lg border bg-muted/20 p-4">
-                <h3 className="text-lg font-semibold tracking-tight">{detailAgent.agentName}</h3>
-                <p className="font-mono text-xs text-muted-foreground">{detailAgent.agentPhone}</p>
-                <p className="text-xs text-muted-foreground">
-                  First {detailAgent.firstCallIst ?? "—"} · Last {detailAgent.lastCallIst ?? "—"} · Longest{" "}
-                  {detailAgent.longestCallSec != null ? fmtDuration(detailAgent.longestCallSec) : "—"}
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  <MetricCard label="Total calls" value={formatNumber(detailAgent.totalCalls, 0)} trend={detailAgent.trends?.totalCalls} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.totalCalls} onDrill={() => openDrill("agent_total_calls", "Total calls", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard label="Inbound received" value={formatNumber(detailAgent.callsReceived, 0)} trend={detailAgent.trends?.callsReceived} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundCalls} onDrill={() => openDrill("agent_calls_received", "Inbound received", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard label="Inbound answered" value={formatNumber(detailAgent.callsAnswered, 0)} trend={detailAgent.trends?.callsAnswered} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswered} onDrill={() => openDrill("agent_calls_answered", "Inbound answered", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard label="Outbound calls" value={formatNumber(detailAgent.outbound, 0)} trend={detailAgent.trends?.outbound} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.outboundCalls} onDrill={() => openDrill("agent_outbound", "Outbound calls", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard label="Missed calls" value={formatNumber(detailAgent.missed, 0)} trend={detailAgent.trends?.missed} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.missedCalls} onDrill={() => openDrill("agent_missed", "Missed calls", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard label="Open callbacks" value={formatNumber(detailAgent.openCallbacks, 0)} trend={detailAgent.trends?.openCallbacks} definition={CALL_ANALYTICS_TABLE_TOOLTIPS.openCb} onDrill={() => openDrill("agent_open_callbacks", "Open callbacks", { agentPhone: detailAgent.agentPhone })} alert={detailAgent.openCallbacks > 0} />
-                  <MetricCard label="Callbacks done" value={formatNumber(detailAgent.callbacksByAgent, 0)} trend={detailAgent.trends?.callbacksByAgent} definition={CALL_ANALYTICS_TABLE_TOOLTIPS.cbDone} onDrill={() => openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard label="Inbound answer rate" value={fmtRate(detailAgent.inboundAnswerRate)} trend={detailAgent.trends?.inboundAnswerRate} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswerRate} />
-                  <MetricCard label="Outbound answer rate" value={fmtRate(detailAgent.outboundConnectRate)} trend={detailAgent.trends?.outboundConnectRate} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.outboundAnswerRate} onDrill={() => openDrill("agent_outbound_connected", "Outbound connected", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard label="Missed closed by teammate" value={formatNumber(detailAgent.missedClosedByTeammate, 0)} trend={detailAgent.trends?.missedClosedByTeammate} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.missedClosedByTeammate} onDrill={() => openDrill("agent_missed_closed_by_teammate", "Closed by teammate", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard
-                    label="Avg time to callback"
-                    value={detailAgent.avgTimeToCallbackSec != null ? fmtDuration(detailAgent.avgTimeToCallbackSec) : "—"}
-                    trend={detailAgent.trends?.avgTimeToCallbackSec}
-                    definition={CALL_ANALYTICS_TEAM_TOOLTIPS.avgTimeToCallback}
-                    onDrill={() =>
-                      openDrill("agent_callbacks_by_agent", "Callbacks done (time to callback)", {
-                        agentPhone: detailAgent.agentPhone,
-                      })
-                    }
-                  />
-                  <MetricCard label="Avg talk time" value={detailAgent.avgTalkTimeSec != null ? fmtDuration(detailAgent.avgTalkTimeSec) : "—"} trend={detailAgent.trends?.avgTalkTimeSec} definition={CALL_ANALYTICS_TEAM_TOOLTIPS.avgTalkTime} onDrill={() => openDrill("agent_avg_talk_time", "Connected calls", { agentPhone: detailAgent.agentPhone })} />
-                  <MetricCard
-                    label="Short calls"
-                    value={detailAgent.shortCallsAvailable ? formatNumber(detailAgent.shortCalls, 0) : "Available after CSV upload"}
-                    trend={detailAgent.shortCallsAvailable ? detailAgent.trends?.shortCalls : undefined}
-                    definition={CALL_ANALYTICS_TEAM_TOOLTIPS.shortCalls}
-                    onDrill={detailAgent.shortCallsAvailable ? () => openDrill("agent_short_calls", "Short calls", { agentPhone: detailAgent.agentPhone }) : undefined}
-                  />
-                </div>
-              </article>
-
-              <CallAnalyticsCharts
-                charts={charts}
-                onDrill={openDrill}
-                agentPhone={detailAgent.agentPhone}
-                agentName={detailAgent.agentName}
-              />
-            </div>
-          ) : null}
-            </>
-          ) : (
-            <LoadingBlock label="Loading call analytics…" />
-          )}
-          </DataRefreshShell>
-        </TabsContent>
-
-        <TabsContent value="my_dashboard" className="mt-4">
-          <CallAnalyticsMyDashboard
-            mappedPhone={mappedPhone}
-            myAgent={myDashboardAgent}
-            myAgentMetricsLoading={myDashboardMetricsLoading}
-            onDial={startDial}
-            canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
-            dialBlockedReason={dialBlockedReason}
-            dialCooldownExotelIds={dialCooldownIds}
-            onOpenCustomerTimeline={openCustomerTimeline}
-            onDrill={openDrill}
-            showMakeCall={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
-            canViewTeamCallbacks={canViewTeam}
-            canManageCallbackAssignments={opsLeadRole && canViewTeam}
-            readOnly={readOnly}
-          />
-        </TabsContent>
-
-        <TabsContent value="open_callbacks" className="mt-4 space-y-4">
-          {canViewCalls ? (
-            <CallAnalyticsOpenCallbacksTab
-              onDial={startDial}
-              canDial={Boolean(mappedPhoneQ.data?.canClickToCall) && !readOnly}
-              dialBlockedReason={dialBlockedReason}
-              dialCooldownExotelIds={dialCooldownIds}
-              onOpenCustomerTimeline={openCustomerTimeline}
-              canViewTeamCallbacks={canViewTeam}
-              canManageCallbackAssignments={opsLeadRole && canViewTeam}
-              showCallbackAssignSettings={opsLeadRole && canViewTeam}
-              readOnly={readOnly}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">You do not have access to call analytics callbacks.</p>
-          )}
-        </TabsContent>
-
-      </Tabs>
 
       <CallAnalyticsCompareSheet
         open={compareOpen}
@@ -1251,8 +591,13 @@ export function CallAnalyticsPage() {
 
       <Dialog open={Boolean(drill)} onOpenChange={(o) => !o && setDrill(null)}>
         <DialogContent className="flex max-h-[min(90vh,52rem)] w-[min(96vw,80rem)] max-w-[80rem] flex-col overflow-hidden sm:max-w-[80rem]">
-          <DialogHeader className="flex flex-row items-center justify-between pr-8">
-            <DialogTitle>{drill?.title}</DialogTitle>
+          <DialogHeader className="flex flex-col gap-1 pr-8 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <DialogTitle>{drill?.title}</DialogTitle>
+              {drill?.key && METRIC_TOOLTIP_BY_KEY[drill.key] ? (
+                <p className="text-sm font-normal text-muted-foreground">{METRIC_TOOLTIP_BY_KEY[drill.key]}</p>
+              ) : null}
+            </div>
             {filteredDrillItems.length ? (
               <Button size="sm" variant="outline" className="gap-1" onClick={() => {
                 const rows = filteredDrillItems;
@@ -1509,6 +854,6 @@ export function CallAnalyticsPage() {
           });
         }}
       />
-    </div>
+    </>
   );
 }

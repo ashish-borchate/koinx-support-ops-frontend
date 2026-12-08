@@ -1,0 +1,28 @@
+import { CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
+
+export const METRIC_TOOLTIP_BY_KEY: Record<string, string> = {
+  team_total_calls: CALL_ANALYTICS_TEAM_TOOLTIPS.totalCalls,
+  team_total_inbound: CALL_ANALYTICS_TEAM_TOOLTIPS.inboundCalls,
+  team_inbound_connected: CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswered,
+  team_total_outbound: CALL_ANALYTICS_TEAM_TOOLTIPS.outboundCalls,
+  team_ivr_callbacks: CALL_ANALYTICS_TEAM_TOOLTIPS.ivrDrops,
+  team_ivr_abandoned: CALL_ANALYTICS_TEAM_TOOLTIPS.ivrDrops,
+  team_missed: CALL_ANALYTICS_TEAM_TOOLTIPS.missedCalls,
+  team_after_hours: CALL_ANALYTICS_TEAM_TOOLTIPS.outsideShift,
+  team_open_callbacks: CALL_ANALYTICS_TEAM_TOOLTIPS.openCallbacks,
+  team_callbacks_done: CALL_ANALYTICS_TEAM_TOOLTIPS.callbacksDone,
+  team_customer_reconnected: CALL_ANALYTICS_TEAM_TOOLTIPS.customerReconnected,
+  team_outbound_connected: CALL_ANALYTICS_TEAM_TOOLTIPS.outboundAnswerRate,
+  team_avg_talk_time: CALL_ANALYTICS_TEAM_TOOLTIPS.avgTalkTime,
+  agent_total_calls: CALL_ANALYTICS_TEAM_TOOLTIPS.totalCalls,
+  agent_calls_received: CALL_ANALYTICS_TEAM_TOOLTIPS.inboundCalls,
+  agent_calls_answered: CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswered,
+  agent_outbound: CALL_ANALYTICS_TEAM_TOOLTIPS.outboundCalls,
+  agent_missed: CALL_ANALYTICS_TEAM_TOOLTIPS.missedCalls,
+  agent_open_callbacks: CALL_ANALYTICS_TEAM_TOOLTIPS.openCallbacks,
+  agent_callbacks_by_agent: CALL_ANALYTICS_TEAM_TOOLTIPS.callbacksDone,
+  agent_missed_closed_by_teammate: CALL_ANALYTICS_TEAM_TOOLTIPS.missedClosedByTeammate,
+  agent_outbound_connected: CALL_ANALYTICS_TEAM_TOOLTIPS.outboundAnswerRate,
+  agent_avg_talk_time: CALL_ANALYTICS_TEAM_TOOLTIPS.avgTalkTime,
+  agent_short_calls: CALL_ANALYTICS_TEAM_TOOLTIPS.shortCalls,
+};

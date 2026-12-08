@@ -38,6 +38,7 @@ import {
   ProductGuideAgentFeedbackPage,
 } from "@/pages/product-guide-agent-feedback";
 import { ProductGuideDailyReviewFormPage, ProductGuideDailyReviewPage } from "@/pages/product-guide-daily-review";
+import { ProductGuideAuditAssignPage } from "@/pages/product-guide-audit-assign";
 import { GuideWorkflowPanel, useGuideWorkflowViewer } from "@/components/guide-workflow-panel";
 import { ProductGuideHistoryPanel } from "@/components/product-guide-history-panel";
 import { guideStatusBadgeLabel } from "@/lib/guide-workflow";
@@ -237,6 +238,7 @@ export function ProductGuidesRoutes() {
           <Route path="daily-review" element={<ProductGuideDailyReviewPage />} />
           <Route path="daily-review/:guideId" element={<ProductGuideDailyReviewFormPage />} />
           <Route path="agent-feedback" element={<ProductGuideAgentFeedbackPage />} />
+          <Route path="audit-assign" element={<ProductGuideAuditAssignPage />} />
           <Route path="agent-feedback/:guideId" element={<ProductGuideAgentFeedbackDetailPage />} />
           <Route path="new" element={<ProductGuideWrites><ProductGuideFormPage /></ProductGuideWrites>} />
           <Route path=":id/edit" element={<ProductGuideWrites><ProductGuideFormPage /></ProductGuideWrites>} />

@@ -290,6 +290,7 @@ export function ProductGuidesLayout() {
   const roleKey = effective?.roleKey;
   const showDailyReview = roleKey === "agent";
   const showAgentFeedback = roleKey === "admin" || roleKey === "supervisor";
+  const showAuditAssign = showAgentFeedback;
 
   const visible = tabs.slice(0, VISIBLE_TAB_LIMIT);
   const overflow = tabs.slice(VISIBLE_TAB_LIMIT);
@@ -332,6 +333,15 @@ export function ProductGuidesLayout() {
               className={pgTabClass(location.pathname.startsWith("/product-guides/agent-feedback"))}
             >
               Agent Feedback
+            </button>
+          ) : null}
+          {showAuditAssign ? (
+            <button
+              type="button"
+              onClick={() => navigateGuides("/product-guides/audit-assign")}
+              className={pgTabClass(location.pathname.startsWith("/product-guides/audit-assign"))}
+            >
+              Audit assignments
             </button>
           ) : null}
           {visible.map((tab) => {

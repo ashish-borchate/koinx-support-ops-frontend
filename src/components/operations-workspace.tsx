@@ -27,10 +27,19 @@ export type ResponsibilityGroups = {
   asNeeded: { title: string; body: string }[];
 };
 
+export type GuideAuditsToday = {
+  label: string;
+  target: number;
+  pending: number;
+  completed: number;
+  items: { title: string; isLate: boolean; href: string }[];
+};
+
 export type WorkspacePayload = {
   greetingName: string;
   roleName: string;
   layout: "admin" | "senior_agent" | "supervisor" | "default";
+  guideAuditsToday?: GuideAuditsToday | null;
   attention: WorkspaceAttention[];
   responsibilities: ResponsibilityGroups | null;
   quickAccess: { label: string; href: string }[];
@@ -56,6 +65,40 @@ export function OperationsWorkspace({ workspace }: { workspace: WorkspacePayload
       <DashboardGreetingHero displayName={workspace.greetingName} />
 
       <DashboardNeedsAttentionSection items={attentionItems} />
+
+      {workspace.guideAuditsToday && workspace.guideAuditsToday.target > 0 ? (
+        <section>
+          <SectionHeader
+            title={workspace.guideAuditsToday.label}
+            description={`${workspace.guideAuditsToday.completed} of ${workspace.guideAuditsToday.target} completed · ${workspace.guideAuditsToday.pending} remaining`}
+            action={
+              <Link to="/product-guides/daily-review" className="text-sm font-medium text-primary hover:underline">
+                Open audits
+              </Link>
+            }
+          />
+          <div className="rounded-2xl border border-border bg-card shadow-[var(--shadow-card)] divide-y divide-border/60">
+            {workspace.guideAuditsToday.items.length ? (
+              workspace.guideAuditsToday.items.map((item) => (
+                <div
+                  key={item.title}
+                  className={cn("flex items-center justify-between gap-3 px-4 py-3 text-sm", motionClass)}
+                >
+                  <span className={cn("font-medium", item.isLate && "text-destructive")}>
+                    {item.title}
+                    {item.isLate ? " (late)" : ""}
+                  </span>
+                  <Link to={item.href} className="text-primary hover:underline shrink-0">
+                    Review
+                  </Link>
+                </div>
+              ))
+            ) : (
+              <p className="px-4 py-3 text-sm text-muted-foreground">All assigned audits completed for today.</p>
+            )}
+          </div>
+        </section>
+      ) : null}
 
       {workspace.moduleTaskGroups && (workspace.moduleTaskTotal ?? 0) > 0 ? (
         <section>

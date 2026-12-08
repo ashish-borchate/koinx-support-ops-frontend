@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/bits";
+import { QaChecklistWeightageButton } from "@/components/qa-checklist-weightage-button";
 import { QaModuleNav } from "@/components/qa-module-nav";
 import { useSearchParams } from "react-router-dom";
 
@@ -10,9 +11,9 @@ export function useQaPerformanceDescription() {
   return "Quality evaluations of Agent-handled customer cases.";
 }
 
-export function QaPerformanceHeader() {
+export function QaPerformanceHeader({ className }: { className?: string }) {
   return (
-    <PageHeader title="QA Performance" description={useQaPerformanceDescription()} className="mb-2" />
+    <PageHeader title="QA Performance" description={useQaPerformanceDescription()} className={className ?? "mb-2"} />
   );
 }
 
@@ -25,7 +26,12 @@ export function QaSectionShell({
 }) {
   return (
     <div className="space-y-5">
-      <QaPerformanceHeader />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <QaPerformanceHeader className="mb-0 min-w-0 shrink" />
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2">
+          <QaChecklistWeightageButton />
+        </div>
+      </div>
       <QaModuleNav />
       {sectionTitle ? (
         <div>

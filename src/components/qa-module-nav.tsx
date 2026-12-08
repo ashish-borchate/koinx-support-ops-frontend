@@ -17,39 +17,32 @@ export function useQaModuleNav() {
     canViewTeamScorecard: can("senior_agent_scorecard.view_team"),
   });
 
-  const showRandomAudits =
-    (isSupervisor || isAdmin) && can("qa.random_audit.view_team");
-
-  const showSeniorAgentQaTab = isSupervisor || isAdmin;
+  const showRandomAudits = (isSupervisor || isAdmin) && can("qa.random_audit.view_team");
+  const showSrAgentQaTab = isSupervisor || isAdmin;
   const showMyCasesQaTab = isSeniorAgent;
-
   const showAgentQaTab =
     can("qa.view_team") || can("qa.view_own") || can("qa.create") || isSeniorAgent;
-
   const showAppealsTab = roleKey !== "tech_agent" && (can("qa.view_own") || can("qa.view_team"));
-  const showChecklistWeights = can("qa.rubric.configure");
   const showChecklistReference =
-    can("qa.view_own") || can("qa.view_team") || can("qa.create") || showChecklistWeights;
+    can("qa.view_own") || can("qa.view_team") || can("qa.create") || can("qa.rubric.configure");
   const showNav =
     showAgentQaTab ||
-    showSeniorAgentQaTab ||
+    showSrAgentQaTab ||
     showMyCasesQaTab ||
     scorecardTabs.showMyScorecardTab ||
     scorecardTabs.showSrAgentScorecardTab ||
     showRandomAudits ||
     showAppealsTab ||
-    showChecklistWeights ||
     showChecklistReference;
 
   return {
     showRandomAudits,
-    showSeniorAgentQaTab,
+    showSrAgentQaTab,
     showMyCasesQaTab,
     showAgentQaTab,
     showNav,
     roleKey,
     showAppealsTab,
-    showChecklistWeights,
     showChecklistReference,
     isSeniorAgent,
     showMyScorecardTab: scorecardTabs.showMyScorecardTab,
@@ -63,28 +56,25 @@ export function QaModuleNav() {
   const [params] = useSearchParams();
   const {
     showRandomAudits,
-    showSeniorAgentQaTab,
+    showSrAgentQaTab,
     showMyCasesQaTab,
     showAgentQaTab,
     showAppealsTab,
-    showChecklistWeights,
     showChecklistReference,
     showNav,
     isSeniorAgent,
-    roleKey,
     showMyScorecardTab,
     showSrAgentScorecardTab,
   } = useQaModuleNav();
   const mode = params.get("qaMode") === "senior_agent_qa" ? "senior_agent_qa" : "agent_qa";
+
   const onRandomAudits = location.pathname.startsWith("/qa/random-audits");
-  const onChecklistWeights = location.pathname.startsWith("/qa/checklist-weights");
   const onChecklistReference = location.pathname.startsWith("/qa/scoring-checklist");
   const onAppeals = location.pathname.startsWith("/qa/appeals");
   const onMyScorecard = location.pathname.startsWith("/qa/my-scorecard");
   const onSrAgentScorecard = location.pathname.startsWith("/qa/sr-agent-scorecard");
   const onMyCasesQa =
     !onRandomAudits &&
-    !onChecklistWeights &&
     !onChecklistReference &&
     !onAppeals &&
     !onMyScorecard &&
@@ -92,9 +82,8 @@ export function QaModuleNav() {
     location.pathname.startsWith("/qa") &&
     mode === "senior_agent_qa" &&
     isSeniorAgent;
-  const onSeniorAgentQa =
+  const onSrAgentQa =
     !onRandomAudits &&
-    !onChecklistWeights &&
     !onChecklistReference &&
     !onAppeals &&
     !onMyScorecard &&
@@ -104,7 +93,6 @@ export function QaModuleNav() {
     !isSeniorAgent;
   const onAgentQa =
     !onRandomAudits &&
-    !onChecklistWeights &&
     !onChecklistReference &&
     !onAppeals &&
     !onMyScorecard &&
@@ -131,22 +119,7 @@ export function QaModuleNav() {
       ) : null}
       {showAgentQaTab ? (
         <Link to="/qa" className={tabClass(onAgentQa)}>
-          {roleKey === "agent" || roleKey === "tech_agent" ? "Your QA" : "Agent QA"}
-        </Link>
-      ) : null}
-      {showMyCasesQaTab ? (
-        <Link to="/qa?qaMode=senior_agent_qa" className={tabClass(onMyCasesQa)}>
-          My cases QA
-        </Link>
-      ) : null}
-      {showSrAgentScorecardTab ? (
-        <Link to="/qa/sr-agent-scorecard" className={tabClass(onSrAgentScorecard)}>
-          Sr Agent Scorecard
-        </Link>
-      ) : null}
-      {showSeniorAgentQaTab ? (
-        <Link to="/qa?qaMode=senior_agent_qa" className={tabClass(onSeniorAgentQa)}>
-          Senior Agent QA
+          Agent QA
         </Link>
       ) : null}
       {showAppealsTab ? (
@@ -154,19 +127,32 @@ export function QaModuleNav() {
           Appeals
         </Link>
       ) : null}
-      {showRandomAudits ? (
-        <Link to="/qa/random-audits" className={tabClass(onRandomAudits)}>
-          Random Audits
-        </Link>
-      ) : null}
-      {showChecklistWeights ? (
-        <Link to="/qa/checklist-weights" className={tabClass(onChecklistWeights)}>
-          Checklist weights
-        </Link>
-      ) : null}
       {showChecklistReference ? (
         <Link to="/qa/scoring-checklist" className={tabClass(onChecklistReference)}>
           Scoring checklist
+        </Link>
+      ) : null}
+      {showSrAgentQaTab || showSrAgentScorecardTab || showRandomAudits || showMyCasesQaTab ? (
+        <span className="mx-1 hidden h-6 w-px bg-border sm:inline-block" aria-hidden />
+      ) : null}
+      {showMyCasesQaTab ? (
+        <Link to="/qa?qaMode=senior_agent_qa" className={tabClass(onMyCasesQa)}>
+          My cases QA
+        </Link>
+      ) : null}
+      {showSrAgentQaTab ? (
+        <Link to="/qa?qaMode=senior_agent_qa" className={tabClass(onSrAgentQa)}>
+          Sr Agent QA
+        </Link>
+      ) : null}
+      {showSrAgentScorecardTab ? (
+        <Link to="/qa/sr-agent-scorecard" className={tabClass(onSrAgentScorecard)}>
+          Sr Agent Scorecard
+        </Link>
+      ) : null}
+      {showRandomAudits ? (
+        <Link to="/qa/random-audits" className={tabClass(onRandomAudits)}>
+          Random Audits
         </Link>
       ) : null}
     </nav>

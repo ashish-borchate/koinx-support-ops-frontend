@@ -27,6 +27,7 @@ type UserRow = {
   roleName: string;
   title: string;
   isSeniorAgent?: boolean;
+  isSupportAgent?: boolean;
   active: boolean;
   emailVerified?: boolean;
   createdAt?: string;
@@ -275,12 +276,13 @@ function UserDialog({ roles, person, onClose }: { roles: Role[]; person?: UserRo
   const [roleKey, setRoleKey] = useState(person?.roleKey || roles.find((role) => role.key === "agent")?.key || roles[0]?.key || "");
   const [active, setActive] = useState(person?.active ?? true);
   const [isSeniorAgent, setIsSeniorAgent] = useState(Boolean(person?.isSeniorAgent));
+  const [isSupportAgent, setIsSupportAgent] = useState(person?.isSupportAgent !== false);
   const save = useMutation({
     mutationFn: async () => {
       if (person) {
         await api(`/api/users/${person.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ name, email, roleKey, active, isSeniorAgent }),
+          body: JSON.stringify({ name, email, roleKey, active, isSeniorAgent, isSupportAgent }),
         });
         return null;
       }
@@ -321,14 +323,24 @@ function UserDialog({ roles, person, onClose }: { roles: Role[]; person?: UserRo
             Active (uncheck to archive — they cannot sign in)
           </label>
           {person ? (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={isSeniorAgent}
-                onChange={(event) => setIsSeniorAgent(event.target.checked)}
-              />
-              Senior Agent scorecard subject (<code className="text-xs">isSeniorAgent</code>)
-            </label>
+            <>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={isSupportAgent}
+                  onChange={(event) => setIsSupportAgent(event.target.checked)}
+                />
+                Support agent (QA/KPI scope)
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={isSeniorAgent}
+                  onChange={(event) => setIsSeniorAgent(event.target.checked)}
+                />
+                Senior Agent scorecard subject (<code className="text-xs">isSeniorAgent</code>)
+              </label>
+            </>
           ) : null}
         </div>
         <DialogFooter><Button onClick={() => save.mutate()} disabled={save.isPending}>{person ? "Save" : "Send invitation"}</Button></DialogFooter>

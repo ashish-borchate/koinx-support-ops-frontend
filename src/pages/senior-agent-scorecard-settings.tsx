@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Info } from "lucide-react";
 import { toast } from "sonner";
 import { QaModuleNav } from "@/components/qa-module-nav";
 import { LoadingBlock } from "@/components/bits";
@@ -31,41 +32,141 @@ type HistoryRow = {
   changedByName?: string;
 };
 
-function MetricRow({
-  label,
-  max,
-  target,
-  lowerBand,
-  onMax,
-  onTarget,
-  onLower,
+function InfoTip({ text }: { text: string }) {
+  return (
+    <span className="inline-flex align-middle text-muted-foreground" title={text}>
+      <Info className="size-3.5" aria-hidden />
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}
+
+const inputCell = "h-8 w-[5rem] px-2 text-sm tabular-nums";
+
+function MetricTable({
+  rows,
   readOnly,
 }: {
-  label: string;
-  max: number;
-  target: number;
-  lowerBand: number;
-  onMax: (v: number) => void;
-  onTarget: (v: number) => void;
-  onLower: (v: number) => void;
   readOnly: boolean;
+  rows: Array<{
+    label: string;
+    max: number;
+    target: number;
+    lowerBand: number;
+    onMax: (v: number) => void;
+    onTarget: (v: number) => void;
+    onLower: (v: number) => void;
+  }>;
 }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-4 items-end border-b border-border/40 pb-3">
-      <span className="text-sm font-medium sm:col-span-1">{label}</span>
-      <div>
-        <Label className="text-xs">Max marks</Label>
-        <Input type="number" value={max} disabled={readOnly} onChange={(e) => onMax(num(e.target.value))} />
-      </div>
-      <div>
-        <Label className="text-xs">Target %</Label>
-        <Input type="number" value={target} disabled={readOnly} onChange={(e) => onTarget(num(e.target.value))} />
-      </div>
-      <div>
-        <Label className="text-xs">Lower band %</Label>
-        <Input type="number" value={lowerBand} disabled={readOnly} onChange={(e) => onLower(num(e.target.value))} />
-      </div>
+    <div className="overflow-x-auto -mx-1 px-1">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted-foreground">
+            <th className="pb-2 font-medium">Metric</th>
+            <th className="pb-2 font-medium w-[5.5rem]">Max</th>
+            <th className="pb-2 font-medium w-[5.5rem]">Target %</th>
+            <th className="pb-2 font-medium w-[5.5rem]">Lower %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.label} className="border-t border-border/40">
+              <td className="py-2 pr-2 text-xs font-medium">{row.label}</td>
+              <td className="py-2">
+                <Input
+                  type="number"
+                  className={inputCell}
+                  value={row.max}
+                  disabled={readOnly}
+                  onChange={(e) => row.onMax(num(e.target.value))}
+                />
+              </td>
+              <td className="py-2">
+                <Input
+                  type="number"
+                  className={inputCell}
+                  value={row.target}
+                  disabled={readOnly}
+                  onChange={(e) => row.onTarget(num(e.target.value))}
+                />
+              </td>
+              <td className="py-2">
+                <Input
+                  type="number"
+                  className={inputCell}
+                  value={row.lowerBand}
+                  disabled={readOnly}
+                  onChange={(e) => row.onLower(num(e.target.value))}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
+  );
+}
+
+type AgentRosterRow = { id: string; name: string; isSupportAgent: boolean };
+
+function SupportAgentsRoster({ readOnly }: { readOnly: boolean }) {
+  const qc = useQueryClient();
+  const agentsQ = useQuery({
+    queryKey: ["support-agents-roster"],
+    queryFn: () => api<{ agents: AgentRosterRow[] }>("/api/senior-agent-scorecard/support-agents"),
+  });
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    const map: Record<string, boolean> = {};
+    for (const a of agentsQ.data?.agents ?? []) map[a.id] = a.isSupportAgent;
+    setPending(map);
+  }, [agentsQ.data]);
+  const save = useMutation({
+    mutationFn: () => {
+      const updates = Object.entries(pending).map(([userId, isSupportAgent]) => ({ userId, isSupportAgent }));
+      return api("/api/senior-agent-scorecard/support-agents", { method: "PATCH", body: JSON.stringify({ updates }) });
+    },
+    onSuccess: () => {
+      toast.success("Support agent scope saved");
+      void qc.invalidateQueries({ queryKey: ["support-agents-roster"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const inScope = Object.values(pending).filter(Boolean).length;
+  const targetReviews = inScope * 8;
+  return (
+    <section className="rounded-lg border bg-card p-4 space-y-3 min-[1200px]:col-span-2">
+      <div className="flex items-center gap-2">
+        <h2 className="font-medium">Support agent scope</h2>
+        <InfoTip text="Excluded agents are omitted from QA coverage, guide audits, callbacks, KPI agent lists, and scorecard team counts." />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        In scope: {inScope} agents · weekly coverage target ≈ {inScope} × 8 = {targetReviews} reviews
+      </p>
+      {agentsQ.isLoading ? <LoadingBlock label="Loading agents…" /> : null}
+      <ul className="space-y-1 text-sm max-h-64 overflow-y-auto">
+        {(agentsQ.data?.agents ?? []).map((a) => (
+          <li key={a.id} className="flex items-center justify-between gap-2 border-b border-border/30 py-1.5">
+            <span>{a.name}</span>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={pending[a.id] ?? a.isSupportAgent}
+                disabled={readOnly}
+                onChange={(e) => setPending((prev) => ({ ...prev, [a.id]: e.target.checked }))}
+              />
+              Support agent
+            </label>
+          </li>
+        ))}
+      </ul>
+      {!readOnly ? (
+        <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
+          Save roster
+        </Button>
+      ) : null}
+    </section>
   );
 }
 
@@ -117,113 +218,107 @@ export function SeniorAgentScorecardSettingsPage() {
   const s = config.sections;
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 w-full max-w-none">
       <QaModuleNav />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Sr Agent QA Metric</h1>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/qa/sr-agent-scorecard">Back to scorecard</Link>
-        </Button>
+      <div className="sticky top-0 z-20 -mx-1 border-b border-border/60 bg-background/95 px-1 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold">Sr Agent QA Metric</h1>
+            <p className="text-xs text-muted-foreground flex items-center gap-1">
+              Total marks = 100 · effective next IST week
+              <InfoTip text="Finalised weeks keep their snapshot. Band scoring: below lower = 0; between lower and target = proportional; at/above target = full section marks." />
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={cnTotal(total)}>
+              Total: <strong>{total}</strong>/100
+            </p>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/qa/sr-agent-scorecard">Back</Link>
+            </Button>
+            {!readOnly ? (
+              <Button type="button" size="sm" onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
+                Save
+              </Button>
+            ) : null}
+          </div>
+        </div>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Total marks across sections must equal 100. Changes apply from the next IST week only; finalised weeks keep their
-        snapshot.
-      </p>
-      <p className={cnTotal(total)}>
-        Total: <strong>{total}</strong> / 100
-      </p>
 
+      <div className="grid gap-4 min-[1200px]:grid-cols-2">
       <section className="rounded-lg border bg-card p-4 space-y-3">
-        <h2 className="font-medium">Team KPI</h2>
-        <Label className="text-xs">Section max marks</Label>
-        <Input
-          type="number"
-          className="max-w-[8rem]"
-          value={s.teamKpi.max}
-          disabled={readOnly}
-          onChange={(e) =>
-            setConfig({
-              ...config,
-              sections: { ...s, teamKpi: { ...s.teamKpi, max: num(e.target.value) } },
-            })
-          }
-        />
-        <MetricRow
-          label="Team weekly KPI composite"
-          max={s.teamKpi.max}
-          target={s.teamKpi.target}
-          lowerBand={s.teamKpi.lowerBand}
+        <div className="flex items-center gap-2">
+          <h2 className="font-medium">Team KPI</h2>
+          <InfoTip text={BAND_HELP} />
+        </div>
+        <MetricTable
           readOnly={readOnly}
-          onMax={(v) => setConfig({ ...config, sections: { ...s, teamKpi: { ...s.teamKpi, max: v } } })}
-          onTarget={(v) => setConfig({ ...config, sections: { ...s, teamKpi: { ...s.teamKpi, target: v } } })}
-          onLower={(v) => setConfig({ ...config, sections: { ...s, teamKpi: { ...s.teamKpi, lowerBand: v } } })}
+          rows={[
+            {
+              label: "Team weekly KPI composite",
+              max: s.teamKpi.max,
+              target: s.teamKpi.target,
+              lowerBand: s.teamKpi.lowerBand,
+              onMax: (v) => setConfig({ ...config, sections: { ...s, teamKpi: { ...s.teamKpi, max: v } } }),
+              onTarget: (v) => setConfig({ ...config, sections: { ...s, teamKpi: { ...s.teamKpi, target: v } } }),
+              onLower: (v) => setConfig({ ...config, sections: { ...s, teamKpi: { ...s.teamKpi, lowerBand: v } } }),
+            },
+          ]}
         />
-        <p className="text-xs text-muted-foreground">{BAND_HELP}</p>
       </section>
 
       <section className="rounded-lg border bg-card p-4 space-y-3">
-        <h2 className="font-medium">Calls</h2>
-        <Label className="text-xs">Section max marks</Label>
-        <Input
-          type="number"
-          className="max-w-[8rem]"
-          value={s.calls.max}
-          disabled={readOnly}
-          onChange={(e) =>
-            setConfig({ ...config, sections: { ...s, calls: { ...s.calls, max: num(e.target.value) } } })
-          }
-        />
-        <MetricRow
-          label="Inbound pickup rate"
-          max={s.calls.inbound.max}
-          target={s.calls.inbound.target}
-          lowerBand={s.calls.inbound.lowerBand}
+        <div className="flex items-center gap-2">
+          <h2 className="font-medium">Calls</h2>
+          <InfoTip text={BAND_HELP} />
+        </div>
+        <MetricTable
           readOnly={readOnly}
-          onMax={(v) =>
-            setConfig({
-              ...config,
-              sections: { ...s, calls: { ...s.calls, inbound: { ...s.calls.inbound, max: v } } },
-            })
-          }
-          onTarget={(v) =>
-            setConfig({
-              ...config,
-              sections: { ...s, calls: { ...s.calls, inbound: { ...s.calls.inbound, target: v } } },
-            })
-          }
-          onLower={(v) =>
-            setConfig({
-              ...config,
-              sections: { ...s, calls: { ...s.calls, inbound: { ...s.calls.inbound, lowerBand: v } } },
-            })
-          }
+          rows={[
+            {
+              label: "Inbound pickup rate",
+              max: s.calls.inbound.max,
+              target: s.calls.inbound.target,
+              lowerBand: s.calls.inbound.lowerBand,
+              onMax: (v) =>
+                setConfig({
+                  ...config,
+                  sections: { ...s, calls: { ...s.calls, inbound: { ...s.calls.inbound, max: v } } },
+                }),
+              onTarget: (v) =>
+                setConfig({
+                  ...config,
+                  sections: { ...s, calls: { ...s.calls, inbound: { ...s.calls.inbound, target: v } } },
+                }),
+              onLower: (v) =>
+                setConfig({
+                  ...config,
+                  sections: { ...s, calls: { ...s.calls, inbound: { ...s.calls.inbound, lowerBand: v } } },
+                }),
+            },
+            {
+              label: "Callback rate (excl. customer reconnected)",
+              max: s.calls.callback.max,
+              target: s.calls.callback.target,
+              lowerBand: s.calls.callback.lowerBand,
+              onMax: (v) =>
+                setConfig({
+                  ...config,
+                  sections: { ...s, calls: { ...s.calls, callback: { ...s.calls.callback, max: v } } },
+                }),
+              onTarget: (v) =>
+                setConfig({
+                  ...config,
+                  sections: { ...s, calls: { ...s.calls, callback: { ...s.calls.callback, target: v } } },
+                }),
+              onLower: (v) =>
+                setConfig({
+                  ...config,
+                  sections: { ...s, calls: { ...s.calls, callback: { ...s.calls.callback, lowerBand: v } } },
+                }),
+            },
+          ]}
         />
-        <MetricRow
-          label="Callback rate (excludes customer reconnected)"
-          max={s.calls.callback.max}
-          target={s.calls.callback.target}
-          lowerBand={s.calls.callback.lowerBand}
-          readOnly={readOnly}
-          onMax={(v) =>
-            setConfig({
-              ...config,
-              sections: { ...s, calls: { ...s.calls, callback: { ...s.calls.callback, max: v } } },
-            })
-          }
-          onTarget={(v) =>
-            setConfig({
-              ...config,
-              sections: { ...s, calls: { ...s.calls, callback: { ...s.calls.callback, target: v } } },
-            })
-          }
-          onLower={(v) =>
-            setConfig({
-              ...config,
-              sections: { ...s, calls: { ...s.calls, callback: { ...s.calls.callback, lowerBand: v } } },
-            })
-          }
-        />
-        <p className="text-xs text-muted-foreground">{BAND_HELP}</p>
       </section>
 
       <section className="rounded-lg border bg-card p-4 space-y-3">
@@ -342,39 +437,40 @@ export function SeniorAgentScorecardSettingsPage() {
             />
           </div>
         </div>
-        <MetricRow
-          label="Daily guide audits on time"
-          max={s.qaCoverage.guideOnTime.max}
-          target={s.qaCoverage.guideOnTime.target}
-          lowerBand={s.qaCoverage.guideOnTime.lowerBand}
+        <MetricTable
           readOnly={readOnly}
-          onMax={(v) =>
-            setConfig({
-              ...config,
-              sections: {
-                ...s,
-                qaCoverage: { ...s.qaCoverage, guideOnTime: { ...s.qaCoverage.guideOnTime, max: v } },
-              },
-            })
-          }
-          onTarget={(v) =>
-            setConfig({
-              ...config,
-              sections: {
-                ...s,
-                qaCoverage: { ...s.qaCoverage, guideOnTime: { ...s.qaCoverage.guideOnTime, target: v } },
-              },
-            })
-          }
-          onLower={(v) =>
-            setConfig({
-              ...config,
-              sections: {
-                ...s,
-                qaCoverage: { ...s.qaCoverage, guideOnTime: { ...s.qaCoverage.guideOnTime, lowerBand: v } },
-              },
-            })
-          }
+          rows={[
+            {
+              label: "Daily guide audits on time",
+              max: s.qaCoverage.guideOnTime.max,
+              target: s.qaCoverage.guideOnTime.target,
+              lowerBand: s.qaCoverage.guideOnTime.lowerBand,
+              onMax: (v) =>
+                setConfig({
+                  ...config,
+                  sections: {
+                    ...s,
+                    qaCoverage: { ...s.qaCoverage, guideOnTime: { ...s.qaCoverage.guideOnTime, max: v } },
+                  },
+                }),
+              onTarget: (v) =>
+                setConfig({
+                  ...config,
+                  sections: {
+                    ...s,
+                    qaCoverage: { ...s.qaCoverage, guideOnTime: { ...s.qaCoverage.guideOnTime, target: v } },
+                  },
+                }),
+              onLower: (v) =>
+                setConfig({
+                  ...config,
+                  sections: {
+                    ...s,
+                    qaCoverage: { ...s.qaCoverage, guideOnTime: { ...s.qaCoverage.guideOnTime, lowerBand: v } },
+                  },
+                }),
+            },
+          ]}
         />
       </section>
 
@@ -401,19 +497,30 @@ export function SeniorAgentScorecardSettingsPage() {
       </section>
 
       <section className="rounded-lg border bg-card p-4 space-y-3">
-        <h2 className="font-medium">DSAT &amp; coaching</h2>
-        <MetricRow
-          label="Average on-time % (3 clocks)"
-          max={s.dsatCoaching.max}
-          target={s.dsatCoaching.target}
-          lowerBand={s.dsatCoaching.lowerBand}
+        <div className="flex items-center gap-2">
+          <h2 className="font-medium">DSAT &amp; coaching</h2>
+          <InfoTip text={BAND_HELP} />
+        </div>
+        <MetricTable
           readOnly={readOnly}
-          onMax={(v) => setConfig({ ...config, sections: { ...s, dsatCoaching: { ...s.dsatCoaching, max: v } } })}
-          onTarget={(v) => setConfig({ ...config, sections: { ...s, dsatCoaching: { ...s.dsatCoaching, target: v } } })}
-          onLower={(v) => setConfig({ ...config, sections: { ...s, dsatCoaching: { ...s.dsatCoaching, lowerBand: v } } })}
+          rows={[
+            {
+              label: "Average on-time % (3 clocks)",
+              max: s.dsatCoaching.max,
+              target: s.dsatCoaching.target,
+              lowerBand: s.dsatCoaching.lowerBand,
+              onMax: (v) => setConfig({ ...config, sections: { ...s, dsatCoaching: { ...s.dsatCoaching, max: v } } }),
+              onTarget: (v) =>
+                setConfig({ ...config, sections: { ...s, dsatCoaching: { ...s.dsatCoaching, target: v } } }),
+              onLower: (v) =>
+                setConfig({ ...config, sections: { ...s, dsatCoaching: { ...s.dsatCoaching, lowerBand: v } } }),
+            },
+          ]}
         />
-        <p className="text-xs text-muted-foreground">{BAND_HELP}</p>
       </section>
+
+      {can("senior_agent_scorecard.configure") ? <SupportAgentsRoster readOnly={readOnly} /> : null}
+      </div>
 
       {validationError ? <p className="text-sm text-destructive">{validationError}</p> : null}
 
@@ -421,12 +528,6 @@ export function SeniorAgentScorecardSettingsPage() {
         <Label>Change note</Label>
         <Input value={changeNote} onChange={(e) => setChangeNote(e.target.value)} disabled={readOnly} />
       </div>
-
-      {!readOnly ? (
-        <Button type="button" onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
-          Save for next week
-        </Button>
-      ) : null}
 
       {can("senior_agent_scorecard.configure") ? (
         <div className="space-y-2">

@@ -24,7 +24,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { DataTableShell, Empty, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { currentWeekStart, formatMonth, formatNumber, formatWeek, formatWhen, monthKey, recentMonths, recentWeeks } from "@/lib/format";
+import {
+  currentWeekStart,
+  formatMonth,
+  formatNumber,
+  formatWeekPickerLabel,
+  formatWhen,
+  monthKey,
+  recentMonths,
+  recentWeeks,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { teamQaAverageFromAgentReviews } from "@/lib/qa-team-aggregate";
@@ -55,6 +64,7 @@ import {
 import { QaAppealSubmitDialog } from "@/components/qa-appeal-submit-dialog";
 import { QaWorkflowSummaryCards, useQaWorkflowSummary } from "@/components/qa-workflow-summary-cards";
 import { SrAgentLogMissedCatchDialog } from "@/components/sr-agent-log-missed-catch-dialog";
+import { QaChecklistWeightageButton } from "@/components/qa-checklist-weightage-button";
 
 type AgentDirectoryEntry = { id: string; name: string };
 
@@ -325,9 +335,10 @@ export function QaListPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <QaPerformanceHeader />
-        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto shrink-0">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <QaPerformanceHeader className="mb-0 min-w-0 shrink" />
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 lg:max-w-[52rem]">
+          <QaChecklistWeightageButton />
           <Select value={periodType} onValueChange={(value) => setPeriodType(value as "weekly" | "monthly")}>
             <SelectTrigger className="h-8 w-[7.5rem]" aria-label="Period type">
               <SelectValue />
@@ -344,7 +355,9 @@ export function QaListPage() {
               </SelectTrigger>
               <SelectContent>
                 {[...recentWeeks()].reverse().map((item) => (
-                  <SelectItem key={item} value={item}>{formatWeek(item)}</SelectItem>
+                  <SelectItem key={item} value={item}>
+                    {formatWeekPickerLabel(item)}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>

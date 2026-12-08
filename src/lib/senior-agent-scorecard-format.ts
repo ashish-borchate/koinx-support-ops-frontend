@@ -37,6 +37,7 @@ export function sectionPlainSummary(section: ScorecardSection): string {
       return bits.length ? bits.join(" · ") : "QA coverage metrics loading…";
     }
     case "random_audit_appeals":
+      if (d.noReviewsToAudit) return "No reviews to audit";
       return "Starts at max; deductions for audit issues, overturned appeals, and missed catches";
     case "dsat_coaching": {
       const dsatOn = d.dsatOnTimeCount as number | undefined;

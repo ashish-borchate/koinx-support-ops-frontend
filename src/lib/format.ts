@@ -18,6 +18,53 @@ export function addDays(key: string, days: number) {
   return dt.toISOString().slice(0, 10);
 }
 
+/** Reporting month for Mon–Sun week (month of Thursday). */
+export function weekReportingMonthKey(weekStart: string) {
+  return addDays(weekStart, 3).slice(0, 7);
+}
+
+export function weekStartsInReportingMonth(month: string): string[] {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return [];
+  const seen = new Set<string>();
+  let cursor = addDays(`${month}-01`, -7);
+  for (let i = 0; i < 10; i += 1) {
+    if (weekReportingMonthKey(cursor) === month) seen.add(cursor);
+    cursor = addDays(cursor, 7);
+  }
+  return [...seen].sort();
+}
+
+export function weekIndexInReportingMonth(weekStart: string): number {
+  const month = weekReportingMonthKey(weekStart);
+  const weeks = weekStartsInReportingMonth(month);
+  const idx = weeks.indexOf(weekStart);
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+export function formatWeekPickerLabel(weekStart: string) {
+  const month = weekReportingMonthKey(weekStart);
+  const [y, m] = month.split("-").map(Number);
+  const monthShort = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-IN", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  const w = weekIndexInReportingMonth(weekStart);
+  const end = addDays(weekStart, 6);
+  const d1 = Number(weekStart.slice(8, 10));
+  const d2 = Number(end.slice(8, 10));
+  const endMonthShort = new Date(Date.UTC(Number(end.slice(0, 4)), Number(end.slice(5, 7)) - 1, 1)).toLocaleDateString(
+    "en-IN",
+    { month: "short", timeZone: "UTC",
+    },
+  );
+  const range =
+    end.slice(0, 7) === weekStart.slice(0, 7)
+      ? `${d1}–${d2} ${monthShort}`
+      : `${d1} ${monthShort}–${d2} ${endMonthShort}`;
+  return `${monthShort} W${w} (${range})`;
+}
+
 export function formatWeek(weekStart: string) {
   const end = addDays(weekStart, 6);
   const fmt = (key: string) => {

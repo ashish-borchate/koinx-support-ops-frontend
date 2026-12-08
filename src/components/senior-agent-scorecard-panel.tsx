@@ -10,7 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { monthKey, recentWeeks } from "@/lib/format";
+import { formatWeekPickerLabel, monthKey, recentWeeks } from "@/lib/format";
+import { SeniorAgentScorecardSectionDrawer } from "@/components/senior-agent-scorecard-section-drawer";
 import { SECTION_DISPLAY_LABELS, sectionPlainSummary, type ScorecardSection } from "@/lib/senior-agent-scorecard-format";
 
 type Section = ScorecardSection & { metricLabel?: string; lowerBand?: number | null };
@@ -78,7 +79,7 @@ export function SeniorAgentScorecardPanel({
   const [missSeverity, setMissSeverity] = useState<"minor" | "major">("minor");
   const [missNote, setMissNote] = useState("");
   const [missTicket, setMissTicket] = useState("");
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
+  const [drawerSection, setDrawerSection] = useState<string | null>(null);
   const canTeam = mode === "team";
   const canManage = mode === "team" && can("senior_agent_scorecard.manage") && !readOnly;
 
@@ -217,9 +218,6 @@ export function SeniorAgentScorecardPanel({
       : [];
   const qaAgents = (agentsQ.data?.users ?? []).filter((u) => u.qaSubject);
 
-  const deductionsBySection = (sectionKey: string) =>
-    (card?.deductions ?? []).filter((d) => !d.sectionKey || d.sectionKey === sectionKey);
-
   const trend = card?.trackedPanel?.teamAvgQaScoreTrend ?? [];
   const trendMax = Math.max(100, ...trend.map((t) => t.avgScore ?? 0));
 
@@ -233,7 +231,7 @@ export function SeniorAgentScorecardPanel({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-3 items-end">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
         {canTeam ? (
           <div>
             <Label className="text-xs">Senior Agent</Label>
@@ -269,11 +267,11 @@ export function SeniorAgentScorecardPanel({
               value={week}
               onChange={(e) => setWeek(e.target.value)}
             >
-              {weeks.map((w) => (
-                <option key={w} value={w}>
-                  {w}
-                </option>
-              ))}
+            {weeks.map((w) => (
+              <option key={w} value={w}>
+                {formatWeekPickerLabel(w)}
+              </option>
+            ))}
             </select>
           </div>
         ) : (
@@ -344,7 +342,12 @@ export function SeniorAgentScorecardPanel({
 
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {sectionList.map((s) => (
-              <div key={s.key} className="rounded-lg border bg-card p-4 space-y-2">
+              <button
+                key={s.key}
+                type="button"
+                className="rounded-lg border bg-card p-4 space-y-2 text-left w-full hover:border-primary/50 transition-colors"
+                onClick={() => setDrawerSection(s.key)}
+              >
                 <div className="flex justify-between text-sm font-medium">
                   <span>{SECTION_DISPLAY_LABELS[s.key] ?? s.label}</span>
                   <span className="tabular-nums">
@@ -355,40 +358,18 @@ export function SeniorAgentScorecardPanel({
                   <div className="h-full bg-primary" style={{ width: `${Math.min(100, (s.score / s.max) * 100)}%` }} />
                 </div>
                 <p className="text-xs text-muted-foreground">{sectionPlainSummary(s)}</p>
-                <button
-                  type="button"
-                  className="text-xs text-primary hover:underline"
-                  onClick={() => setExpandedSections((prev) => ({ ...prev, [s.key]: !prev[s.key] }))}
-                >
-                  {expandedSections[s.key] ? "Hide" : "Show"} line items ({deductionsBySection(s.key).length})
-                </button>
-                {expandedSections[s.key] ? (
-                  <ul className="text-xs space-y-1 border-t pt-2">
-                    {deductionsBySection(s.key).map((d, i) => (
-                      <li key={i} className="flex justify-between gap-2">
-                        <span className="min-w-0">
-                          {d.sourceUrl ? (
-                            <Link to={d.sourceUrl} className="text-primary hover:underline">
-                              {d.label}
-                            </Link>
-                          ) : (
-                            d.label
-                          )}
-                          <span className="block text-muted-foreground">{formatDeductionDate(d.at)}</span>
-                        </span>
-                        <span className="tabular-nums shrink-0">
-                          {d.points > 0 ? `−${d.points}` : d.points < 0 ? `+${-d.points}` : "0"}
-                        </span>
-                      </li>
-                    ))}
-                    {!deductionsBySection(s.key).length ? (
-                      <li className="text-muted-foreground">No deductions in this section.</li>
-                    ) : null}
-                  </ul>
-                ) : null}
-              </div>
+                <p className="text-xs text-primary/80">Click for weekly detail</p>
+              </button>
             ))}
           </div>
+
+          <SeniorAgentScorecardSectionDrawer
+            open={Boolean(drawerSection)}
+            onOpenChange={(o) => !o && setDrawerSection(null)}
+            seniorUserId={effectiveSenior}
+            weekStartIst={week}
+            sectionKey={drawerSection ?? ""}
+          />
 
           {mode === "team" ? (
           <section className="rounded-lg border bg-card p-4 space-y-3">

@@ -97,7 +97,7 @@ function categoryTotals(
   });
 }
 
-export function QaChecklistWeightsPage() {
+export function QaChecklistWeightsPage({ embed = false }: { embed?: boolean } = {}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can } = useAuth();
@@ -193,12 +193,14 @@ export function QaChecklistWeightsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Manage QA Checklist Weights"
-        description="Category maximums are fixed at 40 / 30 / 10 / 20 (100 total). Redistribute points between checkpoints within each category only."
-        className="mb-2"
-      />
-      {showNav ? <QaModuleNav /> : null}
+      {embed ? null : (
+        <PageHeader
+          title="Manage QA Checklist Weights"
+          description="Category maximums are fixed at 40 / 30 / 10 / 20 (100 total). Redistribute points between checkpoints within each category only."
+          className="mb-2"
+        />
+      )}
+      {showNav && !embed ? <QaModuleNav /> : null}
 
       {concurrencyMsg ? (
         <div className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100">

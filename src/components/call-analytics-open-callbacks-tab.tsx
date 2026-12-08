@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Phone } from "lucide-react";
+import { Loader2, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { DataRefreshShell, LoadingBlock, SectionHeader } from "@/components/bits";
@@ -73,7 +73,84 @@ function CallbackStatusBadge({
   );
 }
 
-function CallbackActions({
+type AssignableCallbackAgent = {
+  hubUserId: string;
+  hubUserName: string;
+  state: string;
+  openAssigned: number;
+};
+
+function CallbackAssignSelect({
+  exotelId,
+  assignableAgents,
+  readOnly,
+  mode,
+  currentAssigneeId,
+  onDone,
+}: {
+  exotelId: string;
+  assignableAgents: AssignableCallbackAgent[];
+  readOnly: boolean;
+  mode: "assign" | "reassign";
+  currentAssigneeId?: string | null;
+  onDone: () => void;
+}) {
+  const [selectKey, setSelectKey] = useState(0);
+  const onlineAgents = useMemo(() => {
+    const sorted = [...assignableAgents].sort((a, b) => {
+      const rank = (s: string) => (s === "available" ? 0 : s === "on_call" ? 1 : 2);
+      return rank(a.state) - rank(b.state) || a.openAssigned - b.openAssigned || a.hubUserName.localeCompare(b.hubUserName);
+    });
+    return sorted.filter((a) => a.state === "available" && a.hubUserId !== currentAssigneeId);
+  }, [assignableAgents, currentAssigneeId]);
+
+  const assign = useMutation({
+    mutationFn: (hubAgentId: string) =>
+      api(`/api/call-analytics/callbacks/${encodeURIComponent(exotelId)}/assign`, {
+        method: "POST",
+        body: JSON.stringify({ hubAgentId }),
+      }),
+    onSuccess: () => {
+      toast.success(mode === "reassign" ? "Callback reassigned" : "Callback assigned");
+      setSelectKey((k) => k + 1);
+      onDone();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  if (readOnly) return null;
+  const placeholder = mode === "reassign" ? "Reassign to" : "Assign to";
+  const disabled = assign.isPending || onlineAgents.length === 0;
+
+  return (
+    <Select
+      key={selectKey}
+      disabled={disabled}
+      onValueChange={(hubAgentId) => {
+        if (hubAgentId) assign.mutate(hubAgentId);
+      }}
+    >
+      <SelectTrigger className="h-7 w-[7.5rem] text-xs" title={onlineAgents.length === 0 ? "No agents available online" : undefined}>
+        {assign.isPending ? (
+          <span className="flex items-center gap-1">
+            <Loader2 className="size-3 animate-spin" /> …
+          </span>
+        ) : (
+          <SelectValue placeholder={placeholder} />
+        )}
+      </SelectTrigger>
+      <SelectContent>
+        {onlineAgents.map((a) => (
+          <SelectItem key={a.hubUserId} value={a.hubUserId}>
+            {a.hubUserName} · {a.openAssigned} open
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function CallbackRowActions({
   exotelId,
   canDial,
   dialBlockedReason,
@@ -81,6 +158,12 @@ function CallbackActions({
   onDial,
   contextExotelId,
   setContextExotelId,
+  canAssign,
+  assignMode,
+  assignableAgents,
+  readOnly,
+  currentAssigneeId,
+  onAssignDone,
 }: {
   exotelId?: string;
   canDial: boolean;
@@ -89,11 +172,18 @@ function CallbackActions({
   onDial: (exotelId: string) => void;
   contextExotelId: string | null;
   setContextExotelId: (id: string | null) => void;
+  canAssign: boolean;
+  assignMode?: "assign" | "reassign";
+  assignableAgents: AssignableCallbackAgent[];
+  readOnly: boolean;
+  currentAssigneeId?: string | null;
+  onAssignDone: () => void;
 }) {
   const onCooldown = Boolean(exotelId && dialCooldownExotelIds?.has(exotelId));
   const callDisabled = !canDial || !exotelId || onCooldown;
+
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       {exotelId ? (
         <Button
           type="button"
@@ -118,17 +208,27 @@ function CallbackActions({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-7 text-xs"
+          className="h-7 px-2 text-xs"
           onClick={() => setContextExotelId(contextExotelId === exotelId ? null : exotelId)}
         >
           Context
         </Button>
       ) : null}
+      {canAssign && exotelId && assignMode ? (
+        <CallbackAssignSelect
+          exotelId={exotelId}
+          assignableAgents={assignableAgents}
+          readOnly={readOnly}
+          mode={assignMode}
+          currentAssigneeId={currentAssigneeId}
+          onDone={onAssignDone}
+        />
+      ) : null}
     </div>
   );
 }
 
-type TeamQueueFilter = "ivr" | "agent" | "outside_shift";
+type TeamQueueFilter = "ivr" | "agent" | "outside_shift" | "assigned";
 
 function isOutsideShiftRow(r: OpenCallbackRow): boolean {
   return r.outcome === "after_hours_callback" || Boolean(r.afterHours);
@@ -144,28 +244,36 @@ function isAgentQueueRow(r: OpenCallbackRow): boolean {
   return r.outcome === "missed_by_agent";
 }
 
+function isAssignedOpenRow(r: OpenCallbackRow): boolean {
+  return Boolean(r.assignedHubAgentId);
+}
+
 function TeamQueueNav({
   value,
   onChange,
   ivrCount,
   agentCount,
   outsideCount,
+  assignedCount,
+  showAssigned,
 }: {
   value: TeamQueueFilter;
   onChange: (v: TeamQueueFilter) => void;
   ivrCount: number;
   agentCount: number;
   outsideCount: number;
+  assignedCount: number;
+  showAssigned: boolean;
 }) {
+  const modes = [
+    { id: "ivr" as const, label: "IVR drops", count: ivrCount },
+    { id: "outside_shift" as const, label: "Outside shift", count: outsideCount },
+    { id: "agent" as const, label: "Agent drops", count: agentCount },
+    ...(showAssigned ? [{ id: "assigned" as const, label: "Assigned callbacks", count: assignedCount }] : []),
+  ];
   return (
     <nav className="flex flex-wrap gap-1.5" aria-label="Team callback queue type">
-      {(
-        [
-          { id: "ivr" as const, label: "IVR drops", count: ivrCount },
-          { id: "outside_shift" as const, label: "Outside shift", count: outsideCount },
-          { id: "agent" as const, label: "Agent drops", count: agentCount },
-        ] as const
-      ).map((mode) => (
+      {modes.map((mode) => (
         <button
           key={mode.id}
           type="button"
@@ -183,33 +291,6 @@ function TeamQueueNav({
         </button>
       ))}
     </nav>
-  );
-}
-
-function AssignedCallbacksToggle({
-  assignedCount,
-  assignedOnly,
-  onAssignedOnlyChange,
-}: {
-  assignedCount: number;
-  assignedOnly: boolean;
-  onAssignedOnlyChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={assignedOnly}
-      onClick={() => onAssignedOnlyChange(!assignedOnly)}
-      className={cn(
-        "rounded-lg border px-3 py-1.5 text-sm font-medium motion-safe:transition-colors",
-        assignedOnly
-          ? "border-primary bg-primary/10 text-primary"
-          : "border-border text-muted-foreground hover:border-primary/40 hover:bg-muted/40 hover:text-foreground",
-      )}
-    >
-      Assigned callbacks
-      <span className="ml-1.5 tabular-nums text-xs font-normal opacity-80">({formatNumber(assignedCount, 0)})</span>
-    </button>
   );
 }
 
@@ -242,76 +323,6 @@ function SubTabNav({
         </button>
       ))}
     </nav>
-  );
-}
-
-type AssignableCallbackAgent = {
-  hubUserId: string;
-  hubUserName: string;
-  state: string;
-  openAssigned: number;
-};
-
-function ManualAssignCallback({
-  exotelId,
-  assignableAgents,
-  readOnly,
-  onAssigned,
-}: {
-  exotelId: string;
-  assignableAgents: AssignableCallbackAgent[];
-  readOnly: boolean;
-  onAssigned: () => void;
-}) {
-  const availableAgents = assignableAgents.filter((a) => a.state === "available");
-  const [hubAgentId, setHubAgentId] = useState("");
-  const assign = useMutation({
-    mutationFn: () =>
-      api(`/api/call-analytics/callbacks/${encodeURIComponent(exotelId)}/assign`, {
-        method: "POST",
-        body: JSON.stringify({ hubAgentId }),
-      }),
-    onSuccess: () => {
-      toast.success("Callback assigned");
-      setHubAgentId("");
-      onAssigned();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  if (readOnly) return null;
-
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Select value={hubAgentId} onValueChange={setHubAgentId}>
-        <SelectTrigger className="h-7 min-w-[12rem] max-w-[16rem] text-xs">
-          <SelectValue placeholder="Assign to…" />
-        </SelectTrigger>
-        <SelectContent>
-          {availableAgents.length === 0 ? (
-            <SelectItem value="__none" disabled>
-              No agents available online
-            </SelectItem>
-          ) : (
-            availableAgents.map((a) => (
-              <SelectItem key={a.hubUserId} value={a.hubUserId}>
-                {a.hubUserName} · {a.openAssigned} open
-              </SelectItem>
-            ))
-          )}
-        </SelectContent>
-      </Select>
-      <Button
-        type="button"
-        size="sm"
-        variant="secondary"
-        className="h-7 text-xs"
-        disabled={!hubAgentId || assign.isPending || availableAgents.length === 0}
-        onClick={() => assign.mutate()}
-      >
-        Assign
-      </Button>
-    </div>
   );
 }
 
@@ -444,7 +455,7 @@ function MyCallbacksPanel({
                     <td className="px-2 py-2 text-xs">{fmtSlaCountdown(r.slaSecondsRemaining)}</td>
                     <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
                     <td className="px-2 py-2">
-                      <CallbackActions
+                      <CallbackRowActions
                         exotelId={r.exotelId}
                         canDial={canDial}
                         dialBlockedReason={dialBlockedReason}
@@ -452,6 +463,10 @@ function MyCallbacksPanel({
                         onDial={onDial}
                         contextExotelId={contextExotelId}
                         setContextExotelId={setContextExotelId}
+                        canAssign={false}
+                        assignableAgents={[]}
+                        readOnly
+                        onAssignDone={() => {}}
                       />
                     </td>
                   </tr>
@@ -498,8 +513,7 @@ function TeamCallbacksPanel({
 }) {
   const qc = useQueryClient();
   const [contextExotelId, setContextExotelId] = useState<string | null>(null);
-  const [queue, setQueue] = useState<TeamQueueFilter>("ivr");
-  const [assignedOnly, setAssignedOnly] = useState(false);
+  const [queue, setQueue] = useState<TeamQueueFilter>("agent");
 
   const assignableQ = useQuery({
     queryKey: ["call-analytics-assignable-agents"],
@@ -521,23 +535,24 @@ function TeamCallbacksPanel({
 
   const allRows = q.data?.items ?? [];
 
-  const { ivrCount, agentCount, outsideCount } = useMemo(
+  const unassigned = useMemo(() => allRows.filter((r) => !isAssignedOpenRow(r)), [allRows]);
+
+  const { ivrCount, agentCount, outsideCount, assignedCount } = useMemo(
     () => ({
-      ivrCount: allRows.filter(isIvrQueueRow).length,
-      agentCount: allRows.filter(isAgentQueueRow).length,
-      outsideCount: allRows.filter(isOutsideShiftRow).length,
+      ivrCount: unassigned.filter(isIvrQueueRow).length,
+      agentCount: unassigned.filter(isAgentQueueRow).length,
+      outsideCount: unassigned.filter(isOutsideShiftRow).length,
+      assignedCount: allRows.filter(isAssignedOpenRow).length,
     }),
-    [allRows],
+    [allRows, unassigned],
   );
 
-  const assignedCount = useMemo(
-    () => allRows.filter((r) => Boolean(r.assignedHubAgentId)).length,
-    [allRows],
-  );
+  const assignedOnly = queue === "assigned";
 
   const items = useMemo(() => {
     const queueRows = allRows.filter((r) => {
-      if (assignedOnly) return Boolean(r.assignedHubAgentId);
+      if (assignedOnly) return isAssignedOpenRow(r);
+      if (isAssignedOpenRow(r)) return false;
       if (queue === "ivr") return isIvrQueueRow(r);
       if (queue === "outside_shift") return isOutsideShiftRow(r);
       return isAgentQueueRow(r);
@@ -553,9 +568,10 @@ function TeamCallbacksPanel({
     });
   }, [allRows, assignedOnly, queue, searchDigits, searchTrim]);
 
-  const invalidateCallbacks = () => {
-    void qc.invalidateQueries({ queryKey: ["call-analytics-supervisor-open"] });
-    void qc.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
+  const invalidateCallbacks = async () => {
+    await qc.invalidateQueries({ queryKey: ["call-analytics-supervisor-open"] });
+    await qc.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
+    await qc.invalidateQueries({ queryKey: ["call-analytics-assignable-agents"] });
   };
 
   if (q.isLoading) return <LoadingBlock page label="Loading team callbacks…" />;
@@ -564,14 +580,22 @@ function TeamCallbacksPanel({
   const teamRefreshing = Boolean(q.data) && q.isFetching;
 
   const queueHint =
-    queue === "ivr"
-      ? "In-hours IVR hang-ups queued for callback."
-      : queue === "outside_shift"
-        ? "Inbound outside working hours (9:00 am–9:00 pm IST) — team callback queue."
-        : "Inbound missed by a mapped agent (late / still call back).";
+    queue === "assigned"
+      ? "Open callbacks with a manual or auto assignee (last 24h)."
+      : queue === "ivr"
+        ? "In-hours IVR hang-ups queued for callback."
+        : queue === "outside_shift"
+          ? "Inbound outside working hours (9:00 am–9:00 pm IST) — team callback queue."
+          : "Inbound missed by a mapped agent — unassigned pool (late / still call back).";
 
   const queueTotal =
-    queue === "ivr" ? ivrCount : queue === "outside_shift" ? outsideCount : agentCount;
+    queue === "assigned"
+      ? assignedCount
+      : queue === "ivr"
+        ? ivrCount
+        : queue === "outside_shift"
+          ? outsideCount
+          : agentCount;
 
   const showOwnerCol = assignedOnly || queue === "agent";
   const showQueueCol = assignedOnly || queue === "ivr" || queue === "outside_shift";
@@ -583,38 +607,27 @@ function TeamCallbacksPanel({
     return r.afterHoursLabel ?? r.outcome ?? "—";
   }
 
+  const onlineAssignableCount = assignableAgents.filter((a) => a.state === "available").length;
+
   return (
     <DataRefreshShell refreshing={teamRefreshing} label="Refreshing team callbacks…">
     <div className="space-y-3">
-      {canManageCallbackAssignments ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <AssignedCallbacksToggle
-            assignedCount={assignedCount}
-            assignedOnly={assignedOnly}
-            onAssignedOnlyChange={setAssignedOnly}
-          />
-          {assignedOnly ? (
-            <p className="text-xs text-muted-foreground">
-              {formatNumber(assignableAgents.filter((a) => a.state === "available").length, 0)} agent
-              {assignableAgents.filter((a) => a.state === "available").length === 1 ? "" : "s"} available online
-              for manual assignment.
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-      {!assignedOnly ? (
-        <TeamQueueNav
-          value={queue}
-          onChange={setQueue}
-          ivrCount={ivrCount}
-          agentCount={agentCount}
-          outsideCount={outsideCount}
-        />
-      ) : null}
+      <TeamQueueNav
+        value={queue}
+        onChange={setQueue}
+        ivrCount={ivrCount}
+        agentCount={agentCount}
+        outsideCount={outsideCount}
+        assignedCount={assignedCount}
+        showAssigned={canManageCallbackAssignments}
+      />
       <p className="text-xs text-muted-foreground">
-        {assignedOnly
-          ? `All open callbacks with an assignee · ${formatNumber(assignedCount, 0)} assigned in window.`
-          : `${queueHint} Last 24 hours only · showing ${formatNumber(items.length, 0)} of ${formatNumber(queueTotal, 0)} open · ${formatNumber(allRows.length, 0)} in window.`}
+        {queueHint} Last 24 hours only · showing {formatNumber(items.length, 0)} of {formatNumber(queueTotal, 0)}
+        {assignedOnly ? " assigned" : " open"}
+        {!assignedOnly ? ` · ${formatNumber(allRows.length, 0)} total in window` : null}
+        {canManageCallbackAssignments && !assignedOnly ? (
+          <> · {formatNumber(onlineAssignableCount, 0)} online for assignment</>
+        ) : null}
       </p>
       {items.length ? (
         <div className="overflow-auto">
@@ -644,7 +657,9 @@ function TeamCallbacksPanel({
                     )}
                   >
                     {showOwnerCol ? <td className="px-2 py-2">{r.agentName ?? "—"}</td> : null}
-                    <td className="px-2 py-2 text-xs font-medium">{r.assignedToName ?? "Unassigned"}</td>
+                    <td className="px-2 py-2 text-xs font-medium">
+                      {r.assignedToName ?? (assignedOnly ? "—" : "Unassigned")}
+                    </td>
                     <td className="px-2 py-2">
                       <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={onOpenCustomerTimeline} />
                     </td>
@@ -662,28 +677,21 @@ function TeamCallbacksPanel({
                     <td className="px-2 py-2 text-xs">{fmtSlaCountdown(r.slaSecondsRemaining)}</td>
                     <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
                     <td className="px-2 py-2">
-                      <div className="flex flex-col items-start gap-1.5">
-                        <CallbackActions
-                          exotelId={r.exotelId}
-                          canDial={canDial}
-                          dialBlockedReason={dialBlockedReason}
-                          dialCooldownExotelIds={dialCooldownExotelIds}
-                          onDial={onDial}
-                          contextExotelId={contextExotelId}
-                          setContextExotelId={setContextExotelId}
-                        />
-                        {canManageCallbackAssignments && r.exotelId ? (
-                          <ManualAssignCallback
-                            exotelId={r.exotelId}
-                            assignableAgents={assignableAgents}
-                            readOnly={readOnly}
-                            onAssigned={() => {
-                              invalidateCallbacks();
-                              void assignableQ.refetch();
-                            }}
-                          />
-                        ) : null}
-                      </div>
+                      <CallbackRowActions
+                        exotelId={r.exotelId}
+                        canDial={canDial}
+                        dialBlockedReason={dialBlockedReason}
+                        dialCooldownExotelIds={dialCooldownExotelIds}
+                        onDial={onDial}
+                        contextExotelId={contextExotelId}
+                        setContextExotelId={setContextExotelId}
+                        canAssign={canManageCallbackAssignments}
+                        assignMode={assignedOnly ? "reassign" : "assign"}
+                        assignableAgents={assignableAgents}
+                        readOnly={readOnly}
+                        currentAssigneeId={r.assignedHubAgentId}
+                        onAssignDone={() => void invalidateCallbacks()}
+                      />
                     </td>
                   </tr>
                   {r.exotelId && contextExotelId === r.exotelId ? (
@@ -708,7 +716,7 @@ function TeamCallbacksPanel({
                 ? "No open IVR callbacks."
                 : queue === "outside_shift"
                   ? "No open outside-shift callbacks."
-                  : "No open agent-drop callbacks."}
+                  : "No unassigned agent-drop callbacks."}
         </p>
       )}
     </div>

@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { DataRefreshShell, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
-import { useCallAnalyticsPresence, type PresenceAgent } from "@/components/call-analytics-exotel-presence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -246,17 +245,25 @@ function SubTabNav({
   );
 }
 
+type AssignableCallbackAgent = {
+  hubUserId: string;
+  hubUserName: string;
+  state: string;
+  openAssigned: number;
+};
+
 function ManualAssignCallback({
   exotelId,
-  availableAgents,
+  assignableAgents,
   readOnly,
   onAssigned,
 }: {
   exotelId: string;
-  availableAgents: PresenceAgent[];
+  assignableAgents: AssignableCallbackAgent[];
   readOnly: boolean;
   onAssigned: () => void;
 }) {
+  const availableAgents = assignableAgents.filter((a) => a.state === "available");
   const [hubAgentId, setHubAgentId] = useState("");
   const assign = useMutation({
     mutationFn: () =>
@@ -277,7 +284,7 @@ function ManualAssignCallback({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Select value={hubAgentId} onValueChange={setHubAgentId}>
-        <SelectTrigger className="h-7 w-[11rem] text-xs">
+        <SelectTrigger className="h-7 min-w-[12rem] max-w-[16rem] text-xs">
           <SelectValue placeholder="Assign to…" />
         </SelectTrigger>
         <SelectContent>
@@ -288,7 +295,7 @@ function ManualAssignCallback({
           ) : (
             availableAgents.map((a) => (
               <SelectItem key={a.hubUserId} value={a.hubUserId}>
-                {a.hubUserName}
+                {a.hubUserName} · {a.openAssigned} open
               </SelectItem>
             ))
           )}
@@ -494,11 +501,14 @@ function TeamCallbacksPanel({
   const [queue, setQueue] = useState<TeamQueueFilter>("ivr");
   const [assignedOnly, setAssignedOnly] = useState(false);
 
-  const presenceQ = useCallAnalyticsPresence({ enabled: canManageCallbackAssignments });
-  const availableAgents = useMemo(
-    () => (presenceQ.data?.agents ?? []).filter((a) => a.state === "available"),
-    [presenceQ.data?.agents],
-  );
+  const assignableQ = useQuery({
+    queryKey: ["call-analytics-assignable-agents"],
+    queryFn: () => api<{ agents: AssignableCallbackAgent[] }>("/api/call-analytics/callback-assign/assignable-agents"),
+    enabled: canManageCallbackAssignments,
+    staleTime: STALE.operational,
+    refetchInterval: canManageCallbackAssignments ? 30_000 : false,
+  });
+  const assignableAgents = assignableQ.data?.agents ?? [];
 
   const q = useQuery({
     queryKey: ["call-analytics-supervisor-open"],
@@ -585,8 +595,9 @@ function TeamCallbacksPanel({
           />
           {assignedOnly ? (
             <p className="text-xs text-muted-foreground">
-              {formatNumber(availableAgents.length, 0)} agent
-              {availableAgents.length === 1 ? "" : "s"} available online for manual assignment.
+              {formatNumber(assignableAgents.filter((a) => a.state === "available").length, 0)} agent
+              {assignableAgents.filter((a) => a.state === "available").length === 1 ? "" : "s"} available online
+              for manual assignment.
             </p>
           ) : null}
         </div>
@@ -664,9 +675,12 @@ function TeamCallbacksPanel({
                         {canManageCallbackAssignments && r.exotelId ? (
                           <ManualAssignCallback
                             exotelId={r.exotelId}
-                            availableAgents={availableAgents}
+                            assignableAgents={assignableAgents}
                             readOnly={readOnly}
-                            onAssigned={invalidateCallbacks}
+                            onAssigned={() => {
+                              invalidateCallbacks();
+                              void assignableQ.refetch();
+                            }}
                           />
                         ) : null}
                       </div>

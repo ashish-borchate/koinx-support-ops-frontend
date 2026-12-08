@@ -9,6 +9,7 @@ import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-an
 import { CallRecordingListen } from "@/components/call-recording-listen";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
+import { CallAnalyticsCallbackAssignSettings } from "@/components/call-analytics-callback-assign-settings";
 import {
   CallAnalyticsCompareRecordsButton,
   CallAnalyticsCompareSheet,
@@ -95,6 +96,10 @@ type AgentMetrics = {
   longestCallSec: number | null;
   firstCallIst: string | null;
   lastCallIst: string | null;
+  callbacksAssignedToday?: number;
+  callbacksDoneWithinSlaPct?: number | null;
+  callbackSlaMisses?: number;
+  callbacksReturned?: number;
 };
 
 type CallRecord = {
@@ -860,6 +865,7 @@ export function CallAnalyticsPage() {
         {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
 
         <TabsContent value="team" className="mt-4 space-y-4">
+      {canViewTeam && opsLeadRole ? <CallAnalyticsCallbackAssignSettings readOnly={readOnly} /> : null}
       <DataRefreshShell refreshing={metricsRefreshing} label="Updating metrics…">
       {!metricsInitialLoading && team ? (
         <>
@@ -1012,6 +1018,10 @@ export function CallAnalyticsPage() {
                     <th className="px-3 py-2">Outbound</th>
                     <th className="px-3 py-2">Missed</th>
                     <th className="px-3 py-2">Open CB</th>
+                    <th className="px-3 py-2">Assigned today</th>
+                    <th className="px-3 py-2">SLA %</th>
+                    <th className="px-3 py-2">SLA misses</th>
+                    <th className="px-3 py-2">Returned</th>
                     <th className="px-3 py-2">CB done</th>
                   </tr>
                 </thead>
@@ -1050,6 +1060,12 @@ export function CallAnalyticsPage() {
                         <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
                         <td className="px-3 py-2 tabular-nums">{formatNumber(a.missed, 0)}</td>
                         <td className="px-3 py-2 tabular-nums">{formatNumber(a.openCallbacks, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksAssignedToday ?? 0, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">
+                          {a.callbacksDoneWithinSlaPct != null ? `${a.callbacksDoneWithinSlaPct}%` : "—"}
+                        </td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbackSlaMisses ?? 0, 0)}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksReturned ?? 0, 0)}</td>
                         <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
                       </tr>
                     );
@@ -1140,7 +1156,8 @@ export function CallAnalyticsPage() {
           />
         </TabsContent>
 
-        <TabsContent value="open_callbacks" className="mt-4">
+        <TabsContent value="open_callbacks" className="mt-4 space-y-4">
+          {canViewTeam && opsLeadRole ? <CallAnalyticsCallbackAssignSettings readOnly={readOnly} /> : null}
           {canViewCalls ? (
             <CallAnalyticsOpenCallbacksTab
               onDial={startDial}

@@ -117,6 +117,7 @@ type CallRecord = {
   recordingUrl: string | null;
   callbackAt: string | null;
   timeToCallbackSec?: number | null;
+  legAttemptCount?: number;
 };
 
 function calendarDateIst(d = new Date()) {
@@ -163,6 +164,19 @@ function MetricInfo({ definition, formula }: { definition: string; formula: stri
 }
 
 function MetricTrendLine({ trend }: { trend?: MetricTrend }) {
+  if (trend?.pctChange == null && trend?.current == null) return null;
+  const prev = trend?.previous ?? 0;
+  const curr = trend?.current ?? 0;
+  if (prev < 10 && (curr !== prev || prev === 0)) {
+    const delta = curr - prev;
+    const sign = delta > 0 ? "+" : delta < 0 ? "" : "";
+    return (
+      <p className="mt-0.5 text-[10px] tabular-nums leading-tight text-muted-foreground">
+        {sign}
+        {delta} vs {prev} ({trend?.periodLabel})
+      </p>
+    );
+  }
   if (trend?.pctChange == null) return null;
   const arrow = trend.pctChange > 0 ? "▲" : trend.pctChange < 0 ? "▼" : "—";
   const color =
@@ -244,6 +258,7 @@ export function CallAnalyticsPage() {
     "yesterday" | "today" | "this_week" | "last_week" | "this_month" | "last_month" | "custom"
   >("today");
   const [lineFilter, setLineFilter] = useState("all");
+  const [metricsAudience, setMetricsAudience] = useState<"support" | "sales_other">("support");
   const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
   const [from, setFrom] = useState(() => calendarDateIst());
   const [to, setTo] = useState(() => calendarDateIst());
@@ -361,6 +376,7 @@ export function CallAnalyticsPage() {
   const metricsQs = useMemo(() => {
     const p = new URLSearchParams({ from: queryRange.from, to: queryRange.to, preset });
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
+    if (metricsAudience === "sales_other") p.set("audience", "sales_other");
     const chartPhone =
       mainTab === "agent" && expandedAgentPhone
         ? expandedAgentPhone
@@ -369,7 +385,7 @@ export function CallAnalyticsPage() {
           : null;
     if (chartPhone) p.set("chartAgentPhone", chartPhone);
     return p.toString();
-  }, [lineFilter, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, expandedAgentPhone]);
+  }, [lineFilter, metricsAudience, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, expandedAgentPhone]);
 
   const metricsNeedsMappedPhone = mainTab === "my_dashboard";
   const metricsQ = useQuery({
@@ -552,8 +568,9 @@ export function CallAnalyticsPage() {
     if (drill.hour !== undefined) p.set("hour", String(drill.hour));
     if (drill.chartDate) p.set("chartDate", drill.chartDate);
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
+    if (metricsAudience === "sales_other") p.set("audience", "sales_other");
     return p.toString();
-  }, [drill, lineFilter, queryRange.from, queryRange.to]);
+  }, [drill, lineFilter, metricsAudience, queryRange.from, queryRange.to]);
 
   const drillQ = useQuery({
     queryKey: ["call-analytics-drill", drill?.key, drillQs],
@@ -749,6 +766,18 @@ export function CallAnalyticsPage() {
             {dateRangeLabel}
           </div>
         )}
+            <Select
+              value={metricsAudience}
+              onValueChange={(v) => setMetricsAudience(v as "support" | "sales_other")}
+            >
+              <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="support">Support team</SelectItem>
+                <SelectItem value="sales_other">Sales / Other</SelectItem>
+              </SelectContent>
+            </Select>
             {lines.length > 0 ? (
               <Select value={lineFilter} onValueChange={setLineFilter}>
                 <SelectTrigger className="h-9 w-full bg-card md:w-[11rem]">
@@ -911,7 +940,7 @@ export function CallAnalyticsPage() {
                 formula="count(after_hours_callback)"
                 onDrill={() => openDrill("team_after_hours", "Outside shift contacts")}
               />
-              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} trend={team.trends?.openCallbacks} definition="Missed, after-hours, and IVR-drop items not yet closed." formula="teamCallback=false (IVR: one per customer/day)" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
+              <MetricCard label="Open callbacks" value={formatNumber(team.openCallbacks, 0)} trend={team.trends?.openCallbacks} definition="Open queue items in the selected date range (one row per customer/day for misses and IVR). The Open Callbacks tab shows the live last-24h team queue." formula="teamCallback=false (deduped per customer/day)" onDrill={() => openDrill("team_open_callbacks", "Open callbacks")} alert={team.openCallbacks > 0} />
               <MetricCard
                 label="Callbacks done"
                 value={formatNumber(team.callbacksDone, 0)}
@@ -1322,7 +1351,11 @@ export function CallAnalyticsPage() {
                     <th className="px-3 py-2">Customer</th>
                     <th className="px-3 py-2">Direction</th>
                     <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">Talk</th>
+                    <th className="px-3 py-2">
+                      {drill?.key === "team_missed" || drill?.key === "team_open_callbacks"
+                        ? "Ring duration"
+                        : "Talk"}
+                    </th>
                     {drillShowsCallbackLag ? <th className="px-3 py-2">Time to callback</th> : null}
                     <th className="px-3 py-2">App</th>
                     <th className="px-3 py-2">Recording</th>
@@ -1345,6 +1378,11 @@ export function CallAnalyticsPage() {
                       <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
                       <td className="px-3 py-2">
                         <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
+                        {r.legAttemptCount && r.legAttemptCount > 1 ? (
+                          <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            ×{r.legAttemptCount} attempts
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2 capitalize">{r.direction}</td>
                       <td className="px-3 py-2">{drillRecordStatus(r)}</td>

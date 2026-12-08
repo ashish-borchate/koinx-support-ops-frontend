@@ -39,12 +39,15 @@ type MyDayOpenRow = OpenCallbackRow;
 
 function fmtSlaCountdown(sec: number | null | undefined) {
   if (sec == null) return "—";
-  if (sec <= 0) return <span className="font-semibold text-destructive">SLA due</span>;
+  if (sec <= 0) {
+    const overdueMin = Math.max(1, Math.ceil(Math.abs(sec) / 60));
+    return <span className="font-semibold text-destructive">Overdue by {overdueMin}m</span>;
+  }
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return (
     <span className={cn("tabular-nums", sec < 600 && "font-semibold text-amber-700")}>
-      {m}m {s}s
+      Due in {m}m {s}s
     </span>
   );
 }

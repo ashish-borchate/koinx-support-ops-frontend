@@ -14,13 +14,29 @@ import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { CallAnalyticsCallbackAssignSettingsButton } from "@/components/call-analytics-callback-assign-settings";
 
+export type OpenCallbackLeg = {
+  exotelId: string;
+  outcome: string;
+  startAt: string;
+  dateIst?: string;
+  ringDurationSec?: number;
+  agentName?: string | null;
+};
+
 export type OpenCallbackRow = {
   id: string;
   exotelId?: string;
+  exotelIds?: string[];
   outcome?: string;
   agentName: string | null;
   customerPhone: string;
   startAt: string;
+  firstMissedAt?: string;
+  latestMissedAt?: string;
+  legTypeChips?: string[];
+  legAttemptCount?: number;
+  legs?: OpenCallbackLeg[];
+  callbackEscalated?: boolean;
   afterHours?: boolean;
   ivrDrop?: boolean;
   afterHoursLabel?: string | null;
@@ -234,17 +250,24 @@ function CallbackRowActions({
 
 type TeamQueueFilter = "ivr" | "agent" | "outside_shift" | "assigned";
 
+function rowHasChip(r: OpenCallbackRow, chip: string) {
+  return r.legTypeChips?.includes(chip) ?? false;
+}
+
 function isOutsideShiftRow(r: OpenCallbackRow): boolean {
+  if (rowHasChip(r, "Outside shift")) return true;
   return r.outcome === "after_hours_callback" || Boolean(r.afterHours);
 }
 
 function isIvrQueueRow(r: OpenCallbackRow): boolean {
+  if (rowHasChip(r, "IVR drop")) return true;
   if (isOutsideShiftRow(r)) return false;
   if (r.ivrDrop) return true;
   return r.outcome === "ivr_callback";
 }
 
 function isAgentQueueRow(r: OpenCallbackRow): boolean {
+  if (rowHasChip(r, "Agent miss")) return true;
   return r.outcome === "missed_by_agent";
 }
 
@@ -528,6 +551,8 @@ function TeamCallbacksPanel({
   });
   const assignableAgents = assignableQ.data?.agents ?? [];
 
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+
   const q = useQuery({
     queryKey: ["call-analytics-supervisor-open"],
     queryFn: () => api<{ items: OpenCallbackRow[] }>("/api/call-analytics/callbacks/open/supervisor"),
@@ -605,10 +630,20 @@ function TeamCallbacksPanel({
   const showQueueCol = assignedOnly || queue === "ivr" || queue === "outside_shift";
 
   function queueLabel(r: OpenCallbackRow) {
+    if (r.legTypeChips?.length) return r.legTypeChips.join(" + ");
     if (isOutsideShiftRow(r)) return r.afterHoursLabel ?? "Outside shift";
     if (isIvrQueueRow(r)) return r.afterHoursLabel ?? "IVR drop";
     if (isAgentQueueRow(r)) return r.afterHoursLabel ?? "Agent miss";
     return r.afterHoursLabel ?? r.outcome ?? "—";
+  }
+
+  function fmtIstRange(r: OpenCallbackRow) {
+    const first = r.firstMissedAt ?? r.startAt;
+    const last = r.latestMissedAt ?? r.startAt;
+    const fmt = (iso: string) =>
+      new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+    if (first === last) return new Date(first).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    return `${fmt(first)} – ${fmt(last)}`;
   }
 
   const onlineAssignableCount = assignableAgents.filter((a) => a.state === "available").length;
@@ -641,8 +676,8 @@ function TeamCallbacksPanel({
                 {showOwnerCol ? <th className="px-2 py-2">Missed owner</th> : null}
                 <th className="px-2 py-2">Assigned to</th>
                 <th className="px-2 py-2">Customer</th>
-                <th className="px-2 py-2">Missed (IST)</th>
-                {showQueueCol ? <th className="px-2 py-2">Queue</th> : null}
+                <th className="px-2 py-2">First / latest (IST)</th>
+                {showQueueCol ? <th className="px-2 py-2">Leg types</th> : null}
                 <th className="px-2 py-2">Callback</th>
                 <th className="px-2 py-2">SLA</th>
                 <th className="px-2 py-2">Age</th>
@@ -650,11 +685,16 @@ function TeamCallbacksPanel({
               </tr>
             </thead>
             <tbody>
-              {items.map((r) => (
-                <Fragment key={r.id}>
+              {items.map((r) => {
+                const rowKey = r.id || r.customerPhone;
+                const expanded = expandedKeys.has(rowKey);
+                const dialId = r.exotelId;
+                return (
+                <Fragment key={rowKey}>
                   <tr
                     className={cn(
                       "border-b border-border/40",
+                      r.callbackEscalated && "bg-destructive/10",
                       !assignedOnly && (queue === "ivr" || queue === "outside_shift") && "bg-sky-500/10",
                       !assignedOnly && queue === "agent" && r.overdue24h && "bg-destructive/10 text-destructive",
                       !assignedOnly && queue === "agent" && !r.overdue24h && r.late && "bg-amber-500/5",
@@ -663,14 +703,46 @@ function TeamCallbacksPanel({
                     {showOwnerCol ? <td className="px-2 py-2">{r.agentName ?? "—"}</td> : null}
                     <td className="px-2 py-2 text-xs font-medium">
                       {r.assignedToName ?? (assignedOnly ? "—" : "Unassigned")}
+                      {r.callbackEscalated ? (
+                        <span className="ml-1.5 rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold uppercase text-destructive-foreground">
+                          Escalated
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-2 py-2">
                       <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={onOpenCustomerTimeline} />
+                      {r.legAttemptCount && r.legAttemptCount > 1 ? (
+                        <span className="ml-1 text-[10px] text-muted-foreground">×{r.legAttemptCount} attempts</span>
+                      ) : null}
+                      {r.legs && r.legs.length > 1 ? (
+                        <button
+                          type="button"
+                          className="ml-2 text-[10px] font-medium text-primary underline-offset-2 hover:underline"
+                          onClick={() =>
+                            setExpandedKeys((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(rowKey)) next.delete(rowKey);
+                              else next.add(rowKey);
+                              return next;
+                            })
+                          }
+                        >
+                          {expanded ? "Hide legs" : "Show legs"}
+                        </button>
+                      ) : null}
                     </td>
-                    <td className="px-2 py-2 text-xs tabular-nums">
-                      {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-                    </td>
-                    {showQueueCol ? <td className="px-2 py-2 text-xs">{queueLabel(r)}</td> : null}
+                    <td className="px-2 py-2 text-xs tabular-nums">{fmtIstRange(r)}</td>
+                    {showQueueCol ? (
+                      <td className="px-2 py-2 text-xs">
+                        <div className="flex flex-wrap gap-1">
+                          {(r.legTypeChips ?? [queueLabel(r)]).map((chip) => (
+                            <span key={chip} className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium">
+                              {chip}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                    ) : null}
                     <td className="px-2 py-2">
                       <CallbackStatusBadge
                         lateLabel={r.lateLabel}
@@ -682,7 +754,7 @@ function TeamCallbacksPanel({
                     <td className="px-2 py-2 tabular-nums text-xs">{r.ageHours}h</td>
                     <td className="px-2 py-2">
                       <CallbackRowActions
-                        exotelId={r.exotelId}
+                        exotelId={dialId}
                         canDial={canDial}
                         dialBlockedReason={dialBlockedReason}
                         dialCooldownExotelIds={dialCooldownExotelIds}
@@ -698,15 +770,35 @@ function TeamCallbacksPanel({
                       />
                     </td>
                   </tr>
-                  {r.exotelId && contextExotelId === r.exotelId ? (
+                  {expanded && r.legs && r.legs.length > 1 ? (
+                    <tr className="bg-muted/20">
+                      <td colSpan={(showOwnerCol ? 1 : 0) + (showQueueCol ? 1 : 0) + 7} className="px-3 py-2">
+                        <ul className="space-y-1 text-xs">
+                          {r.legs.map((leg) => (
+                            <li key={leg.exotelId} className="flex flex-wrap gap-2 tabular-nums">
+                              <span className="font-medium">{leg.outcome}</span>
+                              <span>
+                                {new Date(leg.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                              </span>
+                              <span className="text-muted-foreground">
+                                Ring {leg.ringDurationSec != null ? `${leg.ringDurationSec}s` : "—"}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                    </tr>
+                  ) : null}
+                  {dialId && contextExotelId === dialId ? (
                     <tr>
                       <td colSpan={(showOwnerCol ? 1 : 0) + (showQueueCol ? 1 : 0) + 7} className="px-2 pb-2">
-                        <CallbackContextPanel exotelId={r.exotelId} open />
+                        <CallbackContextPanel exotelId={dialId} open />
                       </td>
                     </tr>
                   ) : null}
                 </Fragment>
-              ))}
+              );
+              })}
             </tbody>
           </table>
         </div>

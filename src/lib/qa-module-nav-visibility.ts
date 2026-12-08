@@ -7,6 +7,7 @@ export function qaScorecardTabVisibility(flags: {
   return {
     showMyScorecardTab: isSeniorAgent && flags.canViewOwnScorecard,
     showSrAgentScorecardTab: flags.canViewTeamScorecard,
+    /** Dashboard shortcuts only — /qa always opens Agent QA list. */
     defaultSeniorAgentLanding: isSeniorAgent && flags.canViewOwnScorecard ? "/qa/my-scorecard" : "/qa",
   };
 }

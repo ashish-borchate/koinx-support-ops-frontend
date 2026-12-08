@@ -62,7 +62,7 @@ export function SrAgentLogMissedCatchDialog({ qaReviewId, agentId, ticketRef, re
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" size="sm" variant="outline">
+        <Button type="button" size="sm" variant="outline" className="h-8">
           Log missed catch
         </Button>
       </DialogTrigger>

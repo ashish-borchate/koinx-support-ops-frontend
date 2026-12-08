@@ -21,8 +21,9 @@ import { ResetPasswordPage } from "@/pages/reset-password";
 import { PrivacyPolicyPage } from "@/pages/privacy";
 import { QaDetailPage, QaFormPage, QaListPage } from "@/pages/qa";
 import { QaMyScorecardPage } from "@/pages/qa-my-scorecard";
+import { QaMyCasesQaPage } from "@/pages/qa-my-cases-qa";
+import { QaSrAgentQaPage } from "@/pages/qa-sr-agent-qa";
 import { QaSrAgentScorecardPage } from "@/pages/qa-sr-agent-scorecard";
-import { qaScorecardTabVisibility } from "@/lib/qa-module-nav-visibility";
 import { QaRandomAuditsPage } from "@/pages/qa-random-audits";
 import { QaChecklistWeightsPage } from "@/pages/qa-checklist-weights";
 import { QaChecklistReferencePage } from "@/pages/qa-checklist-reference";
@@ -91,14 +92,13 @@ function QaEditRoute() {
 }
 
 function QaIndexRoute() {
-  const { can, effective } = useAuth();
-  const landing = qaScorecardTabVisibility({
-    roleKey: effective?.roleKey ?? "",
-    canViewOwnScorecard: can("senior_agent_scorecard.view_own"),
-    canViewTeamScorecard: can("senior_agent_scorecard.view_team"),
-  }).defaultSeniorAgentLanding;
-  if (landing !== "/qa") return <Navigate to={landing} replace />;
-  return <QaListPage />;
+  const [params] = useSearchParams();
+  const { effective } = useAuth();
+  if (params.get("qaMode") === "senior_agent_qa") {
+    if (effective?.roleKey === "senior_agent") return <Navigate to="/qa/my-cases-qa" replace />;
+    return <Navigate to="/qa/sr-agent-qa" replace />;
+  }
+  return <QaListPage variant="agent_qa" />;
 }
 
 export default function App() {
@@ -168,6 +168,22 @@ export default function App() {
           element={
             <Permit any={["senior_agent_scorecard.view_own"]}>
               <QaMyScorecardPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/qa/my-cases-qa"
+          element={
+            <Permit any={["qa.view_own"]}>
+              <QaMyCasesQaPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/qa/sr-agent-qa"
+          element={
+            <Permit any={["qa.senior_agent_qa", "qa.view_team"]}>
+              <QaSrAgentQaPage />
             </Permit>
           }
         />

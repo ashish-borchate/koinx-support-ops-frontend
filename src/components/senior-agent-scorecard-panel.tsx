@@ -10,7 +10,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { formatWeekPickerLabel, monthKey, recentWeeks } from "@/lib/format";
+import {
+  addDays,
+  currentWeekStart,
+  formatMonth,
+  formatWeekPickerLabel,
+  monthKey,
+  recentMonths,
+  recentWeeks,
+} from "@/lib/format";
+import { PeriodStepper } from "@/components/period-stepper";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { SeniorAgentScorecardSectionDrawer } from "@/components/senior-agent-scorecard-section-drawer";
 import { SECTION_DISPLAY_LABELS, sectionPlainSummary, type ScorecardSection } from "@/lib/senior-agent-scorecard-format";
 
@@ -65,10 +80,12 @@ export function SeniorAgentScorecardPanel({
 }) {
   const { can, effective, readOnly } = useAuth();
   const qc = useQueryClient();
-  const weeks = useMemo(() => recentWeeks(), []);
+  const weeks = useMemo(() => [...recentWeeks()].reverse(), []);
+  const months = useMemo(() => [...recentMonths()].reverse(), []);
   const [viewMode, setViewMode] = useState<ViewMode>("weekly");
-  const [week, setWeek] = useState(() => weeks[weeks.length - 1] ?? "");
+  const [week, setWeek] = useState(() => currentWeekStart());
   const [month, setMonth] = useState(() => monthKey());
+  const [missedCatchOpen, setMissedCatchOpen] = useState(false);
   const [seniorUserId, setSeniorUserId] = useState("");
   const [disputeComment, setDisputeComment] = useState("");
   const [resolveNote, setResolveNote] = useState("");
@@ -103,6 +120,14 @@ export function SeniorAgentScorecardPanel({
     queryKey: ["sr-scorecard", effectiveSenior, week],
     queryFn: () =>
       api<Scorecard>(`/api/senior-agent-scorecard/${encodeURIComponent(effectiveSenior)}?weekStartIst=${week}`),
+    enabled: Boolean(effectiveSenior) && viewMode === "weekly",
+  });
+
+  const prevWeek = addDays(week, -7);
+  const prevCardQ = useQuery({
+    queryKey: ["sr-scorecard", effectiveSenior, prevWeek],
+    queryFn: () =>
+      api<Scorecard>(`/api/senior-agent-scorecard/${encodeURIComponent(effectiveSenior)}?weekStartIst=${prevWeek}`),
     enabled: Boolean(effectiveSenior) && viewMode === "weekly",
   });
 
@@ -220,25 +245,34 @@ export function SeniorAgentScorecardPanel({
 
   const trend = card?.trackedPanel?.teamAvgQaScoreTrend ?? [];
   const trendMax = Math.max(100, ...trend.map((t) => t.avgScore ?? 0));
+  const scoreDelta =
+    card && prevCardQ.data ? Math.round((card.totalScore - prevCardQ.data.totalScore) * 10) / 10 : null;
+  const weekIdx = weeks.indexOf(week);
+  const monthIdx = months.indexOf(month);
+  const periodOptions =
+    viewMode === "weekly"
+      ? weeks.map((w) => ({ key: w, label: formatWeekPickerLabel(w) }))
+      : months.map((m) => ({ key: m, label: formatMonth(m) }));
+
+  const statusChip = (s: string) =>
+    cn(
+      "rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize",
+      s === "live" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-800",
+      s === "draft" && "border-amber-500/40 bg-amber-500/10 text-amber-900",
+      s === "finalised" && "border-primary/40 bg-primary/10 text-primary",
+      s === "disputed" && "border-destructive/40 bg-destructive/10 text-destructive",
+    );
 
   return (
-    <div className="space-y-6">
-      {canTeam && can("senior_agent_scorecard.configure") ? (
-        <div className="flex justify-end">
-          <Button asChild variant="outline" size="sm" className="h-8">
-            <Link to={settingsHref}>Sr Agent QA Metric</Link>
-          </Button>
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-        {canTeam ? (
-          <div>
-            <Label className="text-xs">Senior Agent</Label>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {canTeam ? (
             <select
-              className="mt-1 block h-9 rounded-md border bg-card px-2 text-sm"
+              className="h-8 max-w-[11rem] rounded-md border bg-card px-2 text-xs sm:text-sm"
               value={effectiveSenior}
               onChange={(e) => setSeniorUserId(e.target.value)}
+              aria-label="Senior Agent"
             >
               {(subjectsQ.data?.subjects ?? []).map((s) => (
                 <option key={s.id} value={s.id}>
@@ -246,61 +280,90 @@ export function SeniorAgentScorecardPanel({
                 </option>
               ))}
             </select>
-          </div>
-        ) : null}
-        <div>
-          <Label className="text-xs">View</Label>
-          <select
-            className="mt-1 block h-9 rounded-md border bg-card px-2 text-sm"
-            value={viewMode}
-            onChange={(e) => setViewMode(e.target.value as ViewMode)}
-          >
-            <option value="weekly">Weekly scorecard</option>
-            <option value="monthly">Monthly summary</option>
-          </select>
+          ) : null}
+          <PeriodStepper
+            mode={viewMode}
+            onModeChange={setViewMode}
+            periodKey={viewMode === "weekly" ? week : month}
+            periodLabel={viewMode === "weekly" ? formatWeekPickerLabel(week) : formatMonth(month)}
+            periodOptions={periodOptions}
+            onPeriodChange={(k) => (viewMode === "weekly" ? setWeek(k) : setMonth(k))}
+            onStepPrev={() => {
+              if (viewMode === "weekly" && weekIdx > 0) setWeek(weeks[weekIdx - 1]!);
+              if (viewMode === "monthly" && monthIdx > 0) setMonth(months[monthIdx - 1]!);
+            }}
+            onStepNext={() => {
+              if (viewMode === "weekly" && weekIdx >= 0 && weekIdx < weeks.length - 1) setWeek(weeks[weekIdx + 1]!);
+              if (viewMode === "monthly" && monthIdx >= 0 && monthIdx < months.length - 1) setMonth(months[monthIdx + 1]!);
+            }}
+            canStepPrev={viewMode === "weekly" ? weekIdx > 0 : monthIdx > 0}
+            canStepNext={
+              viewMode === "weekly" ? weekIdx >= 0 && weekIdx < weeks.length - 1 : monthIdx >= 0 && monthIdx < months.length - 1
+            }
+          />
+          {viewMode === "weekly" ? <span className={statusChip(status)}>{status}</span> : null}
         </div>
-        {viewMode === "weekly" ? (
-          <div>
-            <Label className="text-xs">Week (Mon–Sun IST)</Label>
-            <select
-              className="mt-1 block h-9 rounded-md border bg-card px-2 text-sm"
-              value={week}
-              onChange={(e) => setWeek(e.target.value)}
-            >
-            {weeks.map((w) => (
-              <option key={w} value={w}>
-                {formatWeekPickerLabel(w)}
-              </option>
-            ))}
-            </select>
-          </div>
-        ) : (
-          <div>
-            <Label className="text-xs">Month</Label>
-            <Input
-              type="month"
-              className="mt-1 h-9 w-[10rem]"
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-            />
-          </div>
-        )}
-        {viewMode === "weekly" ? (
-          <div className="flex items-end">
-            <span
-              className={cn(
-                "rounded-full border px-2.5 py-1 text-xs font-medium capitalize",
-                status === "live" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-800",
-                status === "draft" && "border-amber-500/40 bg-amber-500/10 text-amber-900",
-                status === "finalised" && "border-primary/40 bg-primary/10 text-primary",
-                status === "disputed" && "border-destructive/40 bg-destructive/10 text-destructive",
-              )}
-            >
-              {status}
-            </span>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {canManage && viewMode === "weekly" && status === "draft" ? (
+            <>
+              <Button type="button" size="sm" className="h-8" onClick={() => finalise.mutate()} disabled={finalise.isPending}>
+                Finalise
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-8" onClick={() => setMissedCatchOpen(true)}>
+                Log missed catch
+              </Button>
+            </>
+          ) : null}
+          {canTeam && can("senior_agent_scorecard.configure") ? (
+            <Button asChild variant="outline" size="sm" className="h-8">
+              <Link to={settingsHref}>Sr Agent QA Metric</Link>
+            </Button>
+          ) : null}
+        </div>
       </div>
+
+      <Dialog open={missedCatchOpen} onOpenChange={setMissedCatchOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Log missed catch</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <select
+              className="w-full h-9 rounded-md border bg-card px-2 text-sm"
+              value={missAgentId}
+              onChange={(e) => setMissAgentId(e.target.value)}
+            >
+              <option value="">Agent</option>
+              {qaAgents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+            <Input placeholder="Ticket ref" value={missTicket} onChange={(e) => setMissTicket(e.target.value)} />
+            <select
+              className="w-full h-9 rounded-md border bg-card px-2 text-sm"
+              value={missSeverity}
+              onChange={(e) => setMissSeverity(e.target.value as "minor" | "major")}
+            >
+              <option value="minor">Minor</option>
+              <option value="major">Major</option>
+            </select>
+            <Textarea placeholder="Note (min 3 chars)" value={missNote} onChange={(e) => setMissNote(e.target.value)} rows={2} />
+            <Button
+              type="button"
+              size="sm"
+              disabled={missedCatch.isPending || !missAgentId || missNote.trim().length < 3}
+              onClick={() => {
+                missedCatch.mutate();
+                setMissedCatchOpen(false);
+              }}
+            >
+              Save
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {viewMode === "monthly" ? (
         monthlyQ.isLoading ? (
@@ -334,33 +397,52 @@ export function SeniorAgentScorecardPanel({
       {viewMode === "weekly" && cardQ.isLoading ? <LoadingBlock label="Loading scorecard…" /> : null}
       {viewMode === "weekly" && card ? (
         <>
-          <div className="rounded-xl border bg-card p-6 text-center">
-            <p className="text-sm text-muted-foreground">{card.seniorUserName}</p>
-            <p className="mt-1 text-5xl font-bold tabular-nums">{card.totalScore}</p>
-            <p className="text-sm text-muted-foreground">out of 100</p>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {sectionList.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                className="rounded-lg border bg-card p-4 space-y-2 text-left w-full hover:border-primary/50 transition-colors"
-                onClick={() => setDrawerSection(s.key)}
-              >
-                <div className="flex justify-between text-sm font-medium">
-                  <span>{SECTION_DISPLAY_LABELS[s.key] ?? s.label}</span>
-                  <span className="tabular-nums">
-                    {s.score}/{s.max}
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full bg-primary" style={{ width: `${Math.min(100, (s.score / s.max) * 100)}%` }} />
-                </div>
-                <p className="text-xs text-muted-foreground">{sectionPlainSummary(s)}</p>
-                <p className="text-xs text-primary/80">Click for weekly detail</p>
-              </button>
-            ))}
+          <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 lg:flex-row lg:items-stretch">
+            <div className="flex min-w-[9rem] items-center gap-3 lg:border-r lg:border-border/50 lg:pr-4">
+              <ScoreRing score={card.totalScore} />
+              <div>
+                <p className="text-xs text-muted-foreground">{card.seniorUserName}</p>
+                <p className="text-4xl font-bold tabular-nums leading-none">{card.totalScore}</p>
+                <p className="text-[11px] text-muted-foreground">/ 100</p>
+                {scoreDelta != null ? (
+                  <p
+                    className={cn(
+                      "mt-1 text-xs font-medium tabular-nums",
+                      scoreDelta >= 0 ? "text-emerald-700" : "text-rose-700",
+                    )}
+                  >
+                    {scoreDelta >= 0 ? "+" : ""}
+                    {scoreDelta} vs last week
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="grid flex-1 grid-cols-2 gap-2 xl:grid-cols-5">
+              {sectionList.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  className="rounded-lg border border-border/60 bg-muted/20 p-2.5 text-left transition-colors hover:border-primary/40 hover:bg-card"
+                  onClick={() => setDrawerSection(s.key)}
+                >
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-[11px] font-medium leading-tight text-foreground line-clamp-2">
+                      {SECTION_DISPLAY_LABELS[s.key] ?? s.label}
+                    </span>
+                    <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                      {s.score}/{s.max}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full bg-primary"
+                      style={{ width: `${Math.min(100, (s.score / Math.max(s.max, 1)) * 100)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[10px] text-muted-foreground">{sectionPlainSummary(s)}</p>
+                </button>
+              ))}
+            </div>
           </div>
 
           <SeniorAgentScorecardSectionDrawer
@@ -465,42 +547,7 @@ export function SeniorAgentScorecardPanel({
 
           {canManage && status === "draft" ? (
             <div className="grid gap-4 md:grid-cols-2">
-              <section className="rounded-lg border bg-card p-4 space-y-2">
-                <h3 className="text-sm font-semibold">Log missed catch</h3>
-                <select
-                  className="w-full h-9 rounded-md border bg-card px-2 text-sm"
-                  value={missAgentId}
-                  onChange={(e) => setMissAgentId(e.target.value)}
-                >
-                  <option value="">Agent</option>
-                  {qaAgents.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-                <Input placeholder="Ticket ref" value={missTicket} onChange={(e) => setMissTicket(e.target.value)} />
-                <select
-                  className="w-full h-9 rounded-md border bg-card px-2 text-sm"
-                  value={missSeverity}
-                  onChange={(e) => setMissSeverity(e.target.value as "minor" | "major")}
-                >
-                  <option value="minor">Minor</option>
-                  <option value="major">Major</option>
-                </select>
-                <Textarea placeholder="Note" value={missNote} onChange={(e) => setMissNote(e.target.value)} rows={2} />
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={
-                    missedCatch.isPending || !missAgentId || !missNote.trim() || missNote.trim().length < 3
-                  }
-                  onClick={() => missedCatch.mutate()}
-                >
-                  Log missed catch
-                </Button>
-              </section>
-              <section className="rounded-lg border bg-card p-4 space-y-2">
+              <section className="rounded-lg border bg-card p-4 space-y-2 md:col-span-2 lg:col-span-1 lg:col-start-2">
                 <h3 className="text-sm font-semibold">Section adjustment</h3>
                 <select
                   className="w-full h-9 rounded-md border bg-card px-2 text-sm"
@@ -536,12 +583,6 @@ export function SeniorAgentScorecardPanel({
                 </Button>
               </section>
             </div>
-          ) : null}
-
-          {canManage && status === "draft" ? (
-            <Button type="button" onClick={() => finalise.mutate()} disabled={finalise.isPending}>
-              Finalise week
-            </Button>
           ) : null}
 
           {mode === "own" && status === "finalised" && effective?.id === effectiveSenior ? (
@@ -595,6 +636,29 @@ export function SeniorAgentScorecardPanel({
         </>
       ) : null}
     </div>
+  );
+}
+
+function ScoreRing({ score }: { score: number }) {
+  const pct = Math.min(100, Math.max(0, score));
+  const r = 26;
+  const c = 2 * Math.PI * r;
+  const dash = (pct / 100) * c;
+  return (
+    <svg width="64" height="64" viewBox="0 0 64 64" className="shrink-0 -rotate-90" aria-hidden>
+      <circle cx="32" cy="32" r={r} fill="none" stroke="currentColor" strokeWidth="6" className="text-muted" />
+      <circle
+        cx="32"
+        cy="32"
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="6"
+        strokeDasharray={`${dash} ${c}`}
+        strokeLinecap="round"
+        className="text-primary"
+      />
+    </svg>
   );
 }
 

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { InlineLoader } from "@/components/ui/KoinXLoader";
 import { QaModuleNav } from "@/components/qa-module-nav";
-import { QaPerformanceHeader } from "@/components/qa-section-shell";
+import { QaPageContainer, QaPerformanceHeaderRow } from "@/components/qa-performance-header-row";
 import type { QaMode, Review } from "@/pages/qa-types";
 import {
   asRandomAuditDetail,
@@ -20,6 +20,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { QaReviewCategoryCards } from "@/components/qa-review-checklist-readonly";
 import { Textarea } from "@/components/ui/textarea";
 import { DataTableShell, Empty, ErrorBlock, LoadingBlock, PageHeader, SectionHeader } from "@/components/bits";
 import { api } from "@/lib/api";
@@ -64,7 +71,6 @@ import {
 import { QaAppealSubmitDialog } from "@/components/qa-appeal-submit-dialog";
 import { QaWorkflowSummaryCards, useQaWorkflowSummary } from "@/components/qa-workflow-summary-cards";
 import { SrAgentLogMissedCatchDialog } from "@/components/sr-agent-log-missed-catch-dialog";
-import { QaChecklistWeightageButton } from "@/components/qa-checklist-weightage-button";
 
 type AgentDirectoryEntry = { id: string; name: string };
 
@@ -176,23 +182,26 @@ function formatAcknowledgementStatus(status: Review["acknowledgementStatus"]): s
   return "—";
 }
 
-export function QaListPage() {
+export type QaListVariant = "agent_qa" | "sr_agent_qa" | "my_cases_qa";
+
+export function QaListPage({ variant = "agent_qa" }: { variant?: QaListVariant }) {
   const { can, canMutate, user, effective } = useAuth();
   const [searchParams] = useSearchParams();
   const ackFilter = searchParams.get("ack");
   const criticalOnly = searchParams.get("critical") === "1";
-  const qaMode: QaMode = searchParams.get("qaMode") === "senior_agent_qa" ? "senior_agent_qa" : "agent_qa";
+  const qaMode: QaMode = variant === "agent_qa" ? "agent_qa" : "senior_agent_qa";
   const isSeniorMode = qaMode === "senior_agent_qa";
+  const isMyCases = variant === "my_cases_qa";
   const roleKey = effective?.roleKey ?? "";
   const isCanonicalAgent = roleKey === "agent" || roleKey === "tech_agent";
   const isSeniorAgentRole = roleKey === "senior_agent";
   const teamView = can("qa.view_team");
-  const showSubjectFilter = teamView && !(isSeniorAgentRole && isSeniorMode);
+  const showSubjectFilter = teamView && variant === "sr_agent_qa";
   const showNewReviewButton = isSeniorMode ? canMutate("qa.senior_agent_qa") : canMutate("qa.create");
 
   const [periodType, setPeriodType] = useState<"weekly" | "monthly">("weekly");
   const [week, setWeek] = useState(() => currentWeekStart());
-  const [month, setMonth] = useState(monthKey());
+  const [month, setMonth] = useState(() => monthKey());
   const [agentFilter, setAgentFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [searchQ, setSearchQ] = useState("");
@@ -238,7 +247,7 @@ export function QaListPage() {
         if (periodType === "weekly") params.set("week", week);
         else params.set("month", month);
       }
-      if (isSeniorAgentRole && isSeniorMode && effective?.id) {
+      if ((isMyCases || (isSeniorAgentRole && isSeniorMode)) && effective?.id) {
         params.set("agentId", effective.id);
       } else if (showSubjectFilter && agentFilter !== "all") {
         params.set("agentId", agentFilter);
@@ -315,7 +324,9 @@ export function QaListPage() {
       ? `${Math.round((visibleStats.coachingNeeded / visibleStats.reviewsCompleted) * 100)}% of reviews`
       : undefined;
 
-  const emptyMessage = coachingOnly
+  const emptyMessage = isMyCases
+    ? "No supervisor QA reviews of your cases this period."
+    : coachingOnly
     ? "No QA evaluations need coaching for this period."
     : ackFilter === "pending"
       ? "No evaluations are waiting for agent acknowledgement."
@@ -334,11 +345,10 @@ export function QaListPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <QaPerformanceHeader className="mb-0 min-w-0 shrink" />
-        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 lg:max-w-[52rem]">
-          <QaChecklistWeightageButton />
+    <QaPageContainer>
+      <QaPerformanceHeaderRow
+        controls={
+          <>
           <Select value={periodType} onValueChange={(value) => setPeriodType(value as "weekly" | "monthly")}>
             <SelectTrigger className="h-8 w-[7.5rem]" aria-label="Period type">
               <SelectValue />
@@ -394,8 +404,9 @@ export function QaListPage() {
               </Link>
             </Button>
           ) : null}
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <QaModuleNav />
       <QaWorkflowSummaryCards counters={workflowSummary.data?.counters} />
@@ -557,7 +568,7 @@ export function QaListPage() {
       ) : null}
 
       <QaReviewDialog review={selected} actorId={user?.id ?? ""} open={Boolean(selected)} onClose={() => setDrawerId(null)} />
-    </div>
+    </QaPageContainer>
   );
 }
 
@@ -881,56 +892,63 @@ export function QaDetailPage() {
     appealContext?.canSubmitAppeal &&
     isKoinxRubric(review.rubricVersion);
 
+  const reviewedOn = new Date(review.reviewedAt).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+
   return (
-    <div className="space-y-4">
+    <QaPageContainer className="space-y-4">
       <QaModuleNav />
+      <div className="flex flex-col gap-3 border-b border-border/50 pb-3 lg:flex-row lg:items-center lg:justify-between">
+        <p className="min-w-0 text-sm font-medium text-foreground">
+          Ticket <FreshdeskTicketLink ticketRef={review.ticketRef} /> · {review.agentName} · scored by{" "}
+          {review.reviewerName} · {reviewedOn}
+        </p>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {performAudit ? (
+            <Button size="sm" variant="secondary" className="h-8" onClick={() => setAuditOpen(true)}>
+              Audit this QA
+            </Button>
+          ) : null}
+          {can("senior_agent_scorecard.manage") && !readOnly && (review.qaMode ?? "agent_qa") === "agent_qa" ? (
+            <SrAgentLogMissedCatchDialog
+              qaReviewId={review.id}
+              agentId={review.agentId}
+              ticketRef={review.ticketRef}
+              reviewedAt={review.reviewedAt}
+            />
+          ) : null}
+          {canMutate("qa.edit") && review.checklistEvaluation?.status !== "submitted" ? (
+            <Button size="sm" variant="outline" className="h-8" asChild>
+              <Link to={`/qa/${review.id}/edit`}>Edit</Link>
+            </Button>
+          ) : null}
+          {canMutate("qa.delete") ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="sm" variant="outline" className="h-8 w-8 px-0">
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
+                  Delete review
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
+      </div>
       <QaWorkflowSummaryCards counters={workflowSummary.data?.counters} />
-      <PageHeader
-        eyebrow={<FreshdeskTicketLink ticketRef={review.ticketRef} className="normal-case tracking-normal" />}
-        title={review.ticketSubject?.trim() ? review.ticketSubject : `Ticket ${review.ticketRef}`}
-        action={
-          canMutate("qa.edit") || canMutate("qa.delete") ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {canMutate("qa.edit") && review.checklistEvaluation?.status !== "submitted" ? (
-                <Button size="sm" variant="outline" asChild>
-                  <Link to={`/qa/${review.id}/edit`}>Edit review</Link>
-                </Button>
-              ) : null}
-              {canMutate("qa.delete") ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  <Trash2 className="size-3.5" />
-                  Delete
-                </Button>
-              ) : null}
-            </div>
-          ) : null
-        }
-      />
       <QaDeleteConfirmDialog
         review={review}
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         onDeleted={() => navigate("/qa")}
       />
-      {performAudit ? (
-        <div>
-          <Button size="sm" variant="secondary" onClick={() => setAuditOpen(true)}>Audit this QA</Button>
-        </div>
-      ) : null}
-      {can("senior_agent_scorecard.manage") && !readOnly && (review.qaMode ?? "agent_qa") === "agent_qa" ? (
-        <SrAgentLogMissedCatchDialog
-          qaReviewId={review.id}
-          agentId={review.agentId}
-          ticketRef={review.ticketRef}
-          reviewedAt={review.reviewedAt}
-        />
-      ) : null}
       {showRandomAuditSection(review) ? (
         <RandomAuditPanel
           audit={randomAuditDetailFromReview(review)}
@@ -949,7 +967,28 @@ export function QaDetailPage() {
           }}
         />
       ) : null}
-      <p className="text-sm text-muted-foreground">{review.agentName} · scored by {review.reviewerName} · {new Date(review.reviewedAt).toLocaleDateString("en-IN")}</p>
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-sm">
+        <QaOverallScoreTrigger
+          size="sm"
+          displayScore={displayScore}
+          originalScore={displayScore !== review.overallScore ? review.overallScore : null}
+          criteria={review.criteria}
+        />
+        {review.acknowledgementStatus && review.acknowledgementStatus !== "not_required" ? (
+          <span className="text-xs text-muted-foreground">
+            Ack:{" "}
+            <span className="font-medium text-foreground">
+              {review.acknowledgementStatus === "pending" ? "Pending" : "Done"}
+            </span>
+          </span>
+        ) : null}
+        {review.summary ? (
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground line-clamp-2">
+            <span className="font-medium text-foreground">Comment: </span>
+            {review.summary}
+          </p>
+        ) : null}
+      </div>
       {review.criticalError?.flagged ? (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950">
           <p className="font-semibold">Critical error flagged</p>
@@ -982,15 +1021,6 @@ export function QaDetailPage() {
             </Button>
           ) : null}
         </div>
-      ) : null}
-      {review.acknowledgementStatus && review.acknowledgementStatus !== "not_required" ? (
-        <p className="text-sm text-muted-foreground">
-          Acknowledgement:{" "}
-          <span className="font-medium text-foreground">
-            {review.acknowledgementStatus === "pending" ? "Pending" : "Acknowledged"}
-            {review.acknowledgedAt ? ` · ${formatWhen(review.acknowledgedAt)}` : ""}
-          </span>
-        </p>
       ) : null}
       {isOwnReview && isKoinxRubric(review.rubricVersion) && appealContext && agentAppealAction?.kind === "escalate" ? (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
@@ -1043,20 +1073,11 @@ export function QaDetailPage() {
           onOpenChange={setAppealOpen}
         />
       ) : null}
-      <QaOverallScoreTrigger
-        displayScore={displayScore}
-        originalScore={displayScore !== review.overallScore ? review.overallScore : null}
-        criteria={review.criteria}
-      />
-      {review.summary ? <p className="max-w-2xl text-sm">{review.summary}</p> : null}
-      <div>
-        <p className="mb-2.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Evaluation</p>
-        <QaCriterionScoreGrid
-          criteria={review.criteria}
-          showRating={isKoinxRubric(review.rubricVersion)}
-          showComment
-        />
-      </div>
+      {isKoinxRubric(review.rubricVersion) && review.checklistEvaluation ? (
+        <QaReviewCategoryCards review={review} />
+      ) : (
+        <QaCriterionScoreGrid criteria={review.criteria} showRating={isKoinxRubric(review.rubricVersion)} showComment />
+      )}
       <Card>
         <CardHeader><CardTitle>Need coaching</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -1066,7 +1087,7 @@ export function QaDetailPage() {
           ))}
         </CardContent>
       </Card>
-    </div>
+    </QaPageContainer>
   );
 }
 

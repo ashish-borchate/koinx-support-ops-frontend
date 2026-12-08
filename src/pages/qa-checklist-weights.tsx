@@ -192,7 +192,7 @@ export function QaChecklistWeightsPage({ embed = false }: { embed?: boolean } = 
   });
 
   return (
-    <div className="space-y-5">
+    <div className={cn("space-y-5", embed && "min-w-[52rem] max-w-full")}>
       {embed ? null : (
         <PageHeader
           title="Manage QA Checklist Weights"

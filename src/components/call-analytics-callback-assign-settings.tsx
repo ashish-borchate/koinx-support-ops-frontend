@@ -1,6 +1,16 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
@@ -13,7 +23,7 @@ type CallbackAssignSettings = {
   backlogHours: number;
 };
 
-export function CallAnalyticsCallbackAssignSettings({ readOnly }: { readOnly?: boolean }) {
+function CallbackAssignSettingsForm({ readOnly, onSaved }: { readOnly?: boolean; onSaved?: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ["call-analytics-callback-assign-settings"],
@@ -30,21 +40,18 @@ export function CallAnalyticsCallbackAssignSettings({ readOnly }: { readOnly?: b
     onSuccess: () => {
       toast.success("Callback assignment settings saved");
       void qc.invalidateQueries({ queryKey: ["call-analytics-callback-assign-settings"] });
+      onSaved?.();
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (q.isLoading || !q.data) return null;
+  if (q.isLoading || !q.data) {
+    return <p className="text-sm text-muted-foreground">Loading settings…</p>;
+  }
   const s = q.data;
 
   return (
-    <section className="rounded-lg border bg-card p-4 space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold">Callback auto-assignment</h3>
-        <p className="text-xs text-muted-foreground mt-1">
-          Auto-assign only applies to open callbacks within the backlog window. Older rows stay in the team pool for manual assignment.
-        </p>
-      </div>
+    <div className="space-y-4">
       <label className="flex cursor-pointer items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -113,6 +120,31 @@ export function CallAnalyticsCallbackAssignSettings({ readOnly }: { readOnly?: b
           Refresh
         </Button>
       ) : null}
-    </section>
+    </div>
+  );
+}
+
+export function CallAnalyticsCallbackAssignSettingsButton({ readOnly }: { readOnly?: boolean }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 gap-1.5">
+          <Settings2 className="size-3.5" />
+          Callback auto-assignment
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Callback auto-assignment</DialogTitle>
+          <DialogDescription>
+            Auto-assign only applies to open callbacks within the backlog window. Older rows stay in the team pool for
+            manual assignment.
+          </DialogDescription>
+        </DialogHeader>
+        <CallbackAssignSettingsForm readOnly={readOnly} />
+      </DialogContent>
+    </Dialog>
   );
 }

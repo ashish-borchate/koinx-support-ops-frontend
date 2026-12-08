@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
+import { CallAnalyticsCallbackAssignSettingsButton } from "@/components/call-analytics-callback-assign-settings";
 
 export type OpenCallbackRow = {
   id: string;
@@ -732,6 +733,7 @@ export function CallAnalyticsOpenCallbacksTab({
   onOpenCustomerTimeline,
   canViewTeamCallbacks = false,
   canManageCallbackAssignments = false,
+  showCallbackAssignSettings = false,
   readOnly = false,
 }: {
   onDial: (exotelId: string) => void;
@@ -741,6 +743,7 @@ export function CallAnalyticsOpenCallbacksTab({
   onOpenCustomerTimeline: (phone: string) => void;
   canViewTeamCallbacks?: boolean;
   canManageCallbackAssignments?: boolean;
+  showCallbackAssignSettings?: boolean;
   readOnly?: boolean;
 }) {
   const [scope, setScope] = useState<"my" | "team">("my");
@@ -754,13 +757,16 @@ export function CallAnalyticsOpenCallbacksTab({
           <SectionHeader title="Open callbacks" className="mb-2" />
           <SubTabNav value={effectiveScope} onChange={setScope} showTeam={canViewTeamCallbacks} />
         </div>
-        <Input
-          className="h-9 w-full min-w-[12rem] bg-card sm:w-[16rem]"
-          placeholder={effectiveScope === "my" ? "Search customer phone" : "Search agent, assignee, or customer"}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Search open callbacks"
-        />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+          <Input
+            className="h-9 min-w-[12rem] flex-1 bg-card sm:w-[16rem] sm:flex-none"
+            placeholder={effectiveScope === "my" ? "Search customer phone" : "Search agent, assignee, or customer"}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search open callbacks"
+          />
+          {showCallbackAssignSettings ? <CallAnalyticsCallbackAssignSettingsButton readOnly={readOnly} /> : null}
+        </div>
       </div>
 
       {effectiveScope === "my" ? (

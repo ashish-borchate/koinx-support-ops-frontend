@@ -9,7 +9,6 @@ import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-an
 import { CallRecordingListen } from "@/components/call-recording-listen";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
-import { CallAnalyticsCallbackAssignSettings } from "@/components/call-analytics-callback-assign-settings";
 import {
   CallAnalyticsCompareRecordsButton,
   CallAnalyticsCompareSheet,
@@ -865,7 +864,6 @@ export function CallAnalyticsPage() {
         {metricsQ.isError ? <ErrorBlock message={(metricsQ.error as Error).message} /> : null}
 
         <TabsContent value="team" className="mt-4 space-y-4">
-      {canViewTeam && opsLeadRole ? <CallAnalyticsCallbackAssignSettings readOnly={readOnly} /> : null}
       <DataRefreshShell refreshing={metricsRefreshing} label="Updating metrics…">
       {!metricsInitialLoading && team ? (
         <>
@@ -1157,7 +1155,6 @@ export function CallAnalyticsPage() {
         </TabsContent>
 
         <TabsContent value="open_callbacks" className="mt-4 space-y-4">
-          {canViewTeam && opsLeadRole ? <CallAnalyticsCallbackAssignSettings readOnly={readOnly} /> : null}
           {canViewCalls ? (
             <CallAnalyticsOpenCallbacksTab
               onDial={startDial}
@@ -1167,6 +1164,7 @@ export function CallAnalyticsPage() {
               onOpenCustomerTimeline={openCustomerTimeline}
               canViewTeamCallbacks={canViewTeam}
               canManageCallbackAssignments={opsLeadRole && canViewTeam}
+              showCallbackAssignSettings={opsLeadRole && canViewTeam}
               readOnly={readOnly}
             />
           ) : (

@@ -1,15 +1,16 @@
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Phone } from "lucide-react";
+import { ClipboardCheck, Pause, Phone, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { api } from "@/lib/api";
+import { InlineLoader } from "@/components/ui/KoinXLoader";
+import { api, ApiError, fetchApiBlob } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { formatCallRecordOutcomeLabel } from "@/lib/call-record-outcome";
-import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-analytics-exotel-presence";
-import { CallRecordingListen } from "@/components/call-recording-listen";
+import type { PresenceAgent } from "@/components/call-analytics-exotel-presence";
 
 type TimelinePayload = {
   customerPhone: string;
@@ -47,14 +48,78 @@ type TimelinePayload = {
     open: boolean;
     agentName: string | null;
   }>;
-  freshdesk: {
-    available: boolean;
-    reason?: string;
-    cached?: boolean;
-    contactName?: string | null;
-    tickets?: Array<{ id: number; subject: string; status: string; createdAt: string; url: string }>;
-  };
 };
+
+function fmtShortDate(iso: string | null) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function liveAgentDot(agent: PresenceAgent | null | undefined) {
+  if (!agent || agent.state === "offline") return null;
+  return (
+    <span
+      className={cn(
+        "inline-block size-2 shrink-0 rounded-full align-middle",
+        agent.state === "available" && "bg-emerald-500",
+        agent.state === "on_call" && "bg-amber-500",
+      )}
+      title={agent.stateLabel}
+      aria-hidden
+    />
+  );
+}
+
+function TimelineInlineRecording({ exotelId, expanded }: { exotelId: string; expanded: boolean }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  const load = useCallback(async () => {
+    if (!exotelId || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const blob = await fetchApiBlob(`/api/call-analytics/records/${encodeURIComponent(exotelId)}/recording`);
+      const url = URL.createObjectURL(blob);
+      setSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Could not load recording.");
+    } finally {
+      setLoading(false);
+    }
+  }, [exotelId, loading]);
+
+  useEffect(() => {
+    if (expanded && !src && !loading) void load();
+    if (!expanded) audioRef.current?.pause();
+  }, [expanded, load, loading, src]);
+
+  useEffect(() => () => {
+    if (src) URL.revokeObjectURL(src);
+  }, [src]);
+
+  if (!expanded) return null;
+
+  return (
+    <div className="border-t border-border/40 bg-muted/20 px-2 py-2">
+      {loading ? <InlineLoader label="Loading audio…" /> : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      {src && !loading ? (
+        <audio ref={audioRef} controls preload="metadata" src={src} className="h-9 w-full min-w-0" />
+      ) : null}
+    </div>
+  );
+}
 
 function fmtDuration(sec: number) {
   if (sec < 60) return `${sec}s`;
@@ -130,6 +195,7 @@ function TimelineBody({
   dialBlockedReason?: string | null;
   exotelPresenceByPhone?: Map<string, PresenceAgent>;
 }) {
+  const [expandedRecordingId, setExpandedRecordingId] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ["call-analytics-customer-timeline", phone],
     queryFn: () => api<TimelinePayload>(`/api/call-analytics/customer-timeline?phone=${encodeURIComponent(phone)}`),
@@ -142,58 +208,26 @@ function TimelineBody({
   if (!q.data) return null;
 
   const s = q.data.summary;
-  const fd = q.data.freshdesk;
+
+  const statItems = [
+    { label: "First seen", value: fmtShortDate(s.firstSeenAt) },
+    { label: "Last contact", value: fmtShortDate(s.lastContactAt) },
+    { label: "Total", value: formatNumber(s.totalCalls, 0) },
+    { label: "In / Out", value: `${s.inbound} / ${s.outbound}` },
+    { label: "Missed", value: String(s.missed) },
+    { label: "Open", value: String(s.openCallbacks) },
+  ];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 pt-0">
-      <div className="grid gap-2 text-sm sm:grid-cols-2">
-        <p>
-          <span className="text-muted-foreground">First seen:</span> {fmtIst(s.firstSeenAt)}
-        </p>
-        <p>
-          <span className="text-muted-foreground">Last contact:</span> {fmtIst(s.lastContactAt)}
-        </p>
-        <p>
-          <span className="text-muted-foreground">Total calls:</span> {formatNumber(s.totalCalls, 0)}
-        </p>
-        <p>
-          <span className="text-muted-foreground">Inbound / outbound:</span> {s.inbound} / {s.outbound}
-        </p>
-        <p>
-          <span className="text-muted-foreground">Missed:</span> {s.missed}
-        </p>
-        <p>
-          <span className="text-muted-foreground">Open callbacks:</span> {s.openCallbacks}
-        </p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border bg-muted/15 px-3 py-2 text-xs">
+        {statItems.map((item) => (
+          <span key={item.label} className="tabular-nums">
+            <span className="text-muted-foreground">{item.label}</span>{" "}
+            <span className="font-medium text-foreground">{item.value}</span>
+          </span>
+        ))}
       </div>
-
-      {fd.available ? (
-        <section className="rounded border bg-muted/20 p-3 text-sm space-y-2">
-          <p className="font-medium">
-            Freshdesk
-            {fd.contactName ? ` · ${fd.contactName}` : null}
-            {fd.cached ? <span className="ml-2 text-xs font-normal text-muted-foreground">(cached)</span> : null}
-          </p>
-          {!fd.contactName ? (
-            <p className="text-xs text-muted-foreground">No Freshdesk contact for this number</p>
-          ) : fd.tickets?.length ? (
-            <ul className="space-y-1 text-xs text-muted-foreground">
-              {fd.tickets.map((t) => (
-                <li key={t.id}>
-                  <a href={t.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                    #{t.id}
-                  </a>{" "}
-                  · {t.subject} · {t.status} · {new Date(t.createdAt).toLocaleDateString("en-IN")}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-muted-foreground">No recent tickets for this contact.</p>
-          )}
-        </section>
-      ) : fd.reason ? (
-        <p className="text-xs text-muted-foreground">{fd.reason}</p>
-      ) : null}
 
       {q.data.callbacks.length ? (
         <div>
@@ -220,8 +254,7 @@ function TimelineBody({
             <col className="w-[18%]" />
             <col className="w-[12%]" />
             <col className="w-[10%]" />
-            <col className="w-[16%]" />
-            <col className="w-[20%]" />
+            <col className="w-[14%]" />
           </colgroup>
           <thead>
             <tr className="border-b text-left text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -230,89 +263,108 @@ function TimelineBody({
               <th className="px-1.5 py-1.5 font-semibold">Agent</th>
               <th className="px-1 py-1.5 font-semibold">Outcome</th>
               <th className="px-1 py-1.5 font-semibold">Talk</th>
-              <th className="px-1 py-1.5 font-semibold">Rec / Rev</th>
-              <th className="px-1 py-1.5 font-semibold">Call</th>
+              <th className="px-1 py-1.5 font-semibold">Actions</th>
             </tr>
           </thead>
           <tbody>
             {q.data.calls.map((c) => {
               const when = fmtWhenTwoLines(c.startAt);
+              const presence =
+                c.agentPhone && exotelPresenceByPhone
+                  ? exotelPresenceByPhone.get(c.agentPhone.replace(/\D/g, "").slice(-10))
+                  : undefined;
+              const recordingOpen = expandedRecordingId === c.exotelId;
+              const showQa = Boolean(onReview && c.hubAgentId);
               return (
-                <tr key={c.exotelId} className="border-b border-border/40 align-top">
-                  <td className="px-1.5 py-1.5 text-xs tabular-nums leading-snug">
-                    <span className="block">{when.date}</span>
-                    <span className="block text-muted-foreground">{when.time}</span>
-                  </td>
-                  <td className="px-1 py-1.5 text-xs">{shortDir(c.direction)}</td>
-                  <td className="px-1.5 py-1.5 text-xs leading-snug break-words">
-                    <div>{c.agentName ?? "—"}</div>
-                    {c.agentPhone && exotelPresenceByPhone ? (
-                      <div className="mt-0.5">
-                        <ExotelPresenceInline
-                          agent={exotelPresenceByPhone.get(c.agentPhone.replace(/\D/g, "").slice(-10))}
-                          compact
-                        />
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="px-1 py-1.5 text-xs leading-snug" title={c.status || c.outcome}>
-                    {shortOutcome(c.status, c.outcome, c)}
-                  </td>
-                  <td className="px-1.5 py-1.5 text-xs tabular-nums">{fmtDuration(c.talkTimeSec)}</td>
-                  <td className="px-1 py-1.5">
-                    <div className="flex flex-col gap-0.5">
-                      {c.recordingUrl && c.exotelId ? (
-                        <CallRecordingListen exotelId={c.exotelId} className="text-[11px]" label="Rec" />
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground">—</span>
-                      )}
+                <Fragment key={c.exotelId}>
+                  <tr className="border-b border-border/40 align-top">
+                    <td className="px-1.5 py-1.5 text-xs tabular-nums leading-snug">
+                      <span className="block">{when.date}</span>
+                      <span className="block text-muted-foreground">{when.time}</span>
+                    </td>
+                    <td className="px-1 py-1.5 text-xs">{shortDir(c.direction)}</td>
+                    <td className="px-1.5 py-1.5 text-xs leading-snug break-words">
+                      <span className="inline-flex items-center gap-1.5">
+                        {liveAgentDot(presence)}
+                        <span>{c.agentName ?? "—"}</span>
+                      </span>
                       {!c.hubAgentId && c.agentPhone && canMapAgentPhones && onMapAgentPhone ? (
                         <Button
                           type="button"
                           size="sm"
                           variant="link"
-                          className="h-auto justify-start p-0 text-[11px] text-amber-700 dark:text-amber-400"
+                          className="mt-0.5 h-auto justify-start p-0 text-[11px] text-amber-700 dark:text-amber-400"
                           onClick={() => onMapAgentPhone(c.agentPhone!)}
                         >
                           Map this number
                         </Button>
-                      ) : onReview && c.hubAgentId ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="link"
-                          className="h-auto justify-start p-0 text-[11px]"
-                          onClick={() =>
-                            onReview({
-                              exotelId: c.exotelId,
-                              hubAgentId: c.hubAgentId,
-                              agentPhone: c.agentPhone,
-                            })
-                          }
-                        >
-                          Review
-                        </Button>
                       ) : null}
-                    </div>
-                  </td>
-                  <td className="px-1 py-1.5">
-                    {c.canDial && onDial ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-7 gap-0.5 px-2 text-[11px]"
-                        disabled={!canDial}
-                        title={!canDial ? dialBlockedReason ?? undefined : undefined}
-                        onClick={() => onDial(c.exotelId)}
-                      >
-                        <Phone className="size-3" /> Call
-                      </Button>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground">—</span>
-                    )}
-                  </td>
-                </tr>
+                    </td>
+                    <td className="px-1 py-1.5 text-xs leading-snug" title={c.status || c.outcome}>
+                      {shortOutcome(c.status, c.outcome, c)}
+                    </td>
+                    <td className="px-1.5 py-1.5 text-xs tabular-nums">{fmtDuration(c.talkTimeSec)}</td>
+                    <td className="px-1 py-1.5">
+                      <div className="flex items-center gap-0.5">
+                        {c.recordingUrl && c.exotelId ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 shrink-0"
+                            title={recordingOpen ? "Hide recording" : "Play recording"}
+                            aria-label={recordingOpen ? "Hide recording" : "Play recording"}
+                            onClick={() =>
+                              setExpandedRecordingId((id) => (id === c.exotelId ? null : c.exotelId))
+                            }
+                          >
+                            {recordingOpen ? <Pause className="size-4" /> : <Play className="size-4" />}
+                          </Button>
+                        ) : null}
+                        {showQa ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 shrink-0"
+                            title="QA review"
+                            aria-label="QA review"
+                            onClick={() =>
+                              onReview!({
+                                exotelId: c.exotelId,
+                                hubAgentId: c.hubAgentId,
+                                agentPhone: c.agentPhone,
+                              })
+                            }
+                          >
+                            <ClipboardCheck className="size-4" />
+                          </Button>
+                        ) : null}
+                        {c.canDial && onDial ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 shrink-0"
+                            disabled={!canDial}
+                            title={!canDial ? dialBlockedReason ?? "Call back" : "Call back"}
+                            aria-label="Call back"
+                            onClick={() => onDial(c.exotelId)}
+                          >
+                            <Phone className="size-4" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                  {recordingOpen && c.exotelId ? (
+                    <tr>
+                      <td colSpan={6} className="p-0">
+                        <TimelineInlineRecording exotelId={c.exotelId} expanded={recordingOpen} />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               );
             })}
           </tbody>

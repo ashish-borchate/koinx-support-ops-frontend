@@ -4,17 +4,17 @@ import {
   ChevronDown,
   ChevronRight,
   Info,
-  MoreVertical,
   Search,
 } from "lucide-react";
 import { DataRefreshBanner, DataRefreshShell, ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { IstDatePicker } from "@/components/ui/ist-date-picker";
+import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
+import { CallAnalyticsControlPanel } from "./call-analytics-control-panel";
+import { CallAnalyticsDateControl } from "./call-analytics-date-control";
+import { AgentDetailDrawer } from "./agent-detail-drawer";
+import { filterSupportPoolPresence, isSupportPoolAgentName } from "./support-pool";
 import { CallAnalyticsCharts, type AnalyticsCharts } from "@/components/call-analytics-charts";
 import { CallAnalyticsCallbacksBoard } from "./call-analytics-callbacks-board";
 import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
@@ -72,8 +72,10 @@ type AgentMetrics = {
   outbound: number;
   outboundConnectRate: number | null;
   missed: number;
+  missedClosedByTeammate?: number;
   openCallbacks: number;
   callbacksByAgent: number;
+  avgTalkTimeSec: number | null;
   callbacksAssignedToday?: number;
   callbacksDoneWithinSlaPct?: number | null;
   callbackSlaMisses?: number;
@@ -84,8 +86,9 @@ type AgentMetrics = {
 export type CallAnalyticsShellProps = {
   mainTab: MainTab;
   setMainTab: (t: MainTab) => void;
-  preset: string;
-  applyPreset: (p: "yesterday" | "today" | "this_week" | "custom") => void;
+  preset: CallAnalyticsDatePreset;
+  onPresetChange: (p: CallAnalyticsDatePreset) => void;
+  onRangeApply: (from: string, to: string) => void;
   from: string;
   to: string;
   setFrom: (v: string) => void;
@@ -98,6 +101,20 @@ export type CallAnalyticsShellProps = {
   callSearch: string;
   setCallSearch: (v: string) => void;
   lastSyncedAt: string | null;
+  lastSyncedPulse?: boolean;
+  showOnlineToggle?: boolean;
+  onSyncCalls?: () => void;
+  syncCallsPending?: boolean;
+  syncCallsDisabled?: boolean;
+  onSyncHistory?: () => void;
+  onUploadCdr?: () => void;
+  onExotelMappings?: () => void;
+  onCallbackSettings?: () => void;
+  canSyncCalls?: boolean;
+  canSyncHistory?: boolean;
+  canUploadCdr?: boolean;
+  canExotelMappings?: boolean;
+  canCallbackSettings?: boolean;
   team: TeamMetrics | null;
   charts: AnalyticsCharts | null;
   agents: AgentMetrics[];
@@ -106,7 +123,6 @@ export type CallAnalyticsShellProps = {
   metricsError: Error | null;
   presenceAgents: PresenceAgent[];
   supervisorOpenItems: Array<{ assignedHubAgentId?: string | null; slaSecondsRemaining?: number | null }>;
-  opsMenu: React.ReactNode;
   canViewTeam: boolean;
   readOnly: boolean;
   agentFilterPhone: string | null;
@@ -214,7 +230,9 @@ function HeroTile({
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
         <InfoTip text={tooltip} />
       </div>
-      <p className={cn("mt-2 text-3xl font-semibold tabular-nums", alert && "text-destructive")}>{value}</p>
+      <p className={cn("mt-2 min-w-0 truncate text-2xl font-semibold tabular-nums sm:text-3xl", alert && "text-destructive")}>
+        {value}
+      </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <MetricTrendPill trend={trend} />
       </div>
@@ -255,11 +273,10 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     mainTab,
     setMainTab,
     preset,
-    applyPreset,
+    onPresetChange,
+    onRangeApply,
     from,
     to,
-    setFrom,
-    setTo,
     lineFilter,
     setLineFilter,
     lines,
@@ -268,6 +285,20 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     callSearch,
     setCallSearch,
     lastSyncedAt,
+    lastSyncedPulse,
+    showOnlineToggle,
+    onSyncCalls,
+    syncCallsPending,
+    syncCallsDisabled,
+    onSyncHistory,
+    onUploadCdr,
+    onExotelMappings,
+    onCallbackSettings,
+    canSyncCalls,
+    canSyncHistory,
+    canUploadCdr,
+    canExotelMappings,
+    canCallbackSettings,
     team,
     charts,
     agents,
@@ -276,7 +307,6 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     metricsError,
     presenceAgents,
     supervisorOpenItems,
-    opsMenu,
     canViewTeam,
     readOnly,
     agentFilterPhone,
@@ -309,23 +339,24 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const poolPresence = useMemo(() => filterSupportPoolPresence(presenceAgents), [presenceAgents]);
+
   const attention = useMemo(() => {
     const overdue = supervisorOpenItems.filter((r) => (r.slaSecondsRemaining ?? 1) <= 0).length;
     const unassigned = supervisorOpenItems.filter((r) => !r.assignedHubAgentId).length;
-    const online = presenceAgents.filter((a) => a.state === "available" || a.state === "on_call").length;
+    const online = poolPresence.filter((a) => a.state === "available" || a.state === "on_call").length;
     return { overdue, unassigned, online };
-  }, [presenceAgents, supervisorOpenItems]);
+  }, [poolPresence, supervisorOpenItems]);
 
   const showAttention =
     canViewTeam && (attention.overdue > 0 || attention.unassigned > 0 || attention.online === 0);
 
   const wallboardAgents = useMemo(() => {
     const byPhone = new Map(agents.map((a) => [a.agentPhone, a]));
-    return presenceAgents
+    return poolPresence
       .filter((p) => byPhone.has(p.agentPhone))
-      .slice(0, 5)
       .map((p) => ({ presence: p, metrics: byPhone.get(p.agentPhone)! }));
-  }, [agents, presenceAgents]);
+  }, [agents, poolPresence]);
 
   const toggleSort = (key: keyof AgentMetrics) => {
     if (sortKey === key) setSortDir((d) => (d === "desc" ? "asc" : "desc"));
@@ -336,7 +367,8 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
   };
 
   const sortedAgents = useMemo(() => {
-    const list = agentFilterPhone ? agents.filter((a) => a.agentPhone === agentFilterPhone) : [...agents];
+    const pool = agents.filter((a) => isSupportPoolAgentName(a.agentName));
+    const list = agentFilterPhone ? pool.filter((a) => a.agentPhone === agentFilterPhone) : pool;
     list.sort((a, b) => {
       const av = a[sortKey] as number | null | undefined;
       const bv = b[sortKey] as number | null | undefined;
@@ -368,79 +400,81 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div className="space-y-1">
-          <PageHeader title="Call Analytics" className="mb-0" />
-          {lastSyncedAt ? (
-            <p className="text-xs text-muted-foreground">
-              Last synced {new Date(lastSyncedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-            </p>
-          ) : null}
+      <header className="flex flex-col gap-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <PageHeader title="Call Analytics" className="mb-0" />
+            {lastSyncedAt ? (
+              <p
+                className={cn(
+                  "text-xs text-muted-foreground transition-colors",
+                  lastSyncedPulse && "animate-pulse font-medium text-foreground",
+                )}
+              >
+                Last synced {new Date(lastSyncedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {showOnlineToggle ? <ExotelAvailabilityToggle appearance="headerSwitch" /> : null}
+          </div>
         </div>
-        <div className="flex flex-1 flex-col gap-2 lg:max-w-3xl">
-          <div className="relative">
+        <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="relative min-w-[10rem] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="call-analytics-search"
               className="h-9 bg-card pl-9"
-              placeholder="Search customer phone (⌘K)…"
+              placeholder="Search phone (⌘K)"
               value={callSearch}
               onChange={(e) => setCallSearch(e.target.value)}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={preset === "custom" ? "custom" : preset} onValueChange={(v) => applyPreset(v as "today" | "yesterday" | "this_week" | "custom")}>
-              <SelectTrigger className="h-9 w-[9rem] bg-card">
-                <SelectValue />
+          <CallAnalyticsDateControl
+            preset={preset}
+            from={from}
+            to={to}
+            onPresetChange={onPresetChange}
+            onRangeApply={onRangeApply}
+          />
+          <Select value={metricsAudience} onValueChange={(v) => setMetricsAudience(v as "support" | "sales_other")}>
+            <SelectTrigger className="h-9 w-[8.5rem] shrink-0 bg-card text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="support">Support</SelectItem>
+              <SelectItem value="sales_other">Sales / Other</SelectItem>
+            </SelectContent>
+          </Select>
+          {lines.length ? (
+            <Select value={lineFilter} onValueChange={setLineFilter}>
+              <SelectTrigger className="h-9 w-[7.5rem] shrink-0 bg-card text-xs">
+                <SelectValue placeholder="Lines" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="today">Live today</SelectItem>
-                <SelectItem value="yesterday">Yesterday</SelectItem>
-                <SelectItem value="this_week">This week</SelectItem>
-                <SelectItem value="custom">Custom</SelectItem>
+                <SelectItem value="all">All lines</SelectItem>
+                {lines.map((l) => (
+                  <SelectItem key={l} value={l}>
+                    {l}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
-            {preset === "custom" ? (
-              <>
-                <IstDatePicker value={from} onChange={setFrom} className="h-9" />
-                <IstDatePicker value={to} onChange={setTo} className="h-9" />
-              </>
-            ) : null}
-            <Select value={metricsAudience} onValueChange={(v) => setMetricsAudience(v as "support" | "sales_other")}>
-              <SelectTrigger className="h-9 w-[9.5rem] bg-card">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="support">Support team</SelectItem>
-                <SelectItem value="sales_other">Sales / Other</SelectItem>
-              </SelectContent>
-            </Select>
-            {lines.length ? (
-              <Select value={lineFilter} onValueChange={setLineFilter}>
-                <SelectTrigger className="h-9 w-[9rem] bg-card">
-                  <SelectValue placeholder="Lines" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All lines</SelectItem>
-                  {lines.map((l) => (
-                    <SelectItem key={l} value={l}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            {opsMenu ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" className="h-9 w-9" aria-label="Settings">
-                    <MoreVertical className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">{opsMenu}</DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </div>
+          ) : null}
+          <CallAnalyticsControlPanel
+            canSyncCalls={Boolean(canSyncCalls)}
+            canSyncHistory={Boolean(canSyncHistory)}
+            canUpload={Boolean(canUploadCdr)}
+            canMappings={Boolean(canExotelMappings)}
+            canCallbackSettings={Boolean(canCallbackSettings)}
+            onSyncCalls={onSyncCalls ?? (() => {})}
+            syncCallsPending={Boolean(syncCallsPending)}
+            syncCallsDisabled={syncCallsDisabled}
+            onSyncHistory={onSyncHistory ?? (() => {})}
+            onUploadCdr={onUploadCdr ?? (() => {})}
+            onExotelMappings={onExotelMappings ?? (() => {})}
+            onCallbackSettings={onCallbackSettings ?? (() => {})}
+          />
         </div>
       </header>
 
@@ -677,7 +711,6 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
           onDial={onDial}
           onOpenTimeline={onOpenTimeline}
           search={callSearch}
-          liveOpenTotal={team?.openCallbacks}
         />
       )}
 
@@ -742,12 +775,11 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
 
       {mainTab === "my_calls" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
-            <ExotelAvailabilityToggle />
-            {!mappedPhone ? (
-              <p className="text-sm text-muted-foreground">Map your Exotel phone in settings to see call metrics here.</p>
-            ) : null}
-          </div>
+          {!mappedPhone ? (
+            <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">
+              Map your Exotel phone in settings to see call metrics here.
+            </p>
+          ) : null}
           {team && mappedPhone ? (
             <div className="grid gap-3 md:grid-cols-3">
               {(() => {
@@ -792,53 +824,15 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
         </div>
       )}
 
-      <Sheet open={Boolean(drawerAgent)} onOpenChange={(o) => !o && setDrawerAgentPhone(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-[60vw] overflow-y-auto">
-          {drawerAgent ? (
-            <>
-              <SheetHeader>
-                <SheetTitle>{drawerAgent.agentName}</SheetTitle>
-              </SheetHeader>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                <HeroTile
-                  label="Answer rate"
-                  value={fmtRate(drawerAgent.inboundAnswerRate)}
-                  tooltip={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswerRate}
-                  onClick={() =>
-                    openDrill("agent_calls_answered", "Inbound answered", { agentPhone: drawerAgent.agentPhone })
-                  }
-                />
-                <HeroTile
-                  label="Open callbacks"
-                  value={formatNumber(drawerAgent.openCallbacks, 0)}
-                  tooltip={CALL_ANALYTICS_TEAM_TOOLTIPS.openCallbacks}
-                  onClick={() =>
-                    openDrill("agent_open_callbacks", "Open callbacks", { agentPhone: drawerAgent.agentPhone })
-                  }
-                />
-                <HeroTile
-                  label="CB done"
-                  value={formatNumber(drawerAgent.callbacksByAgent, 0)}
-                  tooltip={CALL_ANALYTICS_TEAM_TOOLTIPS.callbacksDone}
-                  onClick={() =>
-                    openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: drawerAgent.agentPhone })
-                  }
-                />
-              </div>
-              <div className="mt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openDrill("agent_total_calls", "All calls", { agentPhone: drawerAgent.agentPhone })}
-                >
-                  View all calls in range
-                </Button>
-              </div>
-            </>
-          ) : null}
-        </SheetContent>
-      </Sheet>
+      <AgentDetailDrawer
+        agent={drawerAgent}
+        charts={charts}
+        from={from}
+        to={to}
+        open={Boolean(drawerAgent)}
+        onOpenChange={(o) => !o && setDrawerAgentPhone(null)}
+        openDrill={openDrill}
+      />
     </div>
   );
 }

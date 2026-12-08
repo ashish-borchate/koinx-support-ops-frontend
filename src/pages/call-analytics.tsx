@@ -17,11 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
 import { CallAnalyticsShell, type MainTab } from "@/features/call-analytics/call-analytics-shell";
+import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
 import { CallAnalyticsCallbackAssignSettingsDialog } from "@/components/call-analytics-callback-assign-settings";
 import { METRIC_TOOLTIP_BY_KEY } from "@/features/call-analytics/metric-tooltip-map";
 import { api } from "@/lib/api";
@@ -180,6 +177,7 @@ export function CallAnalyticsPage() {
   const [mappingsOpen, setMappingsOpen] = useState(false);
   const [mappingsPhoneFilter, setMappingsPhoneFilter] = useState<string | null>(null);
   const [goOnlineBeforeCallOpen, setGoOnlineBeforeCallOpen] = useState(false);
+  const [lastSyncedPulse, setLastSyncedPulse] = useState(false);
   const pendingDialExotelIdRef = useRef<string | null>(null);
 
   const openCustomerTimeline = (phone: string) => {
@@ -386,8 +384,13 @@ export function CallAnalyticsPage() {
       void qc.invalidateQueries({ queryKey: ["call-analytics-sync-status"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-metrics"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-open-callbacks"] });
-      if (out.skipped) toast.message("Exotel sync skipped", { description: "Another sync is already running." });
-      else toast.success(`Exotel sync finished — ${out.upserted} rows upserted (${out.fetched} fetched).`);
+      if (out.skipped) {
+        toast.message("Exotel sync skipped", { description: "Another sync is already running." });
+        return;
+      }
+      setLastSyncedPulse(true);
+      window.setTimeout(() => setLastSyncedPulse(false), 2500);
+      toast.success(`${out.upserted} new calls synced`);
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Exotel sync failed"),
   });
@@ -498,39 +501,20 @@ export function CallAnalyticsPage() {
   const drawerAgent =
     drawerAgentPhone != null ? agents.find((a) => a.agentPhone === drawerAgentPhone) ?? null : null;
 
-  const opsMenu = (
-    <>
-      {canSyncCalls ? (
-        <DropdownMenuItem
-          disabled={syncCallsMutation.isPending || !exotelSyncQ.data?.enabled}
-          onClick={() => syncCallsMutation.mutate()}
-        >
-          Sync calls
-        </DropdownMenuItem>
-      ) : null}
-      {canViewSyncHistory ? (
-        <DropdownMenuItem onClick={() => setSyncDetailsOpen(true)}>Sync history</DropdownMenuItem>
-      ) : null}
-      {canManageMappings ? (
-        <DropdownMenuItem onClick={() => openAgentMappings()}>Exotel mappings</DropdownMenuItem>
-      ) : null}
-      {canUpload ? <DropdownMenuItem onClick={() => setUploadOpen(true)}>Upload CDR</DropdownMenuItem> : null}
-      {opsLeadRole && canViewTeam ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setCallbackAssignSettingsOpen(true)}>Callback auto-assignment</DropdownMenuItem>
-        </>
-      ) : null}
-    </>
-  );
+  const showOnlineToggle = Boolean(mappedPhone) && canViewCalls && !readOnly;
 
   return (
     <>
       <CallAnalyticsShell
         mainTab={mainTab}
         setMainTab={setMainTab}
-        preset={preset === "last_week" || preset === "last_month" || preset === "this_month" ? "custom" : preset}
-        applyPreset={(p) => applyPreset(p)}
+        preset={preset}
+        onPresetChange={(p: CallAnalyticsDatePreset) => applyPreset(p)}
+        onRangeApply={(nextFrom, nextTo) => {
+          setPreset("custom");
+          setFrom(nextFrom);
+          setTo(nextTo);
+        }}
         from={from}
         to={to}
         setFrom={setFrom}
@@ -543,6 +527,20 @@ export function CallAnalyticsPage() {
         callSearch={callSearch}
         setCallSearch={setCallSearch}
         lastSyncedAt={syncInfo?.lastSuccessAt ?? null}
+        lastSyncedPulse={lastSyncedPulse}
+        showOnlineToggle={showOnlineToggle}
+        onSyncCalls={() => syncCallsMutation.mutate()}
+        syncCallsPending={syncCallsMutation.isPending}
+        syncCallsDisabled={!exotelSyncQ.data?.enabled}
+        onSyncHistory={() => setSyncDetailsOpen(true)}
+        onUploadCdr={() => setUploadOpen(true)}
+        onExotelMappings={() => openAgentMappings()}
+        onCallbackSettings={() => setCallbackAssignSettingsOpen(true)}
+        canSyncCalls={canSyncCalls}
+        canSyncHistory={canViewSyncHistory}
+        canUploadCdr={canUpload}
+        canExotelMappings={canManageMappings}
+        canCallbackSettings={opsLeadRole && canViewTeam}
         team={team ?? null}
         charts={charts ?? null}
         agents={agents}
@@ -551,7 +549,6 @@ export function CallAnalyticsPage() {
         metricsError={metricsQ.error as Error | null}
         presenceAgents={presenceQ.data?.agents ?? []}
         supervisorOpenItems={supervisorOpenQ.data?.items ?? []}
-        opsMenu={opsMenu}
         canViewTeam={canViewTeam}
         readOnly={readOnly}
         agentFilterPhone={agentFilterPhone}
@@ -607,29 +604,41 @@ export function CallAnalyticsPage() {
 
       <Dialog open={Boolean(drill)} onOpenChange={(o) => !o && setDrill(null)}>
         <DialogContent className="flex max-h-[min(90vh,52rem)] w-[min(96vw,80rem)] max-w-[80rem] flex-col overflow-hidden sm:max-w-[80rem]">
-          <DialogHeader className="flex flex-col gap-1 pr-8 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1">
-              <DialogTitle>{drill?.title}</DialogTitle>
-              {drill?.key && METRIC_TOOLTIP_BY_KEY[drill.key] ? (
-                <p className="text-sm font-normal text-muted-foreground">{METRIC_TOOLTIP_BY_KEY[drill.key]}</p>
+          <DialogHeader className="gap-1 pr-10">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-1">
+                <DialogTitle>{drill?.title}</DialogTitle>
+                {drill?.key && METRIC_TOOLTIP_BY_KEY[drill.key] ? (
+                  <p className="text-sm font-normal text-muted-foreground">{METRIC_TOOLTIP_BY_KEY[drill.key]}</p>
+                ) : null}
+              </div>
+              {filteredDrillItems.length ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 shrink-0 text-muted-foreground"
+                  title="Export CSV"
+                  aria-label="Export CSV"
+                  onClick={() => {
+                    const rows = filteredDrillItems;
+                    const header = "date,time,agent,phone,customer,direction,status,talk\n";
+                    const body = rows
+                      .map((r) =>
+                        [r.startAt.slice(0, 10), r.startAt, r.agentName, r.agentPhone, r.customerPhone, r.direction, r.status, r.talkTimeSec].join(","),
+                      )
+                      .join("\n");
+                    const blob = new Blob([header + body], { type: "text/csv" });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = "call-records.csv";
+                    a.click();
+                  }}
+                >
+                  <Download className="size-4" />
+                </Button>
               ) : null}
             </div>
-            {filteredDrillItems.length ? (
-              <Button size="sm" variant="outline" className="gap-1" onClick={() => {
-                const rows = filteredDrillItems;
-                const header = "date,time,agent,phone,customer,direction,status,talk\n";
-                const body = rows.map((r) =>
-                  [r.startAt.slice(0, 10), r.startAt, r.agentName, r.agentPhone, r.customerPhone, r.direction, r.status, r.talkTimeSec].join(","),
-                ).join("\n");
-                const blob = new Blob([header + body], { type: "text/csv" });
-                const a = document.createElement("a");
-                a.href = URL.createObjectURL(blob);
-                a.download = "call-records.csv";
-                a.click();
-              }}>
-                <Download className="size-3.5" /> CSV
-              </Button>
-            ) : null}
           </DialogHeader>
           {drillQ.isLoading ? <LoadingBlock /> : null}
           {drillQ.data ? (

@@ -44,7 +44,7 @@ export function ExotelAvailabilityToggle({
   agentName?: string;
   agentPhone?: string;
   compact?: boolean;
-  appearance?: "button" | "onOff";
+  appearance?: "button" | "onOff" | "headerSwitch";
   className?: string;
 }) {
   const { effective, viewAs } = useAuth();
@@ -170,7 +170,40 @@ export function ExotelAvailabilityToggle({
   return (
     <>
       <div className={cn("flex items-center gap-2", className)}>
-        {appearance === "onOff" ? (
+        {appearance === "headerSwitch" ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={shownOn}
+            disabled={readOnly || mutation.isPending || !hasMap}
+            className={cn(
+              "inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card pl-1 pr-3 text-xs font-medium shadow-sm",
+              readOnly && "opacity-60",
+            )}
+            onClick={() => requestToggle(!shownOn)}
+          >
+            <span
+              className={cn(
+                "relative inline-flex h-7 w-12 shrink-0 rounded-full transition-colors",
+                shownOn ? "bg-emerald-500/90" : "bg-muted",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 size-6 rounded-full bg-white shadow transition-transform",
+                  shownOn ? "translate-x-[1.35rem]" : "translate-x-0.5",
+                )}
+              />
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                className={cn("size-2 rounded-full", shownOn ? "bg-emerald-500" : "bg-muted-foreground/50")}
+                aria-hidden
+              />
+              {shownOn ? "Online" : "Offline"}
+            </span>
+          </button>
+        ) : appearance === "onOff" ? (
           <div
             className="inline-flex h-9 items-center rounded-lg border border-border bg-muted/40 p-0.5"
             role="group"

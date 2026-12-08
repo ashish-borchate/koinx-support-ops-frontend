@@ -16,6 +16,7 @@ import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
 import type { PresenceAgent } from "@/components/call-analytics-exotel-presence";
+import { filterSupportPoolPresence } from "@/features/call-analytics/support-pool";
 
 type AssignableCallbackAgent = {
   hubUserId: string;
@@ -166,6 +167,7 @@ function CallbackCard({
   onOpenTimeline,
   onAssignDone,
   draggable,
+  onDragChange,
 }: {
   row: OpenCallbackRow & { slaPaused?: boolean; slaPauseLabel?: string | null };
   slaMinutes: number;
@@ -179,6 +181,7 @@ function CallbackCard({
   onOpenTimeline: (phone: string) => void;
   onAssignDone: () => void;
   draggable?: boolean;
+  onDragChange?: (dragging: boolean) => void;
 }) {
   const [contextOpen, setContextOpen] = useState(false);
   const exotelId = row.exotelId;
@@ -194,9 +197,11 @@ function CallbackCard({
       draggable={draggable}
       onDragStart={(e) => {
         if (!exotelId) return;
+        onDragChange?.(true);
         e.dataTransfer.setData("application/x-callback-exotel-id", exotelId);
         e.dataTransfer.effectAllowed = "move";
       }}
+      onDragEnd={() => onDragChange?.(false)}
     >
       <div className="flex items-start justify-between gap-2">
         <CustomerPhoneButton phone={row.customerPhone} onOpenTimeline={onOpenTimeline} />
@@ -277,45 +282,52 @@ function CallbackCard({
 
 function WallboardDropRow({
   presenceAgents,
-  assignableAgents,
+  openByHubId,
   onDropAssign,
+  dragging,
 }: {
   presenceAgents: PresenceAgent[];
-  assignableAgents: AssignableCallbackAgent[];
+  openByHubId: Map<string, number>;
   onDropAssign: (exotelId: string, hubUserId: string) => void;
+  dragging: boolean;
 }) {
-  const top = presenceAgents.slice(0, 5);
   return (
-    <div className="flex gap-3 overflow-x-auto pb-2">
-      {top.map((p) => {
-        const open = assignableAgents.find((a) => a.hubUserId === p.hubUserId)?.openAssigned ?? 0;
+    <div className="flex gap-2 overflow-x-auto pb-1">
+      {presenceAgents.map((p) => {
+        const open = openByHubId.get(p.hubUserId) ?? 0;
         return (
           <div
             key={p.agentPhone}
-            className="flex min-w-[7rem] flex-col items-center gap-1 rounded-xl border border-dashed border-primary/30 bg-card/80 p-2"
-            onDragOver={(e) => e.preventDefault()}
+            className={cn(
+              "flex min-w-[8.5rem] items-center gap-2 rounded-full border bg-card px-2 py-1.5 transition-colors",
+              dragging && "border-dashed border-primary/50",
+            )}
+            onDragOver={(e) => dragging && e.preventDefault()}
             onDrop={(e) => {
+              if (!dragging) return;
               e.preventDefault();
               const id = e.dataTransfer.getData("application/x-callback-exotel-id");
               if (id && p.hubUserId) onDropAssign(id, p.hubUserId);
             }}
           >
-            <div className="relative">
-              <div className="flex size-11 items-center justify-center rounded-full bg-muted text-sm font-semibold">
+            <div className="relative shrink-0">
+              <div className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-semibold">
                 {p.hubUserName.slice(0, 1)}
               </div>
               <span
                 className={cn(
-                  "absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-card",
+                  "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card",
                   p.state === "available" && "bg-emerald-500",
                   p.state === "on_call" && "bg-amber-500",
                   p.state === "offline" && "bg-muted-foreground/50",
                 )}
               />
             </div>
-            <span className="max-w-[6.5rem] truncate text-[11px] font-medium">{p.hubUserName.split(" ")[0]}</span>
-            <span className="text-[10px] text-muted-foreground">{open} open</span>
-            <span className="text-[9px] text-primary">Drop here</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium">{p.hubUserName.split(" ")[0]}</p>
+              <p className="text-[10px] text-muted-foreground tabular-nums">{open} open</p>
+            </div>
+            {dragging ? <span className="pr-1 text-[9px] font-medium text-primary">Drop</span> : null}
           </div>
         );
       })}
@@ -323,29 +335,57 @@ function WallboardDropRow({
   );
 }
 
+const LANE_META = {
+  unassigned: {
+    title: "Unassigned",
+    header: "border-border bg-muted/80 text-foreground",
+    badge: "bg-background text-foreground",
+    panel: "bg-muted/25",
+    empty: "No unassigned callbacks",
+  },
+  assigned: {
+    title: "Assigned",
+    header: "border-sky-500/30 bg-sky-500/10 text-sky-950 dark:text-sky-100",
+    badge: "bg-sky-500/20 text-sky-900 dark:text-sky-50",
+    panel: "bg-sky-500/[0.04]",
+    empty: "No assigned callbacks",
+  },
+  overdue: {
+    title: "Overdue",
+    header: "border-destructive/30 bg-destructive/10 text-destructive",
+    badge: "bg-destructive/15 text-destructive",
+    panel: "bg-destructive/[0.04]",
+    empty: "Nothing overdue",
+  },
+} as const;
+
 function Column({
-  title,
+  lane,
   count,
   children,
 }: {
-  title: string;
+  lane: keyof typeof LANE_META;
   count: number;
   children: React.ReactNode;
 }) {
+  const meta = LANE_META[lane];
   return (
-    <div className="min-w-[min(18rem,85vw)] flex-1">
-      <div className="mb-2 flex items-center justify-between px-1">
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{count}</span>
+    <div className="flex min-w-[min(18rem,85vw)] flex-1 flex-col">
+      <div className={cn("mb-2 flex items-center justify-between rounded-lg border px-3 py-2", meta.header)}>
+        <h3 className="text-sm font-semibold">{meta.title}</h3>
+        <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", meta.badge)}>{count}</span>
       </div>
-      <div className="flex flex-col gap-2">{children}</div>
+      <div className={cn("min-h-[12rem] flex-1 rounded-xl border border-border/60 p-2", meta.panel)}>
+        <div className="flex flex-col gap-2">{children}</div>
+        {count === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{meta.empty}</p> : null}
+      </div>
     </div>
   );
 }
 
 export function CallAnalyticsCallbacksBoard({
   presenceAgents,
-  canViewTeam,
+  canViewTeam: _canViewTeam,
   canManage,
   readOnly,
   canDial,
@@ -354,7 +394,6 @@ export function CallAnalyticsCallbacksBoard({
   onDial,
   onOpenTimeline,
   search,
-  liveOpenTotal,
 }: {
   presenceAgents: PresenceAgent[];
   canViewTeam: boolean;
@@ -366,13 +405,13 @@ export function CallAnalyticsCallbacksBoard({
   onDial: (exotelId: string) => void;
   onOpenTimeline: (phone: string) => void;
   search?: string;
-  liveOpenTotal?: number;
 }) {
   const qc = useQueryClient();
   const { effective } = useAuth();
   const myHubId = effective?.id ?? null;
-  const [myOnly, setMyOnly] = useState(!canViewTeam);
+  const [myOnly, setMyOnly] = useState(false);
   const [closedOpen, setClosedOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const settingsQ = useQuery({
     queryKey: ["call-analytics-callback-assign-settings"],
@@ -435,24 +474,36 @@ export function CallAnalyticsCallbacksBoard({
   const assigned = filtered.filter((r) => isAssigned(r) && !isOverdue(r));
   const overdue = filtered.filter((r) => isOverdue(r));
 
+  const openByHubId = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of allRows) {
+      if (r.assignedHubAgentId) {
+        m.set(r.assignedHubAgentId, (m.get(r.assignedHubAgentId) ?? 0) + 1);
+      }
+    }
+    return m;
+  }, [allRows]);
+
+  const columnTotal = unassigned.length + assigned.length + overdue.length;
+
   const invalidate = async () => {
     await qc.invalidateQueries({ queryKey: ["call-analytics-supervisor-open"] });
     await qc.invalidateQueries({ queryKey: ["call-analytics-metrics"] });
     await qc.invalidateQueries({ queryKey: ["call-analytics-assignable-agents"] });
   };
 
-  if (q.isLoading) return <LoadingBlock page label="Loading callbacks…" />;
-
   const assignableAgents = assignableQ.data?.agents ?? [];
-  const queueTotal = liveOpenTotal ?? allRows.length;
+  const poolPresence = useMemo(() => filterSupportPoolPresence(presenceAgents), [presenceAgents]);
+
+  if (q.isLoading) return <LoadingBlock page label="Loading callbacks…" />;
 
   return (
     <DataRefreshShell refreshing={Boolean(q.data) && q.isFetching} label="Refreshing callbacks…">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            Live queue (24h) · {formatNumber(filtered.length, 0)} shown
-            {queueTotal !== filtered.length ? ` · ${formatNumber(queueTotal, 0)} open total` : ""}
+            Live queue (24h) · {formatNumber(columnTotal, 0)} open
+            {myOnly || searchTrim.length >= 2 ? ` · ${formatNumber(filtered.length, 0)} shown` : ""}
           </p>
           <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 rounded border" checked={myOnly} onChange={(e) => setMyOnly(e.target.checked)} />
@@ -462,14 +513,15 @@ export function CallAnalyticsCallbacksBoard({
 
         {canManage ? (
           <WallboardDropRow
-            presenceAgents={presenceAgents}
-            assignableAgents={assignableAgents}
+            presenceAgents={poolPresence}
+            openByHubId={openByHubId}
+            dragging={dragging}
             onDropAssign={(exotelId, hubUserId) => assignMutation.mutate({ exotelId, hubAgentId: hubUserId })}
           />
         ) : null}
 
         <div className="flex gap-4 overflow-x-auto pb-2">
-          <Column title="Unassigned" count={unassigned.length}>
+          <Column lane="unassigned" count={unassigned.length}>
             {unassigned.map((r) => (
               <CallbackCard
                 key={r.id}
@@ -485,10 +537,11 @@ export function CallAnalyticsCallbacksBoard({
                 onOpenTimeline={onOpenTimeline}
                 onAssignDone={() => void invalidate()}
                 draggable={canManage}
+                onDragChange={setDragging}
               />
             ))}
           </Column>
-          <Column title="Assigned" count={assigned.length}>
+          <Column lane="assigned" count={assigned.length}>
             {assigned.map((r) => (
               <CallbackCard
                 key={r.id}
@@ -504,10 +557,11 @@ export function CallAnalyticsCallbacksBoard({
                 onOpenTimeline={onOpenTimeline}
                 onAssignDone={() => void invalidate()}
                 draggable={canManage}
+                onDragChange={setDragging}
               />
             ))}
           </Column>
-          <Column title="Overdue" count={overdue.length}>
+          <Column lane="overdue" count={overdue.length}>
             {overdue.map((r) => (
               <CallbackCard
                 key={r.id}
@@ -523,6 +577,7 @@ export function CallAnalyticsCallbacksBoard({
                 onOpenTimeline={onOpenTimeline}
                 onAssignDone={() => void invalidate()}
                 draggable={canManage}
+                onDragChange={setDragging}
               />
             ))}
           </Column>

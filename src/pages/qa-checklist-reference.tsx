@@ -64,9 +64,9 @@ export function QaChecklistReferencePage() {
   return (
     <QaSectionShell sectionTitle="QA scoring checklist">
       <p className="text-sm text-muted-foreground">
-        Your QA score out of 100 is the sum of checkpoint points across four categories. Reviewers mark each checkpoint
-        during evaluation; your review detail shows how you scored on each item. Weights below are the current team
-        standard (category totals are fixed at 40 / 30 / 10 / 20).
+        Agents&apos; QA score out of 100 is the sum of checkpoint points across four categories. Reviewers mark each
+        checkpoint during evaluation. Weights below are the current team standard (category totals are fixed at 40 / 30 /
+        10 / 20).
       </p>
 
       {rubricQuery.isLoading ? <LoadingBlock label="Loading checklist" /> : null}

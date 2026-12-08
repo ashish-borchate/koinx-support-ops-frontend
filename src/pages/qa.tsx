@@ -328,17 +328,6 @@ export function QaListPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <QaPerformanceHeader />
         <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto shrink-0">
-          {can("senior_agent_scorecard.configure") || can("senior_agent_scorecard.view_team") ? (
-            <Button asChild variant="outline" size="sm" className="h-8">
-              <Link to={can("senior_agent_scorecard.configure") ? "/senior-agent-scorecard/settings" : "/senior-agent-scorecard"}>
-                Sr Agent QA Metric
-              </Link>
-            </Button>
-          ) : can("senior_agent_scorecard.view_own") ? (
-            <Button asChild variant="outline" size="sm" className="h-8">
-              <Link to="/senior-agent-scorecard">My scorecard</Link>
-            </Button>
-          ) : null}
           <Select value={periodType} onValueChange={(value) => setPeriodType(value as "weekly" | "monthly")}>
             <SelectTrigger className="h-8 w-[7.5rem]" aria-label="Period type">
               <SelectValue />

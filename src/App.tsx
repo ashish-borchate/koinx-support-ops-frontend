@@ -20,6 +20,9 @@ import { ForgotPasswordPage } from "@/pages/forgot-password";
 import { ResetPasswordPage } from "@/pages/reset-password";
 import { PrivacyPolicyPage } from "@/pages/privacy";
 import { QaDetailPage, QaFormPage, QaListPage } from "@/pages/qa";
+import { QaMyScorecardPage } from "@/pages/qa-my-scorecard";
+import { QaSrAgentScorecardPage } from "@/pages/qa-sr-agent-scorecard";
+import { qaScorecardTabVisibility } from "@/lib/qa-module-nav-visibility";
 import { QaRandomAuditsPage } from "@/pages/qa-random-audits";
 import { QaChecklistWeightsPage } from "@/pages/qa-checklist-weights";
 import { QaChecklistReferencePage } from "@/pages/qa-checklist-reference";
@@ -87,6 +90,17 @@ function QaEditRoute() {
   return can("qa.edit") || can("qa.senior_agent_qa") ? <QaFormPage /> : <Navigate to="/qa" replace />;
 }
 
+function QaIndexRoute() {
+  const { can, effective } = useAuth();
+  const landing = qaScorecardTabVisibility({
+    roleKey: effective?.roleKey ?? "",
+    canViewOwnScorecard: can("senior_agent_scorecard.view_own"),
+    canViewTeamScorecard: can("senior_agent_scorecard.view_team"),
+  }).defaultSeniorAgentLanding;
+  if (landing !== "/qa") return <Navigate to={landing} replace />;
+  return <QaListPage />;
+}
+
 export default function App() {
   return (
     <Routes>
@@ -146,6 +160,27 @@ export default function App() {
         />
         <Route
           path="/senior-agent-scorecard/settings"
+          element={<Navigate to="/qa/sr-agent-scorecard/settings" replace />}
+        />
+        <Route path="/qa" element={<Permit any={["qa.view_team", "qa.view_own", "qa.create", "senior_agent_scorecard.view_own"]}><QaIndexRoute /></Permit>} />
+        <Route
+          path="/qa/my-scorecard"
+          element={
+            <Permit any={["senior_agent_scorecard.view_own"]}>
+              <QaMyScorecardPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/qa/sr-agent-scorecard"
+          element={
+            <Permit any={["senior_agent_scorecard.view_team"]}>
+              <QaSrAgentScorecardPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/qa/sr-agent-scorecard/settings"
           element={
             <Permit any={["senior_agent_scorecard.configure"]}>
               <Writes>
@@ -154,7 +189,6 @@ export default function App() {
             </Permit>
           }
         />
-        <Route path="/qa" element={<Permit any={["qa.view_team", "qa.view_own", "qa.create"]}><QaListPage /></Permit>} />
         <Route path="/qa/random-audits" element={<Permit any={["qa.random_audit.view_team"]}><QaRandomAuditsPage /></Permit>} />
         <Route path="/qa/checklist-weights" element={<Permit any={["qa.rubric.configure"]}><Writes><QaChecklistWeightsPage /></Writes></Permit>} />
         <Route

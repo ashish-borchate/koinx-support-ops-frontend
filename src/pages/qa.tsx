@@ -54,6 +54,7 @@ import {
 } from "@/lib/qa-rubric";
 import { QaAppealSubmitDialog } from "@/components/qa-appeal-submit-dialog";
 import { QaWorkflowSummaryCards, useQaWorkflowSummary } from "@/components/qa-workflow-summary-cards";
+import { SrAgentLogMissedCatchDialog } from "@/components/sr-agent-log-missed-catch-dialog";
 
 type AgentDirectoryEntry = { id: string; name: string };
 
@@ -327,6 +328,17 @@ export function QaListPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <QaPerformanceHeader />
         <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto shrink-0">
+          {can("senior_agent_scorecard.configure") || can("senior_agent_scorecard.view_team") ? (
+            <Button asChild variant="outline" size="sm" className="h-8">
+              <Link to={can("senior_agent_scorecard.configure") ? "/senior-agent-scorecard/settings" : "/senior-agent-scorecard"}>
+                Sr Agent QA Metric
+              </Link>
+            </Button>
+          ) : can("senior_agent_scorecard.view_own") ? (
+            <Button asChild variant="outline" size="sm" className="h-8">
+              <Link to="/senior-agent-scorecard">My scorecard</Link>
+            </Button>
+          ) : null}
           <Select value={periodType} onValueChange={(value) => setPeriodType(value as "weekly" | "monthly")}>
             <SelectTrigger className="h-8 w-[7.5rem]" aria-label="Period type">
               <SelectValue />
@@ -794,7 +806,7 @@ export function QaDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const { canMutate, user, readOnly, effective } = useAuth();
+  const { can, canMutate, user, readOnly, effective } = useAuth();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [appealOpen, setAppealOpen] = useState(false);
@@ -908,6 +920,14 @@ export function QaDetailPage() {
         <div>
           <Button size="sm" variant="secondary" onClick={() => setAuditOpen(true)}>Audit this QA</Button>
         </div>
+      ) : null}
+      {can("senior_agent_scorecard.manage") && !readOnly && (review.qaMode ?? "agent_qa") === "agent_qa" ? (
+        <SrAgentLogMissedCatchDialog
+          qaReviewId={review.id}
+          agentId={review.agentId}
+          ticketRef={review.ticketRef}
+          reviewedAt={review.reviewedAt}
+        />
       ) : null}
       {showRandomAuditSection(review) ? (
         <RandomAuditPanel

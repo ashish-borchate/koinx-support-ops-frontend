@@ -26,6 +26,7 @@ type UserRow = {
   roleKey: string;
   roleName: string;
   title: string;
+  isSeniorAgent?: boolean;
   active: boolean;
   emailVerified?: boolean;
   createdAt?: string;
@@ -273,10 +274,14 @@ function UserDialog({ roles, person, onClose }: { roles: Role[]; person?: UserRo
   const [email, setEmail] = useState(person?.email || "");
   const [roleKey, setRoleKey] = useState(person?.roleKey || roles.find((role) => role.key === "agent")?.key || roles[0]?.key || "");
   const [active, setActive] = useState(person?.active ?? true);
+  const [isSeniorAgent, setIsSeniorAgent] = useState(Boolean(person?.isSeniorAgent));
   const save = useMutation({
     mutationFn: async () => {
       if (person) {
-        await api(`/api/users/${person.id}`, { method: "PATCH", body: JSON.stringify({ name, email, roleKey, active }) });
+        await api(`/api/users/${person.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ name, email, roleKey, active, isSeniorAgent }),
+        });
         return null;
       }
       return api<{ devInvitePath?: string; delivery?: string }>("/api/users", { method: "POST", body: JSON.stringify({ name, email, roleKey, active }) });
@@ -315,6 +320,16 @@ function UserDialog({ roles, person, onClose }: { roles: Role[]; person?: UserRo
             <input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />
             Active (uncheck to archive — they cannot sign in)
           </label>
+          {person ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isSeniorAgent}
+                onChange={(event) => setIsSeniorAgent(event.target.checked)}
+              />
+              Senior Agent scorecard subject (<code className="text-xs">isSeniorAgent</code>)
+            </label>
+          ) : null}
         </div>
         <DialogFooter><Button onClick={() => save.mutate()} disabled={save.isPending}>{person ? "Save" : "Send invitation"}</Button></DialogFooter>
       </DialogContent>

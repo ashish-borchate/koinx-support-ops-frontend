@@ -28,6 +28,8 @@ import { CoachingPage } from "@/pages/coaching";
 import { ManagementOverviewPage } from "@/pages/management-overview";
 import { SupportAnalyticsPage } from "@/pages/support-analytics";
 import { CallAnalyticsPage } from "@/pages/call-analytics";
+import { SeniorAgentScorecardPage } from "@/pages/senior-agent-scorecard";
+import { SeniorAgentScorecardSettingsPage } from "@/pages/senior-agent-scorecard-settings";
 import { SupportUpdatesPage } from "@/pages/support-updates";
 import { DeletedReportedIssuesPage, ReportedIssuesPage, ReportedIssueDetailPage } from "@/pages/reported-issues";
 import { AgentCalendarPage } from "@/pages/agent-calendar";
@@ -134,6 +136,24 @@ export default function App() {
           }
         />
         <Route path="/daily-dsat" element={<DailyDsatRoute />} />
+        <Route
+          path="/senior-agent-scorecard"
+          element={
+            <Permit any={["senior_agent_scorecard.view_own", "senior_agent_scorecard.view_team"]}>
+              <SeniorAgentScorecardPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/senior-agent-scorecard/settings"
+          element={
+            <Permit any={["senior_agent_scorecard.configure"]}>
+              <Writes>
+                <SeniorAgentScorecardSettingsPage />
+              </Writes>
+            </Permit>
+          }
+        />
         <Route path="/qa" element={<Permit any={["qa.view_team", "qa.view_own", "qa.create"]}><QaListPage /></Permit>} />
         <Route path="/qa/random-audits" element={<Permit any={["qa.random_audit.view_team"]}><QaRandomAuditsPage /></Permit>} />
         <Route path="/qa/checklist-weights" element={<Permit any={["qa.rubric.configure"]}><Writes><QaChecklistWeightsPage /></Writes></Permit>} />

@@ -1,0 +1,128 @@
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
+import { formatKpiDuration, formatKpiPercent, KpiStatusChips, type KpiStatusChip } from "@/lib/kpi-display";
+import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
+import { earnedPointsTone } from "@/lib/kpi-metric-tone";
+
+type Scorecard = {
+  compositeScore: number | null;
+  compositeDisplay: string;
+  metrics: Array<{
+    id: string;
+    label: string;
+    actualLabel: string;
+    target: number | null;
+    weight: number;
+    points: number | null;
+    pointsDisplay: string;
+  }>;
+};
+
+export type KpiLeaderboardRow = {
+  id: string;
+  agentId: string;
+  agentName: string;
+  hasKpiData: boolean;
+  ticketsHandled: { value: number | null };
+  firstResponseHours: { value: number | null };
+  averageResponseHours: { value: number | null };
+  resolutionHours: { value: number | null };
+  slaPercent: { value: number | null };
+  scorecard?: Scorecard;
+  reportingStatus?: { complete: boolean; chips: KpiStatusChip[] };
+};
+
+export function KpiAgentDrawer({
+  row,
+  rank,
+  qaScore,
+  open,
+  onOpenChange,
+}: {
+  row: KpiLeaderboardRow | null;
+  rank: number | null;
+  qaScore: number | null;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  if (!row) return null;
+  const sc = row.scorecard;
+
+  const cards: MetricBreakdownCardItem[] =
+    sc?.metrics.map((m) => {
+      const isPercent = m.id === "sla" || m.id === "csat" || m.id === "qa";
+      const targetLabel =
+        m.target == null
+          ? "not configured"
+          : isPercent
+            ? `${formatNumber(m.target, 0)}%`
+            : `≤ ${formatKpiDuration(m.target)}`;
+      return {
+        id: m.id,
+        label: m.label,
+        value: m.actualLabel,
+        targetLabel,
+        weight: m.weight,
+        pointsDisplay: m.points != null ? m.pointsDisplay : null,
+        tone: m.points != null ? earnedPointsTone(m.points, m.weight) : "neutral",
+      };
+    }) ?? [];
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className={cn(
+          HUB_DRAWER_CLASS,
+          "w-[min(100vw,60vw)] overflow-y-auto p-0 sm:max-w-[60vw]",
+        )}
+      >
+        <div className="p-6 space-y-4">
+          <SheetHeader className="text-left">
+            <SheetTitle>{row.agentName}</SheetTitle>
+            {rank != null ? <p className="text-sm text-muted-foreground">Rank #{rank} this period</p> : null}
+          </SheetHeader>
+          <div className="flex items-center gap-4">
+            <div
+              className="flex size-20 items-center justify-center rounded-full border-4 border-primary/30 text-xl font-semibold tabular-nums"
+              aria-label="Overall KPI"
+            >
+              {sc?.compositeScore != null ? formatNumber(sc.compositeScore, 1) : sc?.compositeDisplay ?? "—"}
+            </div>
+            <div className="min-w-0 flex-1">
+              {row.reportingStatus?.chips ? <KpiStatusChips chips={row.reportingStatus.chips} /> : null}
+              <p className="mt-2 text-xs text-muted-foreground">
+                {formatNumber(row.ticketsHandled.value, 0)} chats · QA {qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "No QA"}
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+            <Mini label="FRT" value={formatKpiDuration(row.firstResponseHours.value)} />
+            <Mini label="ART" value={formatKpiDuration(row.averageResponseHours?.value)} />
+            <Mini label="Resolution" value={formatKpiDuration(row.resolutionHours.value)} />
+            <Mini label="SLA" value={formatKpiPercent(row.slaPercent.value)} />
+            <Mini label="CSAT" value={sc?.metrics.find((m) => m.id === "csat")?.actualLabel ?? "No data"} />
+            <Mini label="QA" value={qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "No QA"} />
+          </div>
+          {cards.length ? (
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Earned / weight</p>
+              <MetricBreakdownCardGrid items={cards} />
+            </div>
+          ) : null}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Mini({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border bg-muted/20 px-2 py-2">
+      <p className="text-[10px] text-muted-foreground">{label}</p>
+      <p className="text-sm font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}

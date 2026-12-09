@@ -1,7 +1,13 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, MoreHorizontal, Plus, Settings } from "lucide-react";
+import { StatTile, type StatTileTone } from "@/components/design/stat-tile";
+import { KpiPeriodControl } from "@/components/kpi/kpi-period-control";
+import { KpiDataGridDialog } from "@/components/kpi/kpi-data-grid-dialog";
+import { KpiLeaderboard } from "@/components/kpi/kpi-leaderboard";
+import { KpiAgentDrawer, type KpiLeaderboardRow } from "@/components/kpi/kpi-agent-drawer";
+import { formatKpiDuration, type KpiStatusChip } from "@/lib/kpi-display";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,19 +36,17 @@ import {
 import { api, download } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
-import { compareKpiTone, earnedPointsTone, kpiToneBorder } from "@/lib/kpi-metric-tone";
+import { compareKpiTone, earnedPointsTone } from "@/lib/kpi-metric-tone";
 import {
+  addDays,
   formatDurationHours,
-  formatMonth,
   formatNumber,
-  formatWeek,
   currentWeekStart,
   monthKey,
-  recentMonths,
-  recentWeeks,
   type Metric,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { HUB_MODAL_CLASS } from "@/lib/hub-layout";
 import { KpiBreakdownDialog, type KpiBreakdownRequest } from "@/components/kpi-breakdown-dialog";
 import { KpiFreshdeskImportDialog } from "@/components/kpi-freshdesk-import-dialog";
 import { KpiDurationField } from "@/components/kpi-duration-field";
@@ -139,6 +143,20 @@ type RecordRow = {
   scheduleAdherencePercent: Metric;
   notes: string;
   scorecard?: KpiScorecard;
+  storedEntry?: {
+    ticketsHandled: number | null;
+    firstResponseHours: number | null;
+    averageResponseHours: number | null;
+    resolutionHours: number | null;
+    slaPercent: number | null;
+    csatPositiveCount: number | null;
+    csatNegativeCount: number | null;
+    csatNeutralCount: number | null;
+    recordId?: string;
+    periodStart?: string;
+    weekStart?: string;
+  };
+  reportingStatus?: { complete: boolean; chips: KpiStatusChip[] };
 };
 
 type TeamSummary = {
@@ -211,38 +229,24 @@ type SummaryMetric = {
   tone: "success" | "warning" | "critical" | "neutral";
 };
 
-const toneBorder = kpiToneBorder;
-
 function metricValue(metric: Metric | null | undefined) {
   return metric?.value ?? null;
 }
 
 const compareTone = compareKpiTone;
 
-function previewCsatFromCounts(positive: number, negative: number, neutral: number) {
-  const total = positive + negative + neutral;
-  if (total <= 0) return { total: 0, csatPercent: 0, dsatPercent: 0, zeroSurveys: true };
-  return {
-    total,
-    csatPercent: Math.round((positive / total) * 1000) / 10,
-    dsatPercent: Math.round(((negative + neutral) / total) * 1000) / 10,
-    zeroSurveys: false,
-  };
-}
-
 function csatDisplayLabel(row: RecordRow | null, team: TeamSummary | null, csat: number | null) {
-  if (row?.zeroSurveyResponses || team?.surveyTotals?.zeroSurveys) return "No survey responses";
+  if (row?.zeroSurveyResponses || team?.surveyTotals?.zeroSurveys) return "No surveys";
   if (csat == null) return "N/A";
   return `${formatNumber(csat, 1)}%`;
 }
 
-/** Prefer scorecard CSAT (live rollup / resolved counts); fall back to stored KPI row fields. */
-function agentCsatTableCell(row: KpiDisplayRow): string {
-  const scored = row.scorecard?.metrics.find((m) => m.id === "csat");
-  if (scored?.actualLabel === "No survey responses") return "—";
-  if (scored?.actual != null) return `${formatNumber(scored.actual, 1)}%`;
-  if (!row.hasKpiData || row.csatPercent.value == null) return "—";
-  return `${formatNumber(row.csatPercent.value, 1)}%`;
+function summaryToneToStat(tone: SummaryMetric["tone"]): StatTileTone {
+  if (tone === "success") return "success";
+  if (tone === "warning") return "warning";
+  if (tone === "critical") return "critical";
+  if (tone === "neutral") return "muted";
+  return "default";
 }
 
 const SUMMARY_SCORECARD_IDS = ["frt", "avgResponse", "resolution", "sla", "csat", "qa"] as const;
@@ -342,7 +346,7 @@ function buildSummaryMetrics(
     {
       id: "frt",
       label: "First Response Time",
-      value: formatDurationHours(frt),
+      value: formatKpiDuration(frt),
       target: summaryTargetLabel(scoringConfig, "frt"),
       tone: toneFor("frt", frt, "lte"),
       weightLine: "",
@@ -354,8 +358,8 @@ function buildSummaryMetrics(
         teamOverview && art == null
           ? "Not recorded"
           : teamOverview && art != null
-            ? formatDurationHours(art)
-            : formatDurationHours(art),
+            ? formatKpiDuration(art)
+            : formatKpiDuration(art),
       target: summaryTargetLabel(scoringConfig, "avgResponse"),
       tone: teamOverview && art == null ? "neutral" : toneFor("avgResponse", art, "lte"),
       weightLine: "",
@@ -363,7 +367,7 @@ function buildSummaryMetrics(
     {
       id: "resolution",
       label: "Resolution Time",
-      value: formatDurationHours(res),
+      value: formatKpiDuration(res),
       target: summaryTargetLabel(scoringConfig, "resolution"),
       tone: toneFor("resolution", res, "lte"),
       weightLine: "",
@@ -389,7 +393,7 @@ function buildSummaryMetrics(
       label: "QA",
       value:
         qaCount === 0 && (record != null || options?.agentId != null || teamOverview)
-          ? "No QA evaluations"
+          ? "No QA"
           : qa == null
             ? "N/A"
             : `${formatNumber(qa, 1)}/100`,
@@ -454,36 +458,6 @@ function buildKpiDisplayRows(agents: AgentDirectoryEntry[], records: RecordRow[]
       notes: "",
     };
   });
-}
-
-function agentStatus(
-  row: KpiDisplayRow,
-  scoringConfig: KpiScoringConfig,
-  periodType: "weekly" | "monthly",
-) {
-  if (!row.hasKpiData) {
-    return {
-      label: periodType === "monthly" ? "Monthly data not entered" : "Weekly data not entered",
-      className: "text-muted-foreground",
-    };
-  }
-  const slaGoal = configuredTargetValue(scoringConfig, "sla") ?? null;
-  const csatGoal = configuredTargetValue(scoringConfig, "csat") ?? null;
-  if (row.legacyPercentOnly) {
-    return { label: "Legacy CSAT % only", className: "text-muted-foreground" };
-  }
-  if (!row.reportingComplete) {
-    return { label: "Incomplete", className: "text-amber-800 dark:text-amber-200" };
-  }
-  const sla = row.slaPercent.value;
-  const csat =
-    row.scorecard?.metrics.find((m) => m.id === "csat")?.actual ?? row.csatPercent.value;
-  if (sla == null && csat == null) return { label: "Complete", className: "text-muted-foreground" };
-  const needs =
-    (sla != null && slaGoal != null && sla < slaGoal) || (csat != null && csatGoal != null && csat < csatGoal);
-  return needs
-    ? { label: "Complete · Needs attention", className: "text-amber-800 dark:text-amber-200" }
-    : { label: "Complete", className: "text-emerald-800 dark:text-emerald-200" };
 }
 
 function totalChats(records: RecordRow[]) {
@@ -612,16 +586,9 @@ export function KpiPage() {
       setAgentFilter(agentParam);
     }
   }, [searchParams, showAgentFilter]);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const [addPrefillAgentId, setAddPrefillAgentId] = useState<string | null>(null);
-  const [editPrefill, setEditPrefill] = useState<{
-    periodType: "weekly" | "monthly";
-    week: string;
-    month: string;
-    agentId: string;
-  } | null>(null);
+  const [drawerRow, setDrawerRow] = useState<KpiLeaderboardRow | null>(null);
+  const [dataGridOpen, setDataGridOpen] = useState(false);
+  const [dataGridImport, setDataGridImport] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [breakdownRequest, setBreakdownRequest] = useState<KpiBreakdownRequest | null>(null);
@@ -640,37 +607,9 @@ export function KpiPage() {
     setBreakdownOpen(true);
   };
 
-  const openOverallBreakdown = (agentId: string) => {
-    setBreakdownRequest({
-      periodType,
-      week,
-      month,
-      scope: "agent",
-      metric: "overall",
-      agentId,
-    });
-    setBreakdownOpen(true);
-  };
-
-  const openAddKpi = (prefillAgentId?: string) => {
-    setAddPrefillAgentId(prefillAgentId ?? null);
-    setAddOpen(true);
-  };
-
-  const openEditKpi = (prefill?: {
-    periodType?: "weekly" | "monthly";
-    week?: string;
-    month?: string;
-    agentId?: string;
-  }) => {
-    setAddOpen(false);
-    setEditPrefill({
-      periodType: prefill?.periodType ?? periodType,
-      week: prefill?.week ?? week,
-      month: prefill?.month ?? month,
-      agentId: prefill?.agentId ?? "",
-    });
-    setEditOpen(true);
+  const openAddKpi = () => {
+    setDataGridImport(false);
+    setDataGridOpen(true);
   };
 
   const query = useQuery({
@@ -756,6 +695,92 @@ export function KpiPage() {
     return rows.filter((row) => row.agentId === agentFilter);
   }, [agentFilter, agents, periodSynced, query.data, teamView]);
 
+  const drawerRank = useMemo(() => {
+    if (!drawerRow) return null;
+    const sorted = [...displayRows].sort(
+      (a, b) => (b.scorecard?.compositeScore ?? -1) - (a.scorecard?.compositeScore ?? -1),
+    );
+    const idx = sorted.findIndex((r) => r.agentId === drawerRow.agentId);
+    return idx >= 0 ? idx + 1 : null;
+  }, [displayRows, drawerRow]);
+
+  const sparkWeeks = useMemo(
+    () =>
+      periodType === "weekly"
+        ? Array.from({ length: 8 }, (_, i) => addDays(week, -7 * (7 - i)))
+        : [],
+    [periodType, week],
+  );
+
+  type KpiPeriodPayload = {
+    teamSummary: TeamSummary | null;
+    records: RecordRow[];
+    scorecardsByAgent?: Record<string, KpiScorecard>;
+  };
+
+  const sparkQueries = useQueries({
+    queries: sparkWeeks.map((w) => ({
+      queryKey: ["kpi", "spark", w, agentFilter],
+      queryFn: () => {
+        const params = new URLSearchParams({ periodType: "weekly", week: w });
+        return api<KpiPeriodPayload>(`/api/kpi?${params.toString()}`);
+      },
+      staleTime: STALE.catalog,
+      enabled: periodSynced && periodType === "weekly" && Boolean(query.data),
+    })),
+  });
+
+  const sparkByMetric = useMemo(() => {
+    const out: Record<string, number[]> = {};
+    const ids = ["frt", "avgResponse", "resolution", "sla", "csat", "qa"] as const;
+    for (const id of ids) out[id] = [];
+    for (const q of sparkQueries) {
+      const data = q.data;
+      if (!data) continue;
+      const record = agentFilter !== "all" ? data.records.find((r) => r.agentId === agentFilter) : null;
+      const team = data.teamSummary;
+      const push = (id: (typeof ids)[number], value: number | null) => {
+        out[id]!.push(value != null && Number.isFinite(value) ? value : 0);
+      };
+      if (agentFilter === "all") {
+        push("frt", team?.firstResponseHours?.value ?? null);
+        push("avgResponse", team?.averageResponseHours?.value ?? null);
+        push("resolution", team?.resolutionHours?.value ?? null);
+        push("sla", team?.slaPercent?.value ?? null);
+        push("csat", team?.csatPercent?.value ?? null);
+        push("qa", null);
+      } else if (record) {
+        push("frt", record.firstResponseHours?.value ?? null);
+        push("avgResponse", record.averageResponseHours?.value ?? null);
+        push("resolution", record.resolutionHours?.value ?? null);
+        push("sla", record.slaPercent?.value ?? null);
+        push("csat", record.csatPercent?.value ?? null);
+        const sc = data.scorecardsByAgent?.[agentFilter];
+        const qaMetric = sc?.metrics.find((m) => m.id === "qa");
+        const qaPts = qaMetric?.points;
+        push("qa", qaPts != null ? qaPts : null);
+      } else {
+        for (const id of ids) push(id, null);
+      }
+    }
+    return out;
+  }, [agentFilter, sparkQueries]);
+
+  const sparkDeltaByMetric = useMemo(() => {
+    const delta: Record<string, number | null> = {};
+    for (const [id, series] of Object.entries(sparkByMetric)) {
+      if (series.length < 2) {
+        delta[id] = null;
+        continue;
+      }
+      const cur = series[series.length - 1]!;
+      const prev = series[series.length - 2]!;
+      if (prev === 0) delta[id] = cur === 0 ? 0 : 100;
+      else delta[id] = ((cur - prev) / Math.abs(prev)) * 100;
+    }
+    return delta;
+  }, [sparkByMetric]);
+
   const showAgentKpiEmpty =
     showAgentFilter &&
     agentFilter !== "all" &&
@@ -764,40 +789,16 @@ export function KpiPage() {
     !query.data.records.some((row) => row.agentId === agentFilter) &&
     (query.data.qaByAgentCounts?.[agentFilter] ?? 0) === 0;
 
-  const periodToolbar = (
+  const filterRow = (
     <div className="flex flex-wrap items-center gap-2">
-      <Select value={periodType} onValueChange={(value) => setPeriodType(value as "weekly" | "monthly")}>
-        <SelectTrigger className="h-9 w-[7.5rem] bg-card" aria-label="Period type">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="weekly">Weekly</SelectItem>
-          <SelectItem value="monthly">Monthly</SelectItem>
-        </SelectContent>
-      </Select>
-      {periodType === "weekly" ? (
-        <Select value={week} onValueChange={setWeek}>
-          <SelectTrigger className="h-9 w-[11rem] bg-card" aria-label="Reporting period">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[...recentWeeks()].reverse().map((item) => (
-              <SelectItem key={item} value={item}>{formatWeek(item)}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <Select value={month} onValueChange={setMonth}>
-          <SelectTrigger className="h-9 w-[11rem] bg-card" aria-label="Reporting month">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[...recentMonths()].reverse().map((item) => (
-              <SelectItem key={item} value={item}>{formatMonth(item)}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
+      <KpiPeriodControl
+        periodType={periodType}
+        onPeriodTypeChange={setPeriodType}
+        week={week}
+        onWeekChange={setWeek}
+        month={month}
+        onMonthChange={setMonth}
+      />
       {showAgentFilter ? (
         <Select value={agentFilter} onValueChange={setAgentFilter}>
           <SelectTrigger className="h-9 w-[10rem] bg-card" aria-label="Agent filter">
@@ -814,24 +815,32 @@ export function KpiPage() {
       {periodType === "weekly" && canViewTeamAggregate && periodSynced && query.data ? (
         <WeeklyTeamArtPill week={week} record={query.data.weeklyTeamArt} canEdit={canMutate("kpi.edit")} />
       ) : null}
+      {query.data?.partial ? (
+        <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:text-sky-200">Live</span>
+      ) : null}
     </div>
   );
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
       {canMutate("kpi.edit") ? (
-        <>
-          <Button size="sm" className="h-9" onClick={() => setImportOpen(true)}>
-            Import Freshdesk PDF
-          </Button>
-          <Button size="sm" className="h-9 gap-1.5" onClick={() => openAddKpi()}>
+        <div className="flex">
+          <Button size="sm" className="h-9 gap-1.5 rounded-r-none" onClick={() => { setDataGridImport(false); setDataGridOpen(true); }}>
             <Plus className="size-4" />
-            Add KPI Data
+            Add data
           </Button>
-          <Button size="sm" className="h-9" onClick={() => openEditKpi()}>
-            Edit KPI Data
-          </Button>
-        </>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" className="h-9 rounded-l-none border-l border-primary-foreground/20 px-2">
+                <ChevronDown className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => { setDataGridImport(false); setDataGridOpen(true); }}>Add / edit KPI data</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setImportOpen(true)}>Import Freshdesk PDF</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       ) : null}
       {canMutate("kpi.manage_goals") ? (
         <Button size="sm" variant="outline" className="h-9 w-9 px-0" aria-label="KPI settings" onClick={() => setSettingsOpen(true)}>
@@ -863,13 +872,8 @@ export function KpiPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="KPI Performance"
-        description=""
-        className="mb-2 gap-3 sm:items-start"
-        secondaryAction={periodToolbar}
-        action={headerActions}
-      />
+      <PageHeader title="KPI Performance" description="" className="mb-2 gap-2" action={headerActions} />
+      {filterRow}
 
       {showPeriodLoading ? <LoadingBlock page label="Loading KPI data…" /> : null}
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
@@ -877,81 +881,46 @@ export function KpiPage() {
       {query.data && periodSynced ? (
         <DataRefreshShell refreshing={kpiRefreshing} label="Updating KPI data…" banner bannerLabel="Refreshing KPI data — please wait…">
         <>
-          {periodType === "weekly" ? (
-            <p className="text-xs text-muted-foreground">
-              Weekly agent performance across support and quality metrics.
-              {query.data.scoringConfig?.configurationLabel ? (
-                <>
-                  <br />
-                  Scoring Targets configuration: {query.data.scoringConfig.configurationLabel}
-                  {query.data.partial ? (
-                    <> | This week is still open. Numbers may change until the week closes.</>
-                  ) : null}
-                </>
-              ) : null}
-            </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Monthly agent performance from independently entered calendar-month KPI records.
-              {query.data.scoringConfig?.configurationLabel ? (
-                <>
-                  <br />
-                  Scoring Targets configuration: {query.data.scoringConfig.configurationLabel}
-                  {query.data.partial ? (
-                    <> | This calendar month is still in progress. Enter monthly Freshdesk metrics when available.</>
-                  ) : null}
-                </>
-              ) : null}
-            </p>
-          )}
+          {query.data.scoringConfig?.configurationLabel ? (
+            <p className="text-xs text-muted-foreground">Scoring: {query.data.scoringConfig.configurationLabel}</p>
+          ) : null}
 
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
-            {summaryMetrics.map((metric) => (
-              <button
-                type="button"
-                key={metric.id}
-                onClick={() => openMetricBreakdown(metric.id)}
-                className={cn(
-                  "flex min-h-[7.25rem] flex-col rounded-lg border px-3 py-3 text-left shadow-[var(--shadow-card)] transition-colors",
-                  "cursor-pointer hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                  toneBorder[metric.tone],
-                )}
-              >
-                <p className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{metric.label}</p>
-                <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight text-foreground">{metric.value}</p>
-                <div className="mt-auto pt-2">
-                  <p className="text-[11px] leading-snug text-muted-foreground">{metric.target}</p>
-                  <div className="my-2 border-t border-border/40" aria-hidden />
-                  <p className="text-[11px] tabular-nums text-muted-foreground">{metric.weightLine}</p>
-                </div>
-              </button>
-            ))}
+            {summaryMetrics.map((metric) => {
+              const delta = sparkDeltaByMetric[metric.id];
+              const deltaPill =
+                periodType === "weekly" && delta != null && Number.isFinite(delta) ? (
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums",
+                      delta >= 0 ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200" : "bg-rose-500/15 text-rose-800 dark:text-rose-200",
+                    )}
+                  >
+                    {delta >= 0 ? "+" : ""}
+                    {formatNumber(delta, 0)}% vs last wk
+                  </span>
+                ) : null;
+              const series = sparkByMetric[metric.id];
+              const progress =
+                metric.tone === "success" ? 1 : metric.tone === "warning" ? 0.65 : metric.tone === "critical" ? 0.35 : null;
+              return (
+                <StatTile
+                  key={metric.id}
+                  label={metric.label}
+                  value={metric.value}
+                  target={metric.target}
+                  weightChip={metric.weightLine.replace(/^Weight\s/, "Wt ")}
+                  tone={summaryToneToStat(metric.tone)}
+                  progress={progress}
+                  deltaPill={deltaPill}
+                  sparkline={series && series.length > 1 ? series : undefined}
+                  onClick={() => openMetricBreakdown(metric.id)}
+                />
+              );
+            })}
           </div>
 
-          {activeScorecard && agentFilter !== "all" ? (
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const id = agentFilter !== "all" ? agentFilter : selectedRecord?.agentId ?? query.data?.records[0]?.agentId;
-                  if (id) openOverallBreakdown(id);
-                }}
-                className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border border-border/60 bg-card px-4 py-3 text-left shadow-[var(--shadow-card)] transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-3"
-              >
-                <p className="text-sm font-medium text-muted-foreground">Overall KPI score</p>
-                <p className="text-center text-xs font-medium text-primary">Click for detailed view</p>
-                <p className="text-right text-2xl font-semibold tabular-nums tracking-tight">{activeScorecard.compositeDisplay}</p>
-              </button>
-              {activeScorecard.statusMessage ? (
-                <p className="text-xs text-muted-foreground">{activeScorecard.statusMessage}</p>
-              ) : null}
-              {!selectedRecord && (query.data.qaByAgentCounts?.[agentFilter] ?? 0) > 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Freshdesk KPI metrics are not entered for this period. QA is included from Agent QA reviews.
-                </p>
-              ) : null}
-            </div>
-          ) : canViewTeamAggregate && agentFilter === "all" ? (
+          {canViewTeamAggregate && agentFilter === "all" ? (
             <p className="rounded-md border border-dashed border-border/60 px-3 py-2 text-xs text-muted-foreground">
               Select an agent to view an individual overall KPI score. Team composite scores are not shown.
             </p>
@@ -974,21 +943,16 @@ export function KpiPage() {
                     }
                   />
                   {canMutate("kpi.edit") ? (
-                    <Button size="sm" onClick={() => openAddKpi(agentFilter)}>Add KPI data</Button>
+                    <Button size="sm" onClick={() => openAddKpi()}>Add KPI data</Button>
                   ) : null}
                 </div>
               ) : (
-                <AgentPerformanceSection
+                <KpiLeaderboard
                   rows={displayRows}
-                  periodType={periodType}
-                  scoringConfig={query.data.scoringConfig}
                   qaByAgent={query.data.qaByAgent}
+                  scoringConfig={query.data.scoringConfig}
                   workloadLabel={workloadLabel}
-                  expandedId={expandedId}
-                  canAddKpi={canMutate("kpi.edit")}
-                  onAddKpi={openAddKpi}
-                  onToggle={(id) => setExpandedId((current) => (current === id ? null : id))}
-                  onOverallClick={openOverallBreakdown}
+                  onRowClick={(row) => setDrawerRow(row)}
                 />
               )}
             </>
@@ -1023,39 +987,22 @@ export function KpiPage() {
         </DataRefreshShell>
       ) : null}
 
-      {addOpen && query.data ? (
-        <KpiDataEntryDialog
-          mode="add"
-          periodType={periodType}
-          week={week}
-          month={month}
-          agents={agents}
-          initialAgentId={addPrefillAgentId}
-          onClose={() => {
-            setAddOpen(false);
-            setAddPrefillAgentId(null);
-          }}
-          onSwitchToEdit={(prefill) => {
-            setAddOpen(false);
-            setAddPrefillAgentId(null);
-            openEditKpi(prefill);
-          }}
-        />
-      ) : null}
-      {editOpen && query.data ? (
-        <KpiDataEntryDialog
-          mode="edit"
-          periodType={editPrefill?.periodType ?? periodType}
-          week={editPrefill?.week ?? week}
-          month={editPrefill?.month ?? month}
-          agents={agents}
-          initialAgentId={editPrefill?.agentId ?? null}
-          onClose={() => {
-            setEditOpen(false);
-            setEditPrefill(null);
-          }}
-        />
-      ) : null}
+      <KpiDataGridDialog
+        open={dataGridOpen}
+        onOpenChange={setDataGridOpen}
+        periodType={periodType}
+        week={week}
+        month={month}
+        agents={agents}
+        initialImport={dataGridImport}
+      />
+      <KpiAgentDrawer
+        row={drawerRow}
+        rank={drawerRank}
+        qaScore={drawerRow ? query.data?.qaByAgent[drawerRow.agentId] ?? null : null}
+        open={Boolean(drawerRow)}
+        onOpenChange={(o) => !o && setDrawerRow(null)}
+      />
       {settingsOpen ? <KpiSettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
       <KpiBreakdownDialog
         request={breakdownRequest}
@@ -1067,193 +1014,6 @@ export function KpiPage() {
       />
       <KpiFreshdeskImportDialog open={importOpen} onOpenChange={setImportOpen} agents={agents} />
     </div>
-  );
-}
-
-function AgentPerformanceSection({
-  rows,
-  periodType,
-  scoringConfig,
-  qaByAgent,
-  workloadLabel,
-  expandedId,
-  canAddKpi,
-  onAddKpi,
-  onToggle,
-  onOverallClick,
-}: {
-  rows: KpiDisplayRow[];
-  periodType: "weekly" | "monthly";
-  scoringConfig: KpiScoringConfig;
-  qaByAgent: Record<string, number>;
-  workloadLabel: string | null;
-  expandedId: string | null;
-  canAddKpi: boolean;
-  onAddKpi: (agentId: string) => void;
-  onToggle: (id: string) => void;
-  onOverallClick: (agentId: string) => void;
-}) {
-  return (
-    <section>
-      <SectionHeader
-        title="Agent performance"
-        action={workloadLabel ? <span className="text-xs text-muted-foreground">{workloadLabel}</span> : null}
-      />
-      <DataTableShell className="hidden md:block overflow-x-auto">
-        <table className="w-full min-w-[56rem] table-fixed text-sm">
-          <colgroup>
-            <col className="w-[19%]" />
-            <col className="w-[11%]" />
-            <col className="w-[9%]" />
-            <col className="w-[9%]" />
-            <col className="w-[9%]" />
-            <col className="w-[9%]" />
-            <col className="w-[11%]" />
-            <col className="w-[14%]" />
-            <col className="w-[5%]" />
-          </colgroup>
-          <thead className="border-b border-border/60 bg-muted/20 text-left text-xs text-muted-foreground">
-            <tr>
-              <th className="px-4 py-3 font-medium">Agent</th>
-              <th className="px-4 py-3 font-medium text-right">Overall KPI</th>
-              <th className="px-4 py-3 font-medium text-right">Chats</th>
-              <th className="px-4 py-3 font-medium text-right">CSAT</th>
-              <th className="px-4 py-3 font-medium text-right">QA</th>
-              <th className="px-4 py-3 font-medium text-right">ART</th>
-              <th className="px-4 py-3 font-medium text-right">Avg resolution</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-3 py-3 font-medium" aria-label="Expand" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="px-3 py-6 text-center text-muted-foreground">
-                  {periodType === "monthly" ? "No active agents to display." : "No active agents to display."}
-                </td>
-              </tr>
-            ) : null}
-            {rows.map((row) => {
-              const status = agentStatus(row, scoringConfig, periodType);
-              const expanded = expandedId === row.id;
-              const qaScore = qaByAgent[row.agentId];
-              return (
-                <Fragment key={row.id}>
-                  <tr
-                    className="border-t border-border/50 hover:bg-muted/25 cursor-pointer"
-                    onClick={() => onToggle(row.id)}
-                  >
-                    <td className="whitespace-nowrap px-4 py-2.5 font-medium text-foreground">{row.agentName}</td>
-                    <td className="px-4 py-2.5 text-right">
-                      {row.scorecard?.compositeScore != null ? (
-                        <button
-                          type="button"
-                          className="inline-flex rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums text-primary hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOverallClick(row.agentId);
-                          }}
-                        >
-                          {formatNumber(row.scorecard.compositeScore, 1)}/100
-                        </button>
-                      ) : (
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                          {row.hasKpiData ? row.scorecard?.compositeDisplay ?? "N/A" : "—"}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
-                      {row.hasKpiData ? formatNumber(row.ticketsHandled.value, 0) : "—"}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
-                      {agentCsatTableCell(row)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
-                      {qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "—"}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
-                      {row.hasKpiData ? formatDurationHours(row.averageResponseHours?.value) : "—"}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-foreground">
-                      {row.hasKpiData ? formatDurationHours(row.resolutionHours.value) : "—"}
-                    </td>
-                    <td className={cn("px-4 py-2.5 text-xs font-medium", status.className)}>{status.label}</td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground"
-                        aria-hidden
-                      >
-                        <ChevronDown className={cn("size-4 motion-safe:transition-transform", expanded && "rotate-180")} />
-                      </span>
-                    </td>
-                  </tr>
-                  <tr className="border-t border-border/40 bg-muted/20">
-                    <td colSpan={9} className="p-0">
-                      <div
-                        className={cn(
-                          "grid motion-safe:transition-[grid-template-rows] motion-safe:duration-200",
-                          expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-                        )}
-                      >
-                        <div className="overflow-hidden">
-                          <AgentBreakdown
-                            row={row}
-                            scoringConfig={scoringConfig}
-                            qaScore={qaScore ?? null}
-                            canAddKpi={canAddKpi}
-                            onAddKpi={() => onAddKpi(row.agentId)}
-                            className="px-3 py-3"
-                          />
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </DataTableShell>
-
-      <div className="space-y-2 md:hidden">
-        {rows.map((row) => {
-          const status = agentStatus(row, scoringConfig, periodType);
-          const expanded = expandedId === row.id;
-          return (
-            <article key={row.id} className="rounded-lg border border-border/60 bg-card shadow-[var(--shadow-card)]">
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
-                onClick={() => onToggle(row.id)}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-foreground">{row.agentName}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {row.hasKpiData
-                      ? `${formatNumber(row.ticketsHandled.value, 0)} chats · CSAT ${agentCsatTableCell(row).replace("—", "N/A")} · QA ${qaByAgent[row.agentId] != null ? formatNumber(qaByAgent[row.agentId], 1) : "N/A"}`
-                      : "No KPI data entered"}
-                  </p>
-                </div>
-                <span className={cn("text-xs font-medium", status.className)}>{status.label}</span>
-                <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground motion-safe:transition-transform", expanded && "rotate-180")} />
-              </button>
-              <div className={cn("grid motion-safe:transition-[grid-template-rows] motion-safe:duration-200", expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-                <div className="overflow-hidden">
-                  <AgentBreakdown
-                    row={row}
-                    scoringConfig={scoringConfig}
-                    qaScore={qaByAgent[row.agentId] ?? null}
-                    canAddKpi={canAddKpi}
-                    onAddKpi={() => onAddKpi(row.agentId)}
-                    className="border-t border-border/50 px-3 py-3"
-                  />
-                </div>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </section>
   );
 }
 
@@ -1369,522 +1129,6 @@ function AgentBreakdown({
         </p>
       ) : null}
     </div>
-  );
-}
-
-function findKpiRecordForPeriod(
-  records: RecordRow[],
-  agentId: string,
-  periodType: "weekly" | "monthly",
-  week: string,
-  month: string,
-) {
-  return records.find((row) => {
-    if (row.agentId !== agentId) return false;
-    if (periodType === "weekly") return (row.periodType || "weekly") === "weekly" && row.weekStart === week;
-    return row.periodType === "monthly" && (row.periodStart ?? "").startsWith(month);
-  });
-}
-
-function applyRecordToKpiForm(
-  match: RecordRow | undefined,
-  setters: {
-    setTickets: (v: string) => void;
-    setFrtHours: (v: string) => void;
-    setArtHours: (v: string) => void;
-    setResolutionHours: (v: string) => void;
-    setSla: (v: string) => void;
-    setCsatPositive: (v: string) => void;
-    setCsatNegative: (v: string) => void;
-    setCsatNeutral: (v: string) => void;
-  },
-) {
-  if (!match) {
-    setters.setTickets("");
-    setters.setFrtHours("");
-    setters.setArtHours("");
-    setters.setResolutionHours("");
-    setters.setSla("");
-    setters.setCsatPositive("");
-    setters.setCsatNegative("");
-    setters.setCsatNeutral("");
-    return;
-  }
-  setters.setTickets(match.ticketsHandled.value != null ? String(match.ticketsHandled.value) : "");
-  setters.setFrtHours(match.firstResponseHours.value != null ? String(match.firstResponseHours.value) : "");
-  setters.setArtHours(match.averageResponseHours?.value != null ? String(match.averageResponseHours.value) : "");
-  setters.setResolutionHours(match.resolutionHours.value != null ? String(match.resolutionHours.value) : "");
-  setters.setSla(match.slaPercent.value != null ? String(match.slaPercent.value) : "");
-  if (match.csatInputMode === "survey_counts") {
-    setters.setCsatPositive(match.csatPositiveCount?.value != null ? String(match.csatPositiveCount.value) : "");
-    setters.setCsatNegative(match.csatNegativeCount?.value != null ? String(match.csatNegativeCount.value) : "");
-    setters.setCsatNeutral(match.csatNeutralCount?.value != null ? String(match.csatNeutralCount.value) : "");
-  } else {
-    setters.setCsatPositive("");
-    setters.setCsatNegative("");
-    setters.setCsatNeutral("");
-  }
-}
-
-function KpiDataEntryDialog({
-  mode,
-  periodType: dashboardPeriodType,
-  week: dashboardWeek,
-  month: dashboardMonth,
-  agents,
-  initialAgentId,
-  onClose,
-  onSwitchToEdit,
-}: {
-  mode: "add" | "edit";
-  periodType: "weekly" | "monthly";
-  week: string;
-  month: string;
-  agents: AgentDirectoryEntry[];
-  initialAgentId?: string | null;
-  onClose: () => void;
-  onSwitchToEdit?: (prefill: { periodType: "weekly" | "monthly"; week: string; month: string; agentId: string }) => void;
-}) {
-  const client = useQueryClient();
-  const [periodType, setPeriodType] = useState(dashboardPeriodType);
-  const [week, setWeek] = useState(dashboardWeek);
-  const [month, setMonth] = useState(dashboardMonth);
-  const editStartsOnForm = mode === "edit" && Boolean(initialAgentId);
-  const [editStep, setEditStep] = useState<"choose-agent" | "form">(editStartsOnForm ? "form" : "choose-agent");
-  const [agentId, setAgentId] = useState(() =>
-    mode === "edit" ? initialAgentId || "" : initialAgentId || agents[0]?.id || "",
-  );
-
-  useEffect(() => {
-    if (mode !== "edit") return;
-    if (initialAgentId) {
-      setAgentId(initialAgentId);
-      setEditStep("form");
-    } else {
-      setAgentId("");
-      setEditStep("choose-agent");
-    }
-  }, [initialAgentId, mode]);
-  useEffect(() => {
-    setPeriodType(dashboardPeriodType);
-    setWeek(dashboardWeek);
-    setMonth(dashboardMonth);
-  }, [dashboardPeriodType, dashboardWeek, dashboardMonth]);
-  const [tickets, setTickets] = useState("");
-  const [frtHours, setFrtHours] = useState("");
-  const [artHours, setArtHours] = useState("");
-  const [resolutionHours, setResolutionHours] = useState("");
-  const [sla, setSla] = useState("");
-  const [csatPositive, setCsatPositive] = useState("");
-  const [csatNegative, setCsatNegative] = useState("");
-  const [csatNeutral, setCsatNeutral] = useState("");
-  const [formError, setFormError] = useState("");
-
-  const periodRecordsQuery = useQuery({
-    queryKey: ["kpi", "entry-form", periodType, week, month],
-    queryFn: () => {
-      const params = new URLSearchParams({ periodType });
-      if (periodType === "monthly") params.set("month", month);
-      else params.set("week", week);
-      return api<KpiPayload>(`/api/kpi?${params.toString()}`);
-    },
-  });
-  const records = periodRecordsQuery.data?.records ?? [];
-
-  const agentOptions = useMemo(() => agents, [agents]);
-
-  const existingRecord = useMemo(
-    () => findKpiRecordForPeriod(records, agentId, periodType, week, month),
-    [agentId, month, periodType, records, week],
-  );
-
-  const periodLabel = periodType === "weekly" ? formatWeek(week) : formatMonth(month);
-  const agentLockedForEdit = mode === "edit" && editStep === "form";
-  const kpiSelectEmphasis = "border-ring ring-3 ring-ring/50";
-  const showEditMetrics = mode === "add" || editStep === "form";
-
-  useEffect(() => {
-    const setters = {
-      setTickets,
-      setFrtHours,
-      setArtHours,
-      setResolutionHours,
-      setSla,
-      setCsatPositive,
-      setCsatNegative,
-      setCsatNeutral,
-    };
-    if (mode === "add") {
-      applyRecordToKpiForm(undefined, setters);
-    } else {
-      applyRecordToKpiForm(existingRecord, setters);
-    }
-    setFormError("");
-  }, [agentId, existingRecord, mode, month, periodType, week]);
-
-  const surveyPreview = useMemo(() => {
-    const pos = csatPositive === "" ? null : Number(csatPositive);
-    const neg = csatNegative === "" ? null : Number(csatNegative);
-    const neu = csatNeutral === "" ? null : Number(csatNeutral);
-    if (pos == null || neg == null || neu == null) return null;
-    if (![pos, neg, neu].every((n) => Number.isInteger(n) && n >= 0)) return null;
-    return previewCsatFromCounts(pos, neg, neu);
-  }, [csatPositive, csatNegative, csatNeutral]);
-
-  function parseEntryPayload() {
-    const required = [
-      { label: "Tickets handled", raw: tickets },
-      { label: "First response time", raw: frtHours },
-      { label: "Average response time", raw: artHours },
-      { label: "Resolution time", raw: resolutionHours },
-      { label: "SLA compliance", raw: sla },
-      { label: "Positive responses", raw: csatPositive },
-      { label: "Negative responses", raw: csatNegative },
-      { label: "Neutral responses", raw: csatNeutral },
-    ];
-    for (const field of required) {
-      if (field.raw.trim() === "") throw new Error(`${field.label} is required.`);
-    }
-    const ticketsHandled = Number(tickets);
-    const firstResponseHours = Number(frtHours);
-    const averageResponseHours = Number(artHours);
-    const resolutionHoursVal = Number(resolutionHours);
-    const slaPercent = Number(sla);
-    const csatPositiveCount = Number(csatPositive);
-    const csatNegativeCount = Number(csatNegative);
-    const csatNeutralCount = Number(csatNeutral);
-    const intFields = [
-      ["Tickets handled", ticketsHandled],
-      ["Positive responses", csatPositiveCount],
-      ["Negative responses", csatNegativeCount],
-      ["Neutral responses", csatNeutralCount],
-    ] as const;
-    for (const [label, value] of intFields) {
-      if (!Number.isInteger(value) || value < 0) throw new Error(`${label} must be a whole number ≥ 0.`);
-    }
-    const numFields = [
-      ["First response time", firstResponseHours],
-      ["Average response time", averageResponseHours],
-      ["Resolution time", resolutionHoursVal],
-    ] as const;
-    for (const [label, value] of numFields) {
-      if (Number.isNaN(value) || value < 0) throw new Error(`${label} must be a number ≥ 0.`);
-    }
-    if (Number.isNaN(slaPercent) || slaPercent < 0 || slaPercent > 100) {
-      throw new Error("SLA compliance must be between 0 and 100.");
-    }
-    return {
-      ticketsHandled,
-      firstResponseHours,
-      averageResponseHours,
-      resolutionHours: resolutionHoursVal,
-      slaPercent,
-      csatPositiveCount,
-      csatNegativeCount,
-      csatNeutralCount,
-    };
-  }
-
-  const duplicateForAdd = mode === "add" && Boolean(existingRecord);
-  const missingForEdit = mode === "edit" && agentId && !periodRecordsQuery.isLoading && !existingRecord;
-
-  const save = useMutation({
-    mutationFn: () => {
-      const metrics = parseEntryPayload();
-      if (mode === "add") {
-        const body: Record<string, unknown> = { agentId, periodType, ...metrics };
-        if (periodType === "weekly") body.weekStart = week;
-        else body.month = month;
-        return api("/api/kpi/entries", { method: "POST", body: JSON.stringify(body) });
-      }
-      if (!existingRecord?.id) throw new Error("No KPI record to update for this agent and period.");
-      return api(`/api/kpi/${existingRecord.id}`, {
-        method: "PUT",
-        body: JSON.stringify({ entry: metrics }),
-      });
-    },
-    onSuccess: () => {
-      toast.success(mode === "add" ? "KPI data added" : "KPI data updated");
-      void client.invalidateQueries({ queryKey: ["kpi"] });
-      void client.invalidateQueries({ queryKey: ["dashboard"] });
-      onClose();
-    },
-    onError: (error) => toast.error(error.message),
-  });
-
-  function continueEditAfterAgentPick() {
-    if (!agentId) {
-      toast.error("Select an agent");
-      return;
-    }
-    if (periodRecordsQuery.isLoading) return;
-    if (!existingRecord) {
-      toast.error(`No KPI data for this agent in ${periodLabel}. Use Add KPI Data to create a new record.`);
-      return;
-    }
-    setFormError("");
-    setEditStep("form");
-  }
-
-  function submitEntry() {
-    if (!agentId) {
-      toast.error("Select an agent");
-      return;
-    }
-    if (duplicateForAdd) return;
-    if (missingForEdit) {
-      toast.error("No KPI data exists for this agent and period.");
-      return;
-    }
-    try {
-      parseEntryPayload();
-      setFormError("");
-      save.mutate();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Check all required fields.";
-      setFormError(message);
-      toast.error(message);
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[min(90svh,44rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,52rem)]">
-        <DialogHeader className="shrink-0 border-b border-border/60 px-5 py-4 text-left">
-          <DialogTitle>{mode === "add" ? "Add KPI data" : "Edit KPI data"}</DialogTitle>
-          <p className="text-xs text-muted-foreground">
-            {mode === "add"
-              ? "Create a new KPI record for an agent and reporting period. Existing records must be updated via Edit KPI Data."
-              : editStep === "choose-agent"
-                ? "Choose the agent and reporting period for the KPI record you want to update."
-                : "Update an existing KPI record. Use Change agent below to pick a different person."}
-            {" "}QA scores come from the QA module; CSAT and DSAT are calculated from survey counts.
-          </p>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <div className="space-y-5">
-            <section className="space-y-3">
-              <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Reporting details</p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label>Period type</Label>
-                  <Select value={periodType} onValueChange={(value) => setPeriodType(value as "weekly" | "monthly")}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="weekly">Weekly</SelectItem>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{periodType === "weekly" ? "Reporting week" : "Reporting month"}</Label>
-                  {periodType === "weekly" ? (
-                    <Select value={week} onValueChange={setWeek}>
-                      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {[...recentWeeks()].reverse().map((item) => (
-                          <SelectItem key={item} value={item}>{formatWeek(item)}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <Select value={month} onValueChange={setMonth}>
-                      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {[...recentMonths()].reverse().map((item) => (
-                          <SelectItem key={item} value={item}>{formatMonth(item)}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-                <div className="space-y-1.5 sm:col-span-1">
-                  <Label>Agent</Label>
-                  <Select
-                    value={agentId}
-                    onValueChange={setAgentId}
-                    disabled={agentLockedForEdit}
-                  >
-                    <SelectTrigger
-                      className={cn(
-                        "w-full",
-                        (mode === "edit" && editStep === "choose-agent") || agentLockedForEdit
-                          ? kpiSelectEmphasis
-                          : null,
-                      )}
-                      aria-readonly={agentLockedForEdit}
-                    >
-                      <SelectValue placeholder="Select agent" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {agentOptions.map((agent) => (
-                        <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {agentLockedForEdit ? (
-                    <Button
-                      type="button"
-                      variant="link"
-                      className="h-auto p-0 text-xs"
-                      onClick={() => {
-                        setEditStep("choose-agent");
-                        setFormError("");
-                      }}
-                    >
-                      Change agent
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            </section>
-            {showEditMetrics ? (
-            <>
-            <section className="space-y-3">
-              <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Freshdesk metrics</p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                <div className="rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2">
-                  <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Tickets</Label>
-                  <Input
-                    className="mt-1.5 h-8 text-sm"
-                    inputMode="numeric"
-                    value={tickets}
-                    onChange={(event) => setTickets(event.target.value)}
-                    placeholder="142"
-                  />
-                </div>
-                <div className="rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2">
-                  <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">FRT (h)</Label>
-                  <KpiDurationField
-                    label="First response time"
-                    value={frtHours}
-                    onChange={setFrtHours}
-                    nestedInDialog
-                    compact
-                  />
-                </div>
-                <div className="rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2">
-                  <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">ART (h)</Label>
-                  <KpiDurationField
-                    label="Average response time"
-                    value={artHours}
-                    onChange={setArtHours}
-                    nestedInDialog
-                    compact
-                  />
-                </div>
-                <div className="rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2">
-                  <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Resolution (h)</Label>
-                  <Input
-                    className="mt-1.5 h-8 text-sm"
-                    inputMode="decimal"
-                    value={resolutionHours}
-                    onChange={(event) => setResolutionHours(event.target.value)}
-                    placeholder="9.39"
-                  />
-                </div>
-                <div className="col-span-2 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2 sm:col-span-1 lg:col-span-1">
-                  <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">SLA (%)</Label>
-                  <Input
-                    className="mt-1.5 h-8 text-sm"
-                    inputMode="decimal"
-                    value={sla}
-                    onChange={(event) => setSla(event.target.value)}
-                    placeholder="97"
-                  />
-                </div>
-              </div>
-            </section>
-            <section className="space-y-3">
-              <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">CSAT survey responses</p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label>Positive</Label>
-                  <Input inputMode="numeric" value={csatPositive} onChange={(event) => setCsatPositive(event.target.value)} placeholder="0" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Negative</Label>
-                  <Input inputMode="numeric" value={csatNegative} onChange={(event) => setCsatNegative(event.target.value)} placeholder="0" />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Neutral</Label>
-                  <Input inputMode="numeric" value={csatNeutral} onChange={(event) => setCsatNeutral(event.target.value)} placeholder="0" />
-                </div>
-              </div>
-            </section>
-            <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-md border border-border/60 bg-muted/25 px-3 py-2.5 text-xs">
-              <span className="font-medium text-foreground">Calculated preview</span>
-              <span className="text-muted-foreground">
-                Total answered: <span className="tabular-nums text-foreground">{surveyPreview ? formatNumber(surveyPreview.total, 0) : "—"}</span>
-              </span>
-              <span className="text-muted-foreground">
-                CSAT:{" "}
-                <span className="tabular-nums text-foreground">
-                  {surveyPreview ? (surveyPreview.zeroSurveys ? "0%" : `${formatNumber(surveyPreview.csatPercent, 1)}%`) : "—"}
-                </span>
-              </span>
-              <span className="text-muted-foreground">
-                DSAT: <span className="tabular-nums text-foreground">{surveyPreview ? `${formatNumber(surveyPreview.dsatPercent, 1)}%` : "—"}</span>
-              </span>
-            </div>
-            {duplicateForAdd ? (
-              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-950 dark:text-amber-100">
-                <p>
-                  KPI data for <span className="font-medium">{periodLabel}</span> is already added for this agent.
-                  Edit the record if you need to change numbers.
-                </p>
-                {onSwitchToEdit ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="mt-2"
-                    onClick={() =>
-                      onSwitchToEdit({ periodType, week, month, agentId })
-                    }
-                  >
-                    Edit KPI Data
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-            </>
-            ) : null}
-            {showEditMetrics && missingForEdit ? (
-              <p className="text-sm text-muted-foreground" role="status">
-                No KPI data for this agent in {periodLabel}. Use Add KPI Data to create a new record.
-              </p>
-            ) : null}
-            {formError ? <p className="text-xs text-destructive" role="alert">{formError}</p> : null}
-            {mode === "edit" && editStep === "choose-agent" && agentId && !periodRecordsQuery.isLoading && !existingRecord ? (
-              <p className="text-sm text-muted-foreground" role="status">
-                No KPI data for this agent in {periodLabel}. Use Add KPI Data to create a new record.
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <DialogFooter className="!mx-0 !mb-0 shrink-0 rounded-b-xl border-t border-border bg-background px-5 py-4">
-          <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
-          {mode === "edit" && editStep === "choose-agent" ? (
-            <Button
-              type="button"
-              disabled={!agentId || periodRecordsQuery.isLoading || !existingRecord}
-              onClick={continueEditAfterAgentPick}
-            >
-              Continue
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              disabled={save.isPending || !agentId || duplicateForAdd || Boolean(missingForEdit)}
-              onClick={submitEntry}
-            >
-              {mode === "add" ? "Add KPI Data" : "Save changes"}
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -2074,11 +1318,10 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
   const [wSla, setWSla] = useState("15");
   const [wCsat, setWCsat] = useState("25");
   const [wQa, setWQa] = useState("25");
-  const [settingsTab, setSettingsTab] = useState("reporting");
+  const [settingsTab, setSettingsTab] = useState("scoring");
   const [reportingBaseline, setReportingBaseline] = useState({ launch: "" });
   const [scoringBaseline, setScoringBaseline] = useState("");
   const [changeReason, setChangeReason] = useState("");
-  const [compareVersionId, setCompareVersionId] = useState<string | null>(null);
   const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
   const [effectiveTimingOpen, setEffectiveTimingOpen] = useState(false);
 
@@ -2240,27 +1483,95 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
   const nextEffective = goalsQuery.data?.nextScheduleEffectiveFrom ?? "";
   const schedulingActive = Boolean(activeConfig?.scoringConfigured);
 
-  const targetFields = (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <KpiDurationTargetField label="First response" hoursValue={frt} onHoursChange={setFrt} />
-      <KpiDurationTargetField label="Average response" hoursValue={art} onHoursChange={setArt} />
-      <KpiDurationTargetField label="Resolution" hoursValue={resolution} onHoursChange={setResolution} />
-      <div className="space-y-1.5"><Label>SLA (%)</Label><Input inputMode="decimal" value={sla} onChange={(e) => setSla(e.target.value)} /></div>
-      <div className="space-y-1.5"><Label>CSAT (%)</Label><Input inputMode="decimal" value={csat} onChange={(e) => setCsat(e.target.value)} /></div>
-      <div className="space-y-1.5"><Label>QA score (%)</Label><Input inputMode="decimal" value={qa} onChange={(e) => setQa(e.target.value)} /></div>
-    </div>
-  );
+  const weightSegments = [
+    { label: "FRT", value: Number(wFrt), className: "bg-sky-500" },
+    { label: "ART", value: Number(wArt), className: "bg-indigo-500" },
+    { label: "Resolution", value: Number(wRes), className: "bg-violet-500" },
+    { label: "SLA", value: Number(wSla), className: "bg-amber-500" },
+    { label: "CSAT", value: Number(wCsat), className: "bg-emerald-500" },
+    { label: "QA", value: Number(wQa), className: "bg-rose-500" },
+  ];
 
-  const weightFields = (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label>FRT weight</Label><Input inputMode="numeric" value={wFrt} onChange={(e) => setWFrt(e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>ART weight</Label><Input inputMode="numeric" value={wArt} onChange={(e) => setWArt(e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>Resolution weight</Label><Input inputMode="numeric" value={wRes} onChange={(e) => setWRes(e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>SLA weight</Label><Input inputMode="numeric" value={wSla} onChange={(e) => setWSla(e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>CSAT weight</Label><Input inputMode="numeric" value={wCsat} onChange={(e) => setWCsat(e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>QA weight</Label><Input inputMode="numeric" value={wQa} onChange={(e) => setWQa(e.target.value)} /></div>
+  function weightStackBar() {
+    const total = weightTotal ?? 0;
+    return (
+      <div className="space-y-1">
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
+          {weightSegments.map((seg) =>
+            Number.isFinite(seg.value) && total > 0 ? (
+              <div
+                key={seg.label}
+                className={cn(seg.className, "h-full")}
+                style={{ width: `${(seg.value / total) * 100}%` }}
+                title={`${seg.label} ${seg.value}%`}
+              />
+            ) : null,
+          )}
+        </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+          {weightSegments.map((seg) => (
+            <span key={seg.label}>
+              {seg.label} {seg.value || "—"}
+            </span>
+          ))}
+        </div>
       </div>
+    );
+  }
+
+  const scoringTable = (
+    <div className="space-y-3">
+      {weightStackBar()}
+      <DataTableShell className="overflow-x-auto">
+        <table className="w-full min-w-[40rem] text-sm">
+          <thead className="border-b bg-muted/20 text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="px-2 py-2 font-medium">Metric</th>
+              <th className="px-2 py-2 font-medium">Target</th>
+              <th className="px-2 py-2 font-medium">Direction</th>
+              <th className="px-2 py-2 font-medium">Weight</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-t">
+              <td className="px-2 py-2 font-medium">FRT</td>
+              <td className="px-2 py-2"><KpiDurationTargetField label="First response" hoursValue={frt} onHoursChange={setFrt} /></td>
+              <td className="px-2 py-2 text-xs text-muted-foreground">Lower is better</td>
+              <td className="px-2 py-2"><Input inputMode="numeric" value={wFrt} onChange={(e) => setWFrt(e.target.value)} aria-label="FRT weight" /></td>
+            </tr>
+            <tr className="border-t">
+              <td className="px-2 py-2 font-medium">ART</td>
+              <td className="px-2 py-2"><KpiDurationTargetField label="Average response" hoursValue={art} onHoursChange={setArt} /></td>
+              <td className="px-2 py-2 text-xs text-muted-foreground">Lower is better</td>
+              <td className="px-2 py-2"><Input inputMode="numeric" value={wArt} onChange={(e) => setWArt(e.target.value)} aria-label="ART weight" /></td>
+            </tr>
+            <tr className="border-t">
+              <td className="px-2 py-2 font-medium">Resolution</td>
+              <td className="px-2 py-2"><KpiDurationTargetField label="Resolution" hoursValue={resolution} onHoursChange={setResolution} /></td>
+              <td className="px-2 py-2 text-xs text-muted-foreground">Lower is better</td>
+              <td className="px-2 py-2"><Input inputMode="numeric" value={wRes} onChange={(e) => setWRes(e.target.value)} aria-label="Resolution weight" /></td>
+            </tr>
+            <tr className="border-t">
+              <td className="px-2 py-2 font-medium">SLA</td>
+              <td className="px-2 py-2"><div className="space-y-1.5"><Label className="sr-only">SLA</Label><Input inputMode="decimal" value={sla} onChange={(e) => setSla(e.target.value)} /></div></td>
+              <td className="px-2 py-2 text-xs text-muted-foreground">Higher is better</td>
+              <td className="px-2 py-2"><Input inputMode="numeric" value={wSla} onChange={(e) => setWSla(e.target.value)} aria-label="SLA weight" /></td>
+            </tr>
+            <tr className="border-t">
+              <td className="px-2 py-2 font-medium">CSAT</td>
+              <td className="px-2 py-2"><div className="space-y-1.5"><Label className="sr-only">CSAT</Label><Input inputMode="decimal" value={csat} onChange={(e) => setCsat(e.target.value)} /></div></td>
+              <td className="px-2 py-2 text-xs text-muted-foreground">Higher is better</td>
+              <td className="px-2 py-2"><Input inputMode="numeric" value={wCsat} onChange={(e) => setWCsat(e.target.value)} aria-label="CSAT weight" /></td>
+            </tr>
+            <tr className="border-t">
+              <td className="px-2 py-2 font-medium">QA</td>
+              <td className="px-2 py-2"><div className="space-y-1.5"><Label className="sr-only">QA</Label><Input inputMode="decimal" value={qa} onChange={(e) => setQa(e.target.value)} /></div></td>
+              <td className="px-2 py-2 text-xs text-muted-foreground">Higher is better</td>
+              <td className="px-2 py-2"><Input inputMode="numeric" value={wQa} onChange={(e) => setWQa(e.target.value)} aria-label="QA weight" /></td>
+            </tr>
+          </tbody>
+        </table>
+      </DataTableShell>
       <p className={cn("text-sm tabular-nums", weightTotal === 100 ? "text-muted-foreground" : "font-medium text-destructive")}>
         Total weight: {weightTotal ?? "—"} / 100
       </p>
@@ -2318,8 +1629,6 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
     </div>
   );
 
-  const compareBase = versionsQuery.data?.versions.find((v) => v.id === compareVersionId) ?? null;
-
   function renderVersionDetail(version: KpiConfigVersionRow, compareTo?: KpiConfigVersionRow | null) {
     const keys = Object.keys(KPI_TARGET_LABELS);
     return (
@@ -2371,48 +1680,41 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
       {versionsQuery.isLoading ? <LoadingBlock /> : null}
       {versionsQuery.isError ? <ErrorBlock message={versionsQuery.error.message} /> : null}
       {versionsQuery.data ? (
-        <div className="space-y-2">
+        <div className="relative space-y-4 border-l-2 border-border/60 pl-4">
           {versionsQuery.data.versions
             .filter((v) => v.status !== "cancelled")
-            .map((version) => (
-              <div key={version.id} className="rounded-md border border-border/60 px-3 py-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-medium">
-                      V{version.versionNumber} · {version.effectiveMonthLabel}
-                      <span className="ml-2 text-xs font-normal capitalize text-muted-foreground">{version.status}</span>
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {version.createdByName} · {new Date(version.createdAt).toLocaleString()}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">{version.changeReason}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setExpandedVersionId((id) => (id === version.id ? null : version.id))
-                      }
-                    >
-                      {expandedVersionId === version.id ? "Hide" : "View"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setCompareVersionId(version.id)}
-                    >
-                      Compare
-                    </Button>
+            .map((version, index, list) => {
+              const previous = list[index + 1] ?? null;
+              const expanded = expandedVersionId === version.id;
+              return (
+                <div key={version.id} className="relative">
+                  <span className="absolute -left-[1.3rem] top-1.5 size-2.5 rounded-full border-2 border-background bg-primary" />
+                  <div className="rounded-md border border-border/60 bg-card px-3 py-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium">
+                          V{version.versionNumber} · {version.effectiveMonthLabel}
+                          <span className="ml-2 text-xs font-normal capitalize text-muted-foreground">{version.status}</span>
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {version.createdByName} · {new Date(version.createdAt).toLocaleString()}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">{version.changeReason}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setExpandedVersionId((id) => (id === version.id ? null : version.id))}
+                      >
+                        {expanded ? "Hide diff" : "What changed"}
+                      </Button>
+                    </div>
+                    {expanded ? renderVersionDetail(version, previous) : null}
                   </div>
                 </div>
-                {expandedVersionId === version.id
-                  ? renderVersionDetail(version, compareBase && compareBase.id !== version.id ? compareBase : null)
-                  : null}
-              </div>
-            ))}
+              );
+            })}
         </div>
       ) : null}
     </div>
@@ -2420,7 +1722,7 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
-      <DialogContent className="flex max-h-[min(90svh,44rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(94vw,56rem)]">
+      <DialogContent className={cn(HUB_MODAL_CLASS, "flex max-h-[min(92svh,52rem)] flex-col gap-0 overflow-hidden p-0")}>
         <DialogHeader className="shrink-0 border-b border-border/60 px-5 py-4 text-left">
           <DialogTitle>KPI settings</DialogTitle>
           <p className="text-xs text-muted-foreground">Daily DSAT schedule, scoring targets, and metric weights.</p>
@@ -2434,8 +1736,7 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
           <Tabs value={settingsTab} onValueChange={setSettingsTab} className="flex min-h-0 flex-1 flex-col gap-0">
             <TabsList className="mx-5 mt-3 w-full flex-wrap justify-start sm:w-auto">
               <TabsTrigger value="reporting">Reporting</TabsTrigger>
-              <TabsTrigger value="targets">KPI targets</TabsTrigger>
-              <TabsTrigger value="weights">Metric weights</TabsTrigger>
+              <TabsTrigger value="scoring">Targets & weights</TabsTrigger>
               <TabsTrigger value="history">Configuration history</TabsTrigger>
             </TabsList>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -2451,20 +1752,13 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
                   </div>
                 </div>
               </TabsContent>
-              <TabsContent value="targets" className="mt-0 space-y-3">
+              <TabsContent value="scoring" className="mt-0 space-y-3">
                 <p className="text-xs text-muted-foreground">
-                  All six targets must be saved together before composite KPI scores appear on the dashboard.
+                  Set targets and weights together. Weights must total 100 before you can save.
                 </p>
                 {activeSummary}
                 {scheduledSummary}
-                {targetFields}
-                {changeReasonField}
-              </TabsContent>
-              <TabsContent value="weights" className="mt-0 space-y-3">
-                <p className="text-xs text-muted-foreground">Weights are saved with targets and must total exactly 100.</p>
-                {activeSummary}
-                {scheduledSummary}
-                {weightFields}
+                {scoringTable}
                 {changeReasonField}
               </TabsContent>
               <TabsContent value="history" className="mt-0 space-y-3">

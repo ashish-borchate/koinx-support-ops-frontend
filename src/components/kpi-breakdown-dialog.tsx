@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DrillModal } from "@/components/design/drill-modal";
 import { Button } from "@/components/ui/button";
 import { ErrorBlock, LoadingBlock } from "@/components/bits";
 import { api } from "@/lib/api";
@@ -167,32 +167,23 @@ export function KpiBreakdownDialog({
           ? breakdownSubtitle(data.periodLabel, data.configurationLabel)
           : "";
 
+  const title =
+    data?.kind === "team_metric"
+      ? `${data.metricName} · Team`
+      : data?.kind === "agent_overall"
+        ? `Overall KPI · ${data.agentName}`
+        : data?.kind === "agent_metric"
+          ? `${data.metricName} · ${data.agentName}`
+          : "KPI breakdown";
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto sm:max-w-xl">
-        {query.isLoading ? <LoadingBlock /> : null}
-        {query.isError ? <ErrorBlock message={query.error.message} /> : null}
-        {data ? (
-          <>
-            <DialogHeader>
-              <DialogTitle className="text-base">
-                {data.kind === "team_metric"
-                  ? `${data.metricName} · Team`
-                  : data.kind === "agent_overall"
-                    ? `Overall KPI · ${data.agentName}`
-                    : `${data.metricName} · ${data.agentName}`}
-              </DialogTitle>
-              <p className="text-xs text-muted-foreground">{subtitle}</p>
-            </DialogHeader>
-            {data.kind === "team_metric" ? (
-              <TeamBreakdownView data={data} qaModuleHref={qaModuleHref} />
-            ) : null}
-            {data.kind === "agent_metric" ? <AgentMetricBreakdownView data={data} /> : null}
-            {data.kind === "agent_overall" ? <AgentOverallBreakdownView data={data} /> : null}
-          </>
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <DrillModal open={open} onOpenChange={onOpenChange} title={title} description={subtitle}>
+      {query.isLoading ? <LoadingBlock /> : null}
+      {query.isError ? <ErrorBlock message={query.error.message} /> : null}
+      {data?.kind === "team_metric" ? <TeamBreakdownView data={data} qaModuleHref={qaModuleHref} /> : null}
+      {data?.kind === "agent_metric" ? <AgentMetricBreakdownView data={data} /> : null}
+      {data?.kind === "agent_overall" ? <AgentOverallBreakdownView data={data} /> : null}
+    </DrillModal>
   );
 }
 

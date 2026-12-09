@@ -41,8 +41,12 @@ export function AgentPerformanceView({
         />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <MetricCard
-            label="Product Guide reviews"
-            value={d.overview.productGuideReviewsCompleted}
+            label="Guide reviews done"
+            value={
+              d.overview.eligibleWorkingDays > 0
+                ? `${d.overview.productGuideReviewsCompleted} of ${d.overview.eligibleWorkingDays}`
+                : d.overview.productGuideReviewsCompleted
+            }
             icon={BookOpen}
             interactive
             onClick={() => onOpenDetails("pg-reviews")}

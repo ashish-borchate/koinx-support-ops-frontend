@@ -47,6 +47,8 @@ export type AgentDashboard = {
     qaAverageScore: number | null;
     qaReviewCount: number | null;
     kpiComposite: string | null;
+    kpiScore?: number | null;
+    productGuideReviewsSubmitted?: number;
     current: {
       reportedIssuesOverdue: number;
       reportedIssuesOpen: number;
@@ -169,8 +171,10 @@ export type TeamDashboard = {
     productFeedbackSubmitted: number | null;
     qaAverage: number | null;
     kpiComposite: string | null;
+    kpiScore: number | null;
     coachingPending: number | null;
     openTeamAttention: number;
+    attentionChips?: string[];
   }[];
 };
 

@@ -88,7 +88,7 @@ export function PerformanceToolbar({
             <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
           </>
         ) : (
-          <p className="text-sm font-semibold text-foreground">Team overview</p>
+          <TeamAgentToggle active="team" />
         )}
 
         <Select
@@ -131,30 +131,43 @@ export function PerformanceToolbar({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {showTeamButton && onBackToTeam ? (
+          <div className="inline-flex rounded-lg border bg-muted/30 p-0.5 text-xs font-medium">
+            <button type="button" className="rounded-md px-3 py-1.5 text-muted-foreground" onClick={onBackToTeam}>
+              Team
+            </button>
+            <button type="button" className="rounded-md bg-background px-3 py-1.5 shadow-sm">
+              Agent
+            </button>
+          </div>
+        ) : null}
         {onRefresh ? (
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            className="h-9 gap-1.5"
+            size="icon"
+            className="h-9 w-9"
             onClick={onRefresh}
             disabled={isRefreshing}
             aria-label="Refresh dashboard data"
           >
-            {isRefreshing ? (
-              <InlineLoader label={null} size={14} />
-            ) : (
-              <RefreshCw className="size-3.5" aria-hidden />
-            )}
-            Refresh
-          </Button>
-        ) : null}
-        {showTeamButton && onBackToTeam ? (
-          <Button type="button" variant="outline" size="sm" className="h-9" onClick={onBackToTeam}>
-            Team overview
+            {isRefreshing ? <InlineLoader label={null} size={14} /> : <RefreshCw className="size-4" aria-hidden />}
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function TeamAgentToggle({ active = "team" }: { active?: "team" | "agent" }) {
+  return (
+    <div className="inline-flex rounded-lg border bg-muted/30 p-0.5 text-xs font-medium">
+      <span className={cn("rounded-md px-3 py-1.5", active === "team" ? "bg-background shadow-sm" : "text-muted-foreground")}>
+        Team
+      </span>
+      <span className={cn("rounded-md px-3 py-1.5", active === "agent" ? "bg-background shadow-sm" : "text-muted-foreground")}>
+        Agent
+      </span>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FilterChips } from "@/components/design/filter-chips";
 import { DateRangeDialog } from "@/components/date-range-dialog";
 import {
   DataRefreshBanner,
@@ -54,10 +54,7 @@ function formatAttentionDeadline(row: ConcernRow): string {
   if (row.deadlineIst) {
     return formatCalendarDate(row.deadlineIst);
   }
-  if (row.category === "qa" && row.concernType === "pending_acknowledgement") {
-    return "No deadline configured";
-  }
-  return "No deadline configured";
+  return "—";
 }
 
 function formatAttentionIssue(row: ConcernRow): string {
@@ -239,8 +236,8 @@ export function PerformanceCenterPage() {
   });
 
   const rosterQ = useQuery({
-    queryKey: ["agent-activity-roster"],
-    queryFn: () => api<{ agents: { id: string; name: string }[] }>("/api/agent-activity/roster"),
+    queryKey: ["performance-center-roster"],
+    queryFn: () => api<{ agents: { id: string; name: string }[] }>("/api/performance-center/roster"),
     enabled: canTeamActivity || canTeamDashboard,
   });
 
@@ -403,33 +400,25 @@ export function PerformanceCenterPage() {
           {canTeamAttention ? (
             <div ref={attentionRef} className="space-y-4">
               <SectionHeader title="Needs attention" description="Unresolved operational concerns. Rows clear automatically when work is completed." />
-              <div className="flex flex-wrap gap-3">
-                <Select value={attentionAgent} onValueChange={setAttentionAgent}>
-                  <SelectTrigger className="w-[200px]">
-                    <SelectValue placeholder="Agent" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All agents</SelectItem>
-                    {(rosterQ.data?.agents ?? []).map((a) => (
-                      <SelectItem key={a.id} value={a.id}>
-                        {a.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={attentionCategory} onValueChange={setAttentionCategory}>
-                  <SelectTrigger className="w-[180px]">
-                    <SelectValue placeholder="Category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All categories</SelectItem>
-                    <SelectItem value="product_guides">Product Guides</SelectItem>
-                    <SelectItem value="reported_issues">Reported Issues</SelectItem>
-                    <SelectItem value="qa">QA</SelectItem>
-                    <SelectItem value="coaching">Coaching</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <FilterChips
+                value={attentionAgent}
+                onChange={setAttentionAgent}
+                options={[
+                  { value: "all", label: "All agents" },
+                  ...(rosterQ.data?.agents ?? []).map((a) => ({ value: a.id, label: a.name })),
+                ]}
+              />
+              <FilterChips
+                value={attentionCategory}
+                onChange={setAttentionCategory}
+                options={[
+                  { value: "all", label: "All categories" },
+                  { value: "product_guides", label: "Guides" },
+                  { value: "reported_issues", label: "Issues" },
+                  { value: "qa", label: "QA" },
+                  { value: "coaching", label: "Coaching" },
+                ]}
+              />
               {attentionQ.isLoading ? <LoadingBlock /> : null}
               {attentionItems.length === 0 && !attentionQ.isLoading ? (
                 <Empty title="No open concerns" body="Nothing requires follow-up for these filters." />

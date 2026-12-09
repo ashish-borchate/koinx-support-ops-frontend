@@ -1,5 +1,6 @@
 import { DataRefreshOverlay, InlineLoader } from "@/components/bits";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
 import { cn } from "@/lib/utils";
 import { METRIC_TABS } from "./constants";
 import { MetricDetailContent } from "./metric-detail-content";
@@ -28,20 +29,18 @@ export function PerformanceDetailsDialog({
   const periodLabel = data?.period.label ?? "Reporting period";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className={cn(
-          "flex h-[min(92dvh,880px)] w-[min(96vw,1280px)] max-w-none flex-col gap-0 overflow-hidden p-0",
-          "top-[50%] sm:max-w-[min(96vw,1280px)]",
-        )}
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className={cn(HUB_DRAWER_CLASS, "flex w-[min(100vw,60vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[60vw]")}
       >
-        <DialogHeader className="shrink-0 space-y-1 border-b px-5 py-4 pr-12 text-left">
-          <DialogTitle className="text-lg">Performance details</DialogTitle>
+        <SheetHeader className="shrink-0 space-y-1 border-b px-5 py-4 text-left">
+          <SheetTitle className="text-lg">Performance details</SheetTitle>
           <div className="space-y-0.5 text-sm text-muted-foreground">
             <p className="font-medium text-foreground">{agentName}</p>
             <p>{periodLabel}</p>
           </div>
-        </DialogHeader>
+        </SheetHeader>
 
         <div className="shrink-0 border-b bg-muted/20 px-3 py-3 sm:px-5">
           <div className="flex gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -87,7 +86,7 @@ export function PerformanceDetailsDialog({
             <p className="py-12 text-center text-sm text-muted-foreground">Unable to load performance details.</p>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

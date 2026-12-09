@@ -42,15 +42,19 @@ export function MetricDetailContent({ metric, data }: { metric: MetricDrillDown;
         <div className="space-y-4 text-sm">
           <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-4">
             <div>
-              <dt className="text-xs text-muted-foreground">Working days</dt>
+              <dt className="text-xs text-muted-foreground">Elapsed working days</dt>
               <dd className="text-lg font-semibold tabular-nums">{data.productGuides.eligibleWorkingDays}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Completed</dt>
-              <dd className="text-lg font-semibold tabular-nums">{data.productGuides.completedRequiredReviews}</dd>
+              <dt className="text-xs text-muted-foreground">Audits done / required</dt>
+              <dd className="text-lg font-semibold tabular-nums">
+                {data.productGuides.scheduleOff
+                  ? "Off"
+                  : `${data.productGuides.auditsDone ?? 0}/${data.productGuides.auditsRequired ?? 0}`}
+              </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Missed</dt>
+              <dt className="text-xs text-muted-foreground">Compliant days missed</dt>
               <dd
                 className={cn(
                   "text-lg font-semibold tabular-nums",
@@ -61,7 +65,7 @@ export function MetricDetailContent({ metric, data }: { metric: MetricDrillDown;
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Product Guide compliance</dt>
+              <dt className="text-xs text-muted-foreground">Compliance %</dt>
               <dd className="text-lg font-semibold tabular-nums">{fmtPercent(data.productGuides.compliancePercent)}</dd>
             </div>
           </dl>
@@ -81,11 +85,15 @@ export function MetricDetailContent({ metric, data }: { metric: MetricDrillDown;
                   <span>{formatCalendarDate(d.dateIst)}</span>
                   <span
                     className={cn(
-                      "text-xs font-medium",
+                      "text-xs font-medium tabular-nums",
                       d.completed ? "text-muted-foreground" : "text-destructive",
                     )}
                   >
-                    {d.completed ? "Completed" : "Missed"}
+                    {d.auditsTarget != null
+                      ? `${d.auditsCompleted ?? 0}/${d.auditsTarget}`
+                      : d.completed
+                        ? "Met"
+                        : "Missed"}
                   </span>
                 </li>
               ))}

@@ -257,6 +257,13 @@ export function PerformanceCenterPage() {
     setSearchParams(next);
   }
 
+  function openAgentView() {
+    const fromUrl = searchParams.get("agentId");
+    const fromRoster = rosterQ.data?.agents[0]?.id;
+    const id = fromUrl || fromRoster;
+    if (id) openAgent(id);
+  }
+
   function openPerformanceDetails(agentId: string, metric: MetricDrillDown) {
     setDetailsState({ agentId, metric });
   }
@@ -354,6 +361,7 @@ export function PerformanceCenterPage() {
         agentName={agentQ.data?.agent.name}
         showTeamButton={Boolean(viewingAgentId && canTeamDashboard)}
         onBackToTeam={backToTeam}
+        onOpenAgentView={showTeamOverview && canTeamDashboard ? openAgentView : undefined}
         onRefresh={refreshDashboards}
         isRefreshing={dashboardRefreshing}
       />

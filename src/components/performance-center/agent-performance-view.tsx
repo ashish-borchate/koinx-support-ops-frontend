@@ -41,11 +41,13 @@ export function AgentPerformanceView({
         />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <MetricCard
-            label="Guide reviews done"
+            label="Guide audits"
             value={
-              d.overview.eligibleWorkingDays > 0
-                ? `${d.overview.productGuideReviewsCompleted} of ${d.overview.eligibleWorkingDays}`
-                : d.overview.productGuideReviewsCompleted
+              d.overview.productGuideScheduleOff
+                ? "Off"
+                : d.overview.productGuideAuditsRequired != null
+                  ? `${d.overview.productGuideAuditsDone ?? d.productGuides.auditsDone ?? 0}/${d.overview.productGuideAuditsRequired ?? d.productGuides.auditsRequired ?? 0}`
+                  : "—"
             }
             icon={BookOpen}
             interactive
@@ -56,7 +58,7 @@ export function AgentPerformanceView({
             value={fmtPercent(d.overview.productGuideCompliancePercent)}
             note={
               d.overview.eligibleWorkingDays > 0
-                ? `${d.productGuides.completedRequiredReviews} of ${d.overview.eligibleWorkingDays} working days`
+                ? `${d.productGuides.completedRequiredReviews} of ${d.overview.eligibleWorkingDays} compliant days`
                 : undefined
             }
             icon={ClipboardCheck}
@@ -87,11 +89,13 @@ export function AgentPerformanceView({
             label="QA average"
             value={d.overview.qaAverageScore != null ? d.overview.qaAverageScore : "—"}
             note={
-              d.overview.qaReviewCount != null
-                ? `${d.overview.qaReviewCount} review${d.overview.qaReviewCount === 1 ? "" : "s"}`
-                : d.qa.available === false
-                  ? "Not available"
-                  : undefined
+              d.overview.qaFromThisWeek
+                ? "this week"
+                : d.overview.qaReviewCount != null
+                  ? `${d.overview.qaReviewCount} review${d.overview.qaReviewCount === 1 ? "" : "s"}`
+                  : d.qa.available === false
+                    ? "Not available"
+                    : undefined
             }
             icon={Scale}
             interactive={d.qa.available === true}
@@ -100,7 +104,13 @@ export function AgentPerformanceView({
           <MetricCard
             label="KPI score"
             value={d.overview.kpiComposite ?? "—"}
-            note={d.kpi.note && !d.kpi.scorecard ? d.kpi.note : undefined}
+            note={
+              d.overview.kpiFromThisWeek
+                ? "this week"
+                : d.kpi.note && !d.kpi.scorecard
+                  ? d.kpi.note
+                  : undefined
+            }
             icon={BarChart3}
             interactive={Boolean(d.kpi.scorecard)}
             onClick={d.kpi.scorecard ? () => onOpenDetails("kpi") : undefined}

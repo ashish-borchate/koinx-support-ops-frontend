@@ -40,14 +40,19 @@ export type AgentDashboard = {
   period: { preset: string; startIst: string; endIst: string; label: string };
   overview: {
     eligibleWorkingDays: number;
-    productGuideReviewsCompleted: number;
+    productGuideAuditsDone?: number;
+    productGuideAuditsRequired?: number;
+    productGuideScheduleOff?: boolean;
+    productGuideReviewsCompleted?: number;
     productGuideCompliancePercent: number | null;
     productFeedbackSubmitted: number | null;
     reportedIssuesResolved: number;
     qaAverageScore: number | null;
     qaReviewCount: number | null;
+    qaFromThisWeek?: boolean;
     kpiComposite: string | null;
     kpiScore?: number | null;
+    kpiFromThisWeek?: boolean;
     productGuideReviewsSubmitted?: number;
     current: {
       reportedIssuesOverdue: number;
@@ -60,11 +65,21 @@ export type AgentDashboard = {
   productGuides: {
     eligibleWorkingDays: number;
     reviewsSubmittedInPeriod?: number;
+    auditsDone?: number;
+    auditsRequired?: number;
+    scheduleOff?: boolean;
     completedRequiredReviews: number;
     missedRequiredReviews: number;
     compliancePercent: number | null;
     weeklyOffConfigured?: boolean;
-    dailyHistory: { dateIst: string; required: boolean; completed: boolean; voluntaryOnly: boolean }[];
+    dailyHistory: {
+      dateIst: string;
+      required: boolean;
+      completed: boolean;
+      voluntaryOnly: boolean;
+      auditsCompleted?: number;
+      auditsTarget?: number;
+    }[];
     submissions: {
       id: string;
       guideTitle: string;
@@ -164,14 +179,18 @@ export type TeamDashboard = {
     agentId: string;
     name: string;
     eligibleWorkingDays: number;
-    pgCompleted: number;
+    pgAuditsDone: number;
+    pgAuditsRequired: number;
+    pgScheduleOff: boolean;
     pgCompliancePercent: number | null;
     riResolved: number;
     riOverdueNow: number;
     productFeedbackSubmitted: number | null;
     qaAverage: number | null;
+    qaFromThisWeek?: boolean;
     kpiComposite: string | null;
     kpiScore: number | null;
+    kpiFromThisWeek?: boolean;
     coachingPending: number | null;
     openTeamAttention: number;
     attentionChips?: string[];

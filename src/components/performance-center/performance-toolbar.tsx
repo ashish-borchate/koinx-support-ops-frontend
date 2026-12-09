@@ -24,6 +24,7 @@ type Props = {
   showAgentSelector?: boolean;
   showTeamButton?: boolean;
   onBackToTeam?: () => void;
+  onOpenAgentView?: () => void;
   isPeriodUpdating?: boolean;
   onRefresh?: () => void;
   isRefreshing?: boolean;
@@ -46,6 +47,7 @@ export function PerformanceToolbar({
   showAgentSelector = true,
   showTeamButton,
   onBackToTeam,
+  onOpenAgentView,
   isPeriodUpdating,
   onRefresh,
   isRefreshing,
@@ -88,7 +90,7 @@ export function PerformanceToolbar({
             <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
           </>
         ) : (
-          <TeamAgentToggle active="team" />
+          <TeamAgentToggle active="team" onTeam={onBackToTeam} onAgent={onOpenAgentView} />
         )}
 
         <Select
@@ -132,14 +134,7 @@ export function PerformanceToolbar({
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {showTeamButton && onBackToTeam ? (
-          <div className="inline-flex rounded-lg border bg-muted/30 p-0.5 text-xs font-medium">
-            <button type="button" className="rounded-md px-3 py-1.5 text-muted-foreground" onClick={onBackToTeam}>
-              Team
-            </button>
-            <button type="button" className="rounded-md bg-background px-3 py-1.5 shadow-sm">
-              Agent
-            </button>
-          </div>
+          <TeamAgentToggle active="agent" onTeam={onBackToTeam} onAgent={() => undefined} />
         ) : null}
         {onRefresh ? (
           <Button
@@ -159,15 +154,31 @@ export function PerformanceToolbar({
   );
 }
 
-function TeamAgentToggle({ active = "team" }: { active?: "team" | "agent" }) {
+function TeamAgentToggle({
+  active = "team",
+  onTeam,
+  onAgent,
+}: {
+  active?: "team" | "agent";
+  onTeam?: () => void;
+  onAgent?: () => void;
+}) {
   return (
     <div className="inline-flex rounded-lg border bg-muted/30 p-0.5 text-xs font-medium">
-      <span className={cn("rounded-md px-3 py-1.5", active === "team" ? "bg-background shadow-sm" : "text-muted-foreground")}>
+      <button
+        type="button"
+        className={cn("rounded-md px-3 py-1.5", active === "team" ? "bg-background shadow-sm" : "text-muted-foreground")}
+        onClick={onTeam}
+      >
         Team
-      </span>
-      <span className={cn("rounded-md px-3 py-1.5", active === "agent" ? "bg-background shadow-sm" : "text-muted-foreground")}>
+      </button>
+      <button
+        type="button"
+        className={cn("rounded-md px-3 py-1.5", active === "agent" ? "bg-background shadow-sm" : "text-muted-foreground")}
+        onClick={onAgent}
+      >
         Agent
-      </span>
+      </button>
     </div>
   );
 }

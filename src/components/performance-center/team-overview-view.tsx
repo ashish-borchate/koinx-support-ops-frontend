@@ -4,8 +4,20 @@ import { Empty } from "@/components/bits";
 import { StatTile, type StatTileTone } from "@/components/design/stat-tile";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { attentionChipTone } from "./attention-chip-styles";
 import type { MetricDrillDown, TeamDashboard } from "./types";
 import { fmtNum } from "./types";
+
+function GuidesCell({ done, required, scheduleOff }: { done: number; required: number; scheduleOff: boolean }) {
+  if (scheduleOff) {
+    return (
+      <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+        Off
+      </span>
+    );
+  }
+  return <>{done}/{required}</>;
+}
 
 export function TeamOverviewSkeleton() {
   return (
@@ -135,7 +147,11 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
                 >
                   <td className="whitespace-nowrap px-3 py-2 font-medium text-primary">{row.name}</td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {row.pgCompleted}/{row.eligibleWorkingDays}
+                    <GuidesCell
+                      done={row.pgAuditsDone}
+                      required={row.pgAuditsRequired}
+                      scheduleOff={row.pgScheduleOff}
+                    />
                   </td>
                   <td className={cn("px-3 py-2 text-right tabular-nums", tonePg(row.pgCompliancePercent))}>
                     {row.pgCompliancePercent != null ? `${formatNumber(row.pgCompliancePercent, 0)}%` : "—"}
@@ -143,16 +159,20 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
                   <td className="px-3 py-2 text-right tabular-nums">{row.productFeedbackSubmitted ?? "—"}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{row.riResolved}</td>
                   <td className="px-3 py-2 text-right tabular-nums" onClick={(e) => { e.stopPropagation(); onOpenDetails(row.agentId, "qa"); }}>
-                    {fmtNum(row.qaAverage)}
+                    <WeeklyMetric value={fmtNum(row.qaAverage)} fromThisWeek={row.qaFromThisWeek} />
                   </td>
                   <td className="px-3 py-2 text-right" onClick={(e) => { e.stopPropagation(); onOpenDetails(row.agentId, "kpi"); }}>
-                    <KpiBar score={row.kpiScore} label={row.kpiComposite ?? "—"} />
+                    <KpiBar
+                      score={row.kpiScore}
+                      label={row.kpiComposite ?? "—"}
+                      fromThisWeek={row.kpiFromThisWeek}
+                    />
                   </td>
                   <td className={cn("px-3 py-2 text-right tabular-nums", row.riOverdueNow > 0 && "font-medium text-destructive")}>
                     {row.riOverdueNow}
                   </td>
                   <td className="px-3 py-2">
-                    <AttentionChips chips={row.attentionChips ?? []} />
+                    <AttentionChips chips={row.attentionChips ?? []} period={data.period} />
                   </td>
                 </tr>
               ))}
@@ -171,37 +191,60 @@ function tonePg(pct: number | null) {
   return "text-red-700 dark:text-red-400";
 }
 
-function KpiBar({ score, label }: { score: number | null; label: string }) {
-  const pct = score != null ? Math.min(100, Math.max(0, score)) : 0;
+function WeeklyMetric({ value, fromThisWeek }: { value: string; fromThisWeek?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <span className="inline-block h-2 w-14 overflow-hidden rounded-full bg-muted">
-        <span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-      </span>
-      <span className="tabular-nums">{label}</span>
+    <span className="inline-flex flex-col items-end leading-tight">
+      <span>{value}</span>
+      {fromThisWeek ? <span className="text-[10px] text-muted-foreground">this week</span> : null}
     </span>
   );
 }
 
-function AttentionChips({ chips }: { chips: string[] }) {
+function KpiBar({
+  score,
+  label,
+  fromThisWeek,
+}: {
+  score: number | null;
+  label: string;
+  fromThisWeek?: boolean;
+}) {
+  const pct = score != null ? Math.min(100, Math.max(0, score)) : 0;
+  const showBar = score != null;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="inline-block h-2 w-14 overflow-hidden rounded-full bg-muted">
+        {showBar ? <span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%` }} /> : null}
+      </span>
+      <span className="inline-flex flex-col items-end leading-tight">
+        <span className="tabular-nums">{label}</span>
+        {fromThisWeek ? <span className="text-[10px] text-muted-foreground">this week</span> : null}
+      </span>
+    </span>
+  );
+}
+
+function AttentionChips({
+  chips,
+  period,
+}: {
+  chips: string[];
+  period: TeamDashboard["period"];
+}) {
   if (!chips.length) return <span className="text-muted-foreground">—</span>;
   return (
     <div className="flex flex-wrap gap-1">
       {chips.map((chip) => {
-        const allGood = chip === "All good";
-        const overdue = chip.includes("overdue");
-        const qa = chip.includes("QA ack");
-        const guide = chip.includes("Guide");
+        const tone = attentionChipTone(chip, period);
         return (
           <span
             key={chip}
             className={cn(
               "rounded-full px-2 py-0.5 text-[10px] font-medium",
-              allGood && "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200",
-              overdue && "bg-red-500/15 text-red-900 dark:text-red-200",
-              qa && "bg-amber-500/15 text-amber-900 dark:text-amber-200",
-              guide && "bg-amber-500/15 text-amber-900 dark:text-amber-200",
-              !allGood && !overdue && !qa && !guide && "bg-muted text-muted-foreground",
+              tone === "good" && "bg-emerald-500/15 text-emerald-900 dark:text-emerald-200",
+              tone === "red" && "bg-red-500/15 text-red-900 dark:text-red-200",
+              tone === "amber" && "bg-amber-500/15 text-amber-900 dark:text-amber-200",
+              tone === "neutral" && "bg-muted text-muted-foreground",
             )}
           >
             {chip}

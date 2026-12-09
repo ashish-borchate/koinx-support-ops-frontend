@@ -69,7 +69,7 @@ const groups: NavGroup[] = [
       { to: "/", label: "Dashboard", icon: LayoutDashboard, any: [] },
       {
         to: "/call-analytics",
-        label: "Call Analytics",
+        label: "Call Intelligence",
         icon: Phone,
         any: ["call_analytics.view_team", "call_analytics.view_own"],
       },

@@ -15,7 +15,9 @@ import { CallAnalyticsControlPanel } from "./call-analytics-control-panel";
 import { CallAnalyticsDateControl } from "./call-analytics-date-control";
 import { AgentDetailDrawer } from "./agent-detail-drawer";
 import { filterSupportPoolPresence, isSupportPoolAgentName } from "./support-pool";
-import { CallAnalyticsCharts, type AnalyticsCharts } from "@/components/call-analytics-charts";
+import type { AnalyticsCharts } from "@/components/call-analytics-charts";
+import { CallAnalyticsInsightsTab } from "./call-analytics-insights-tab";
+import { CI, FLOW_STEP_TONE } from "@/lib/call-intelligence-colors";
 import { CallAnalyticsCallbacksBoard } from "./call-analytics-callbacks-board";
 import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
 import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
@@ -23,9 +25,7 @@ import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-anal
 import { formatNumber } from "@/lib/format";
 import { CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
 import { METRIC_TOOLTIP_BY_KEY } from "./metric-tooltip-map";
-import { MissedCallsHeatmap } from "./missed-heatmap";
-
-export type MainTab = "overview" | "callbacks" | "agents" | "my_calls";
+export type MainTab = "overview" | "callbacks" | "agents" | "my_calls" | "insights";
 
 type MetricTrend = {
   current: number | null;
@@ -143,6 +143,11 @@ export type CallAnalyticsShellProps = {
   metricDefinitions?: Record<string, { definition?: string; formula?: string }>;
   drawerAgent: AgentMetrics | null;
   setDrawerAgentPhone: (phone: string | null) => void;
+  canViewInsights?: boolean;
+  insightsAgentFilter: string[];
+  setInsightsAgentFilter: (v: string[]) => void;
+  insightsDirection: string;
+  setInsightsDirection: (v: string) => void;
 };
 
 function fmtRate(v: number | null | undefined) {
@@ -209,6 +214,7 @@ function HeroTile({
   onClick,
   alert,
   spark,
+  tone,
 }: {
   label: string;
   value: string;
@@ -217,12 +223,15 @@ function HeroTile({
   onClick?: () => void;
   alert?: boolean;
   spark?: number[];
+  tone?: keyof typeof CI;
 }) {
+  const t = tone ? CI[tone] : null;
   const inner = (
     <div
       className={cn(
         "rounded-xl border bg-card p-4 shadow-[var(--shadow-card)]",
-        alert && "border-destructive/50",
+        t && `border-t-[3px] ${t.border}`,
+        alert && !t && "border-destructive/50",
         onClick && "cursor-pointer hover:ring-2 hover:ring-primary/25",
       )}
     >
@@ -230,7 +239,13 @@ function HeroTile({
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
         <InfoTip text={tooltip} />
       </div>
-      <p className={cn("mt-2 min-w-0 truncate text-2xl font-semibold tabular-nums sm:text-3xl", alert && "text-destructive")}>
+      <p
+        className={cn(
+          "mt-2 min-w-0 truncate text-2xl font-semibold tabular-nums sm:text-3xl",
+          t?.text,
+          alert && !t && "text-destructive",
+        )}
+      >
         {value}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -322,6 +337,11 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     canManageCallbackAssignments,
     drawerAgent,
     setDrawerAgentPhone,
+    canViewInsights,
+    insightsAgentFilter,
+    setInsightsAgentFilter,
+    insightsDirection,
+    setInsightsDirection,
   } = props;
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -392,6 +412,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
         { id: "callbacks", label: "Callbacks" },
         { id: "agents", label: "Agents" },
         { id: "my_calls", label: "My calls" },
+        ...(canViewInsights ? [{ id: "insights" as const, label: "Insights" }] : []),
       ]
     : [
         { id: "my_calls", label: "My calls" },
@@ -403,7 +424,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
       <header className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <PageHeader title="Call Analytics" className="mb-0" />
+            <PageHeader title="Call Intelligence" className="mb-0" />
             {lastSyncedAt ? (
               <p
                 className={cn(
@@ -589,7 +610,12 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                         onClick={() => openDrill(step.key, step.title)}
                         className={cn(
                           "rounded-lg border px-3 py-1.5 tabular-nums",
-                          step.alert && step.value > 0 && "border-destructive/50 text-destructive",
+                          step.value === 0 && "opacity-45",
+                          (() => {
+                            const tone = FLOW_STEP_TONE[step.key];
+                            return tone ? cn(CI[tone].bg, CI[tone].border, step.value > 0 && CI[tone].text) : "";
+                          })(),
+                          step.alert && step.value > 0 && !FLOW_STEP_TONE[step.key] && "border-destructive/50 text-destructive",
                         )}
                       >
                         {dimZero(step.value, <>
@@ -621,6 +647,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                   tooltip={CALL_ANALYTICS_TEAM_TOOLTIPS.inboundAnswerRate}
                   trend={team.trends?.inboundAnswerRate}
                   spark={sparkInboundRate}
+                  tone="answered"
                   onClick={() => openDrill("team_inbound_connected", "Inbound answered")}
                 />
                 <HeroTile
@@ -630,6 +657,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                   trend={team.trends?.openCallbacks}
                   alert={team.openCallbacks > 0}
                   spark={sparkOpen}
+                  tone="openOverdue"
                   onClick={() => openDrill("team_open_callbacks", "Open callbacks")}
                 />
                 <HeroTile
@@ -638,6 +666,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                   tooltip={CALL_ANALYTICS_TEAM_TOOLTIPS.avgTimeToCallback}
                   trend={team.trends?.avgTimeToCallbackSec}
                   spark={sparkCallback}
+                  tone="callbackDone"
                   onClick={() => openDrill("team_callbacks_done", "Callbacks done")}
                 />
               </div>
@@ -682,22 +711,35 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                 ) : null}
               </div>
 
-              <div className="grid gap-4 xl:grid-cols-2">
-                <CallAnalyticsCharts charts={charts} onDrill={openDrill} compactMissedWhen />
-                {"missedHeatmap" in charts && charts.missedHeatmap ? (
-                  <MissedCallsHeatmap
-                    cells={charts.missedHeatmap.cells}
-                    maxCount={charts.missedHeatmap.maxCount}
-                    shiftStartHour={charts.missedHeatmap.shiftStartHour}
-                    shiftEndHour={charts.missedHeatmap.shiftEndHour}
-                    onCellClick={(_, hour) => openDrill("team_missed_hour", `Missed at ${hour}:00`, { hour })}
-                  />
-                ) : null}
-              </div>
+              {canViewInsights ? (
+                <p className="text-sm text-muted-foreground">
+                  Charts and operational insights live on the{" "}
+                  <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setMainTab("insights")}>
+                    Insights
+                  </button>{" "}
+                  tab.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </DataRefreshShell>
       )}
+
+      {mainTab === "insights" && canViewInsights && team && charts ? (
+        <CallAnalyticsInsightsTab
+          team={team}
+          charts={charts}
+          agents={agents}
+          metricsLoading={metricsLoading}
+          metricsRefreshing={metricsRefreshing}
+          agentFilter={insightsAgentFilter}
+          setAgentFilter={setInsightsAgentFilter}
+          directionFilter={insightsDirection}
+          setDirectionFilter={setInsightsDirection}
+          openDrill={openDrill}
+          onOpenTimeline={onOpenTimeline}
+        />
+      ) : null}
 
       {mainTab === "callbacks" && (
         <CallAnalyticsCallbacksBoard
@@ -826,7 +868,6 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
 
       <AgentDetailDrawer
         agent={drawerAgent}
-        charts={charts}
         from={from}
         to={to}
         open={Boolean(drawerAgent)}

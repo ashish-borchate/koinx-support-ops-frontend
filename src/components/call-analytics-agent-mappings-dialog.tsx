@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
+import { HUB_MODAL_CLASS } from "@/lib/hub-layout";
 
 type CcmUnmatchedRow = {
   exotelUserId: string;
@@ -69,6 +70,7 @@ export function CallAnalyticsAgentMappingsDialog({
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [pickByPhone, setPickByPhone] = useState<Record<string, string>>({});
+  const [pickByCcm, setPickByCcm] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (open && filterPhone) setSearch(filterPhone);
@@ -82,19 +84,13 @@ export function CallAnalyticsAgentMappingsDialog({
         unmappedPhoneCount: number;
         totalPhoneCount: number;
         ccmUnmatched?: CcmUnmatchedRow[];
+        hubUsers?: HubUser[];
       }>("/api/call-analytics/agent-mappings/inventory"),
     enabled: open,
     staleTime: STALE.operational,
   });
 
-  const usersQ = useQuery({
-    queryKey: ["users-admin"],
-    queryFn: () => api<{ users: HubUser[] }>("/api/users"),
-    enabled: open,
-    staleTime: STALE.reference,
-  });
-
-  const users = usersQ.data?.users ?? [];
+  const users = inventoryQ.data?.hubUsers ?? [];
 
   const saveM = useMutation({
     mutationFn: (body: { phone: string; hubUserId: string; active?: boolean; label?: string }) =>
@@ -165,9 +161,29 @@ export function CallAnalyticsAgentMappingsDialog({
     saveM.mutate({ phone: row.phone, hubUserId, active: true, label: row.exotelName ?? "" });
   }
 
+  function ccmHubUserId(row: CcmUnmatchedRow) {
+    return pickByCcm[row.exotelUserId] ?? row.suggestion?.hubUserId ?? "";
+  }
+
+  function mapCcmRow(row: CcmUnmatchedRow, hubUserId?: string) {
+    const id = hubUserId ?? ccmHubUserId(row);
+    if (!id) {
+      toast.error("Choose a Hub user first");
+      return;
+    }
+    const match = (inventoryQ.data?.rows ?? []).find(
+      (r) => row.phoneLast10 && r.phone.replace(/\D/g, "").endsWith(row.phoneLast10.slice(-10)),
+    );
+    if (match) {
+      saveM.mutate({ phone: match.phone, hubUserId: id, active: true, label: row.exotelDisplayName });
+      return;
+    }
+    toast.error("No CDR phone row for this CCM user yet — map by number once calls sync.");
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(92vh,52rem)] w-[min(96vw,56rem)] max-w-[56rem] flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className={cn(HUB_MODAL_CLASS, "flex max-h-[min(92vh,52rem)] flex-col gap-0 overflow-hidden p-0")}>
         <DialogHeader className="border-b px-4 py-3 pr-12">
           <DialogTitle>Exotel number mappings</DialogTitle>
           <DialogDescription>
@@ -208,25 +224,81 @@ export function CallAnalyticsAgentMappingsDialog({
                 {searchTrim ? ` · showing ${rows.length} filtered` : ""}
               </p>
               {(inventoryQ.data?.ccmUnmatched?.length ?? 0) > 0 ? (
-                <div className="mb-4 rounded-md border border-dashed bg-muted/20 p-3">
+                <div className="mb-4 overflow-x-auto rounded-md border border-dashed bg-muted/20 p-3">
                   <p className="text-xs font-medium">Exotel CCM users without a Hub map (live presence)</p>
-                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                    {inventoryQ.data!.ccmUnmatched!.slice(0, 12).map((u) => (
-                      <li key={u.exotelUserId} className="flex flex-wrap gap-x-2 gap-y-0.5">
-                        <span className="font-medium text-foreground">{u.exotelDisplayName}</span>
-                        {u.phoneLast10 ? <span className="font-mono">…{u.phoneLast10.slice(-4)}</span> : null}
-                        <span>{u.stateLabel}</span>
-                        {u.suggestion ? (
-                          <span>
-                            → suggest {u.suggestion.hubUserName} ({u.suggestion.confidence})
-                          </span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
+                  <table className="mt-2 w-full min-w-[640px] text-xs">
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground">
+                        <th className="px-2 py-1.5">CCM user</th>
+                        <th className="px-2 py-1.5">Phone</th>
+                        <th className="px-2 py-1.5">State</th>
+                        <th className="px-2 py-1.5">Map to Hub user</th>
+                        <th className="px-2 py-1.5 w-[11rem]">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inventoryQ.data!.ccmUnmatched!.map((u) => {
+                        const selected = ccmHubUserId(u);
+                        return (
+                          <tr key={u.exotelUserId} className="border-b border-border/40 align-top">
+                            <td className="px-2 py-2 font-medium">{u.exotelDisplayName}</td>
+                            <td className="px-2 py-2 font-mono">
+                              {u.phoneLast10 ? `…${u.phoneLast10.slice(-4)}` : "—"}
+                            </td>
+                            <td className="px-2 py-2">{u.stateLabel}</td>
+                            <td className="px-2 py-2 min-w-[12rem]">
+                              <Select
+                                value={selected || undefined}
+                                onValueChange={(v) => setPickByCcm((p) => ({ ...p, [u.exotelUserId]: v }))}
+                              >
+                                <SelectTrigger className="h-8 w-full bg-card text-xs">
+                                  <SelectValue placeholder="Select Hub user" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {users.map((hu) => (
+                                    <SelectItem key={hu.id} value={hu.id}>
+                                      {hu.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </td>
+                            <td className="px-2 py-2">
+                              <div className="flex flex-wrap gap-1">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="h-7 text-xs"
+                                  disabled={saveM.isPending || !selected}
+                                  onClick={() => mapCcmRow(u)}
+                                >
+                                  Save
+                                </Button>
+                                {u.suggestion ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    className="h-7 text-xs"
+                                    disabled={saveM.isPending}
+                                    onClick={() => {
+                                      setPickByCcm((p) => ({ ...p, [u.exotelUserId]: u.suggestion!.hubUserId }));
+                                      mapCcmRow(u, u.suggestion!.hubUserId);
+                                    }}
+                                  >
+                                    Map to {u.suggestion.hubUserName.split(" ")[0]}
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               ) : null}
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
                     <th className="px-2 py-2">Exotel number</th>
@@ -282,8 +354,28 @@ export function CallAnalyticsAgentMappingsDialog({
                             <p className="mt-1 text-[10px] text-destructive">Mapping inactive</p>
                           ) : null}
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-2 py-2 min-w-[8.5rem]">
                           <div className="flex flex-col gap-1">
+                            {unmapped && row.suggestion ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 text-xs"
+                                disabled={saveM.isPending}
+                                onClick={() => {
+                                  setPickByPhone((p) => ({ ...p, [row.phone]: row.suggestion!.hubUserId }));
+                                  saveM.mutate({
+                                    phone: row.phone,
+                                    hubUserId: row.suggestion!.hubUserId,
+                                    active: true,
+                                    label: row.exotelName ?? "",
+                                  });
+                                }}
+                              >
+                                Map to {row.suggestion.hubUserName.split(" ")[0]}
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               size="sm"

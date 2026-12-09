@@ -106,6 +106,11 @@ type CallRecord = {
   callbackAt: string | null;
   timeToCallbackSec?: number | null;
   legAttemptCount?: number;
+  legTypeChips?: string[];
+  firstMissedAt?: string;
+  assignedToName?: string | null;
+  slaSecondsRemaining?: number | null;
+  assignedHubAgentId?: string | null;
 };
 
 function calendarDateIst(d = new Date()) {
@@ -175,6 +180,8 @@ export function CallAnalyticsPage() {
   const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
   const [callbackAssignSettingsOpen, setCallbackAssignSettingsOpen] = useState(false);
   const [mappingsOpen, setMappingsOpen] = useState(false);
+  const [insightsAgentFilter, setInsightsAgentFilter] = useState<string[]>([]);
+  const [insightsDirection, setInsightsDirection] = useState("all");
   const [mappingsPhoneFilter, setMappingsPhoneFilter] = useState<string | null>(null);
   const [goOnlineBeforeCallOpen, setGoOnlineBeforeCallOpen] = useState(false);
   const [lastSyncedPulse, setLastSyncedPulse] = useState(false);
@@ -447,6 +454,9 @@ export function CallAnalyticsPage() {
     };
   }, [drillItems, agentDirectoryQ.data]);
 
+  const isOpenCallbackDrill =
+    drill?.key === "team_open_callbacks" || drill?.key === "agent_open_callbacks";
+
   const drillShowsCallbackLag = Boolean(
     drill &&
       (drill.key === "team_callbacks_done" ||
@@ -566,6 +576,11 @@ export function CallAnalyticsPage() {
         drawerAgent={drawerAgent}
         setDrawerAgentPhone={setDrawerAgentPhone}
         dialCooldownExotelIds={dialCooldownIds}
+        canViewInsights={opsLeadRole && canViewTeam}
+        insightsAgentFilter={insightsAgentFilter}
+        setInsightsAgentFilter={setInsightsAgentFilter}
+        insightsDirection={insightsDirection}
+        setInsightsDirection={setInsightsDirection}
       />
 
       {opsLeadRole && canViewTeam ? (
@@ -603,7 +618,7 @@ export function CallAnalyticsPage() {
       {canUpload ? <CallAnalyticsUploadDialog open={uploadOpen} onOpenChange={setUploadOpen} /> : null}
 
       <Dialog open={Boolean(drill)} onOpenChange={(o) => !o && setDrill(null)}>
-        <DialogContent className="flex max-h-[min(90vh,52rem)] w-[min(96vw,80rem)] max-w-[80rem] flex-col overflow-hidden sm:max-w-[80rem]">
+        <DialogContent className="flex max-h-[min(90vh,52rem)] w-[min(96vw,80vw)] max-w-[1200px] flex-col overflow-hidden sm:max-w-[1200px]">
           <DialogHeader className="gap-1 pr-10">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 space-y-1">
@@ -744,90 +759,157 @@ export function CallAnalyticsPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="px-3 py-2">Date & time (IST)</th>
-                    <th className="px-3 py-2">Agent</th>
-                    <th className="px-3 py-2">Customer</th>
-                    <th className="px-3 py-2">Direction</th>
-                    <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">
-                      {drill?.key === "team_missed" || drill?.key === "team_open_callbacks"
-                        ? "Ring duration"
-                        : "Talk"}
-                    </th>
-                    {drillShowsCallbackLag ? <th className="px-3 py-2">Time to callback</th> : null}
-                    <th className="px-3 py-2">App</th>
-                    <th className="px-3 py-2">Recording</th>
-                    <th className="px-3 py-2">Actions</th>
+                    {isOpenCallbackDrill ? (
+                      <>
+                        <th className="px-3 py-2">Customer</th>
+                        <th className="px-3 py-2">Leg types</th>
+                        <th className="px-3 py-2">First missed</th>
+                        <th className="px-3 py-2">Owner</th>
+                        <th className="px-3 py-2">Assignee</th>
+                        <th className="px-3 py-2">SLA</th>
+                        <th className="px-3 py-2">Actions</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="px-3 py-2">Date & time (IST)</th>
+                        <th className="px-3 py-2">Agent</th>
+                        <th className="px-3 py-2">Customer</th>
+                        <th className="px-3 py-2">Direction</th>
+                        <th className="px-3 py-2">Status</th>
+                        <th className="px-3 py-2">
+                          {drill?.key === "team_missed" ? "Ring duration" : "Talk"}
+                        </th>
+                        {drillShowsCallbackLag ? <th className="px-3 py-2">Time to callback</th> : null}
+                        <th className="px-3 py-2">App</th>
+                        <th className="px-3 py-2">Recording</th>
+                        <th className="px-3 py-2">Actions</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredDrillItems.length === 0 ? (
                     <tr>
-                      <td colSpan={drillShowsCallbackLag ? 10 : 9} className="px-3 py-8 text-center text-sm text-muted-foreground">
+                      <td
+                        colSpan={isOpenCallbackDrill ? 7 : drillShowsCallbackLag ? 10 : 9}
+                        className="px-3 py-8 text-center text-sm text-muted-foreground"
+                      >
                         No records match these filters.
                       </td>
                     </tr>
                   ) : null}
-                  {filteredDrillItems.map((r) => (
-                    <tr key={r.id} className="border-b border-border/40">
-                      <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                        {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-                      </td>
-                      <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
-                      <td className="px-3 py-2">
-                        <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
-                        {r.legAttemptCount && r.legAttemptCount > 1 ? (
-                          <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                            ×{r.legAttemptCount} attempts
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="px-3 py-2 capitalize">{r.direction}</td>
-                      <td className="px-3 py-2">{drillRecordStatus(r)}</td>
-                      <td className="px-3 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
-                      {drillShowsCallbackLag ? (
-                        <td className="px-3 py-2 tabular-nums text-xs">
-                          {r.timeToCallbackSec != null && r.timeToCallbackSec > 0
-                            ? fmtDuration(r.timeToCallbackSec)
-                            : "—"}
-                        </td>
-                      ) : null}
-                      <td className="px-3 py-2 text-xs">{r.appName || "—"}</td>
-                      <td className="px-3 py-2">
-                        {r.recordingUrl && r.exotelId ? (
-                          <CallRecordingListen exotelId={r.exotelId} />
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="px-3 py-2">
-                        {r.exotelId ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-7 gap-1"
-                            disabled={
-                              !mappedPhoneQ.data?.canClickToCall ||
-                              readOnly ||
-                              dialCooldownIds.has(r.exotelId) ||
-                              dialMutation.isPending
-                            }
-                            title={
-                              dialCooldownIds.has(r.exotelId)
-                                ? "Wait 60s before calling this item again"
-                                : dialBlockedReason ?? undefined
-                            }
-                            onClick={() => startDial(r.exotelId)}
-                          >
-                            <Phone className="size-3" /> Call
-                          </Button>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {isOpenCallbackDrill
+                    ? filteredDrillItems.map((r) => (
+                        <tr key={r.id} className="border-b border-border/40">
+                          <td className="px-3 py-2">
+                            <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="flex flex-wrap gap-1">
+                              {(r.legTypeChips ?? []).map((chip) => (
+                                <span key={chip} className="rounded-full bg-orange-500/12 px-2 py-0.5 text-[10px] text-orange-800 dark:text-orange-300">
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs">
+                            {r.firstMissedAt
+                              ? new Date(r.firstMissedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
+                              : new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                          </td>
+                          <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
+                          <td className="px-3 py-2">{r.assignedToName ?? "—"}</td>
+                          <td className="px-3 py-2 tabular-nums text-xs">
+                            {r.slaSecondsRemaining != null
+                              ? r.slaSecondsRemaining <= 0
+                                ? "Overdue"
+                                : `${Math.ceil(r.slaSecondsRemaining / 60)}m left`
+                              : "—"}
+                          </td>
+                          <td className="px-3 py-2">
+                            {r.exotelId ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 gap-1"
+                                disabled={
+                                  !mappedPhoneQ.data?.canClickToCall ||
+                                  readOnly ||
+                                  dialCooldownIds.has(r.exotelId) ||
+                                  dialMutation.isPending
+                                }
+                                onClick={() => startDial(r.exotelId!)}
+                              >
+                                <Phone className="size-3" /> Call
+                              </Button>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    : filteredDrillItems.map((r) => (
+                        <tr key={r.id} className="border-b border-border/40">
+                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">
+                            {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                          </td>
+                          <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
+                          <td className="px-3 py-2">
+                            <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
+                            {r.legAttemptCount && r.legAttemptCount > 1 ? (
+                              <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                ×{r.legAttemptCount} attempts
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="px-3 py-2 capitalize">{r.direction}</td>
+                          <td className="px-3 py-2">{drillRecordStatus(r)}</td>
+                          <td className="px-3 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
+                          {drillShowsCallbackLag ? (
+                            <td className="px-3 py-2 tabular-nums text-xs">
+                              {r.timeToCallbackSec != null && r.timeToCallbackSec > 0
+                                ? fmtDuration(r.timeToCallbackSec)
+                                : "—"}
+                            </td>
+                          ) : null}
+                          <td className="px-3 py-2 text-xs">{r.appName || "—"}</td>
+                          <td className="px-3 py-2">
+                            {r.recordingUrl && r.exotelId ? (
+                              <CallRecordingListen exotelId={r.exotelId} />
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            {r.exotelId ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 gap-1"
+                                disabled={
+                                  !mappedPhoneQ.data?.canClickToCall ||
+                                  readOnly ||
+                                  dialCooldownIds.has(r.exotelId) ||
+                                  dialMutation.isPending
+                                }
+                                title={
+                                  dialCooldownIds.has(r.exotelId)
+                                    ? "Wait 60s before calling this item again"
+                                    : dialBlockedReason ?? undefined
+                                }
+                                onClick={() => startDial(r.exotelId)}
+                              >
+                                <Phone className="size-3" /> Call
+                              </Button>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
                 </tbody>
               </table>
             ) : null}

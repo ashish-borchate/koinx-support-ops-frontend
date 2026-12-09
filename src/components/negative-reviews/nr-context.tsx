@@ -9,6 +9,7 @@ type NrLayoutContext = {
   dateTo: string;
   datePreset: DatePresetId;
   setDatePreset: (preset: DatePresetId) => void;
+  applyCustomRange: (from: string, to: string, dateField: NrDateField) => void;
   dateField: NrDateField;
   setDateField: (field: NrDateField) => void;
   addOpen: boolean;
@@ -41,13 +42,27 @@ export function NrLayoutProvider({ children }: { children: ReactNode }) {
 
   const setDatePreset = (preset: DatePresetId) => {
     setDatePresetState(preset);
+    setDateFieldState("added");
     const next = new URLSearchParams(searchParams);
     next.set("preset", preset);
+    next.delete("dateField");
     if (preset !== "custom") {
       const r = resolveDatePreset(preset);
       next.set("dateFrom", r.from);
       next.set("dateTo", r.to);
     }
+    setSearchParams(next, { replace: true });
+  };
+
+  const applyCustomRange = (from: string, to: string, field: NrDateField) => {
+    setDatePresetState("custom");
+    setDateFieldState(field);
+    const next = new URLSearchParams(searchParams);
+    next.set("preset", "custom");
+    next.set("dateFrom", from);
+    next.set("dateTo", to);
+    if (field === "ticket") next.set("dateField", "ticket");
+    else next.delete("dateField");
     setSearchParams(next, { replace: true });
   };
 
@@ -64,6 +79,7 @@ export function NrLayoutProvider({ children }: { children: ReactNode }) {
     dateTo,
     datePreset,
     setDatePreset,
+    applyCustomRange,
     dateField,
     setDateField,
     addOpen,

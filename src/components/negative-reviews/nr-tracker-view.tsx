@@ -5,11 +5,11 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Empty, ErrorBlock, LoadingBlock, StatusBadge } from "@/components/bits";
+import { Empty, ErrorBlock, LoadingBlock } from "@/components/bits";
 import { FilterChips } from "@/components/design/filter-chips";
 import { TruncatedHoverField } from "@/components/truncated-hover-field";
 import { api } from "@/lib/api";
-import { formatCalendarDate } from "@/lib/format";
+import { formatAgentShortName, formatNrDisplayDate } from "@/components/negative-reviews/format-display";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -175,88 +175,87 @@ export function NrTrackerView() {
       ) : null}
 
       {list.data && list.data.items.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border bg-card shadow-[var(--shadow-card)]">
-          <table className="w-full min-w-[1200px] text-sm">
-            <thead className="border-b bg-muted/30 text-left text-xs uppercase text-muted-foreground">
+        <div className="rounded-xl border bg-card shadow-[var(--shadow-card)]">
+          <table className="w-full table-fixed text-sm">
+            <colgroup>
+              <col className="w-[5.25rem]" />
+              <col className="w-[5.25rem]" />
+              <col className="w-[4.5rem]" />
+              <col className="w-[4.75rem]" />
+              <col />
+              <col className="w-[5.5rem]" />
+              <col className="w-[4.25rem]" />
+              <col className="w-[8.5rem]" />
+              <col className="w-[2.75rem]" />
+              <col className="w-[5.25rem]" />
+              <col className="w-[4.5rem]" />
+            </colgroup>
+            <thead className="border-b bg-muted/30 text-left text-[10px] uppercase tracking-wide text-muted-foreground">
               <tr>
                 <SortTh label="Added" active={sort === "addedDate"} dir={sortDir} onClick={() => toggleSort("addedDate")} />
                 <SortTh label="Ticket date" active={sort === "ticketDate"} dir={sortDir} onClick={() => toggleSort("ticketDate")} />
                 <SortTh label="Ticket #" active={sort === "ticketNumber"} dir={sortDir} onClick={() => toggleSort("ticketNumber")} />
                 <SortTh label="Agent" active={sort === "agent"} dir={sortDir} onClick={() => toggleSort("agent")} />
-                <th className="px-3 py-2 font-medium">Summary</th>
+                <th className="px-2 py-2 font-medium">Summary</th>
                 <SortTh label="Root cause" active={sort === "rootCause"} dir={sortDir} onClick={() => toggleSort("rootCause")} />
-                <th className="px-3 py-2 font-medium">Soft skills</th>
                 <SortTh label="Coaching" active={sort === "coaching"} dir={sortDir} onClick={() => toggleSort("coaching")} />
-                <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-2 py-2 font-medium">Status</th>
                 <SortTh label="Ack" active={sort === "ack"} dir={sortDir} onClick={() => toggleSort("ack")} />
                 <SortTh label="Reviewed on" active={sort === "reviewDate"} dir={sortDir} onClick={() => toggleSort("reviewDate")} />
-                <th className="px-3 py-2 font-medium text-right">Action</th>
+                <th className="px-2 py-2 text-right font-medium">Action</th>
               </tr>
             </thead>
             <tbody>
               {list.data.items.map((row) => (
                 <tr key={row.id} className="border-t hover:bg-muted/30">
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">
-                    {formatCalendarDate(row.addedDateIst ?? row.ticketDate)}
+                  <td className="whitespace-nowrap px-2 py-2 text-xs tabular-nums text-muted-foreground">
+                    {formatNrDisplayDate(row.addedDateIst ?? row.ticketDate)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">{row.ticketDate}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="whitespace-nowrap px-2 py-2 text-xs tabular-nums text-muted-foreground">
+                    {formatNrDisplayDate(row.ticketDate)}
+                  </td>
+                  <td className="px-2 py-2 whitespace-nowrap text-xs">
                     <FreshdeskTicketLink ticketRef={row.ticketNumber} />
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-2">
-                      <AgentBubble name={row.agentName} />
-                      <span className="truncate max-w-[6rem]">{row.agentName}</span>
+                  <td className="px-2 py-2 whitespace-nowrap text-xs">
+                    <span className="font-medium" title={row.agentName}>
+                      {formatAgentShortName(row.agentName)}
                     </span>
                   </td>
-                  <td className="max-w-[14rem] px-3 py-2">
+                  <td className="min-w-0 px-2 py-2">
                     {row.autoFetched ? (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                         Auto-fetched
                       </span>
                     ) : (
-                      <TruncatedHoverField variant="inline" value={row.summaryPreview || row.summaryOfIssue} popoverTitle="Summary" className="max-w-[14rem]" />
+                      <TruncatedHoverField
+                        variant="inline"
+                        value={row.summaryPreview || row.summaryOfIssue}
+                        popoverTitle="Summary"
+                        className="max-w-full text-xs"
+                      />
                     )}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{row.supervisorReviewPending ? "—" : (row.rootCause ?? "—")}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    {row.supervisorReviewPending || row.softSkillsMissing == null ? "—" : row.softSkillsMissing ? "Yes" : "No"}
+                  <td className="truncate px-2 py-2 text-xs" title={row.rootCause ?? undefined}>
+                    {row.supervisorReviewPending ? "—" : (row.rootCause ?? "—")}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    {row.supervisorReviewPending || row.coachingNeeded == null ? "—" : row.coachingNeeded ? "Yes" : "No"}
+                  <td className="whitespace-nowrap px-2 py-2 text-xs">{coachingCell(row)}</td>
+                  <td className="px-2 py-2 text-xs whitespace-nowrap">
+                    <TrackerStatusLine row={row} />
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <div className="flex flex-wrap gap-1">
-                      {row.supervisorReviewPending ? (
-                        <StatusBadge value="Pending review" className="bg-amber-500/15 text-amber-900 dark:text-amber-100" />
-                      ) : (
-                        <StatusBadge value={row.coachingStatus ?? "Reviewed"} />
-                      )}
-                      {row.supervisorReviewSla ? (
-                        <span
-                          className={cn(
-                            "rounded-full px-2 py-0.5 text-[10px] font-medium",
-                            row.supervisorReviewSla.tone === "red"
-                              ? "bg-red-500/15 text-red-900 dark:text-red-200"
-                              : "bg-amber-500/15 text-amber-900 dark:text-amber-200",
-                          )}
-                        >
-                          {row.supervisorReviewSla.label}
-                        </span>
-                      ) : null}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="px-2 py-2 text-xs whitespace-nowrap">
                     {row.supervisorReviewPending || row.acknowledgedByAgent == null ? "—" : row.acknowledgedByAgent ? "Yes" : "No"}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{row.reviewDate ?? "—"}</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                  <td className="whitespace-nowrap px-2 py-2 text-xs text-muted-foreground">
+                    {formatNrDisplayDate(row.reviewDate)}
+                  </td>
+                  <td className="px-2 py-2 text-right whitespace-nowrap">
                     {row.supervisorReviewPending && canReviewRecords ? (
-                      <Button type="button" size="sm" onClick={() => openRow(row, "review")}>
+                      <Button type="button" size="sm" className="h-8 px-2.5" onClick={() => openRow(row, "review")}>
                         Review
                       </Button>
                     ) : (
-                      <Button type="button" size="sm" variant="ghost" onClick={() => openRow(row, "view")}>
+                      <Button type="button" size="sm" variant="ghost" className="h-8 px-2.5" onClick={() => openRow(row, "view")}>
                         Open
                       </Button>
                     )}
@@ -301,6 +300,42 @@ export function NrTrackerView() {
   );
 }
 
+function coachingCell(row: ReviewRow) {
+  if (row.supervisorReviewPending) return "—";
+  if (row.coachingStatus) {
+    if (row.coachingStatus === "Not Required") return "Not req.";
+    return row.coachingStatus;
+  }
+  if (row.coachingNeeded == null) return "—";
+  return row.coachingNeeded ? "Yes" : "No";
+}
+
+function TrackerStatusLine({ row }: { row: ReviewRow }) {
+  const label = row.supervisorReviewPending
+    ? "Pending"
+    : row.coachingStatus === "Pending"
+      ? "Pending"
+      : row.coachingStatus ?? "Reviewed";
+  const sla = row.supervisorReviewSla;
+  if (!sla) {
+    return <span className="text-foreground">{label}</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <span className="font-medium text-foreground">{label}</span>
+      <span className="text-muted-foreground">·</span>
+      <span
+        className={cn(
+          "font-medium",
+          sla.tone === "red" ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-200",
+        )}
+      >
+        {sla.label}
+      </span>
+    </span>
+  );
+}
+
 function SortTh({
   label,
   active,
@@ -313,25 +348,11 @@ function SortTh({
   onClick: () => void;
 }) {
   return (
-    <th className="px-3 py-2 font-medium">
+    <th className="px-2 py-2 font-medium">
       <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={onClick}>
         {label}
         {active ? (dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />) : null}
       </button>
     </th>
-  );
-}
-
-function AgentBubble({ name }: { name: string }) {
-  const initials = name
-    .split(/\s+/)
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  return (
-    <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
-      {initials}
-    </span>
   );
 }

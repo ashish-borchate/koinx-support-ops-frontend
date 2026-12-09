@@ -14,6 +14,7 @@ import { useAuth } from "@/lib/auth";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
 import { cn } from "@/lib/utils";
+import { formatNrDisplayDate } from "@/components/negative-reviews/format-display";
 import { AUTO_FETCH_SUMMARY_PLACEHOLDER, ROOT_CAUSES, SOFT_CATEGORIES } from "./constants";
 import type { ReviewRow } from "./types";
 
@@ -89,7 +90,7 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
                 Ticket <FreshdeskTicketLink ticketRef={item.ticketNumber} />
               </SheetTitle>
               <p className="text-sm text-muted-foreground">
-                Added {item.addedDateIst ?? "—"} · {item.agentName}
+                Added {formatNrDisplayDate(item.addedDateIst)} · {item.agentName}
                 {item.supervisorReviewSla ? ` · ${item.supervisorReviewSla.label}` : ""}
               </p>
             </SheetHeader>
@@ -97,8 +98,8 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
               <section className="space-y-4">
                 <h3 className="text-sm font-semibold">Ticket details</h3>
                 <dl className="space-y-2 text-sm">
-                  <Row label="Ticket date" value={item.ticketDate} />
-                  <Row label="Added date" value={item.addedDateIst ?? "—"} />
+                  <Row label="Ticket date" value={formatNrDisplayDate(item.ticketDate)} />
+                  <Row label="Added date" value={formatNrDisplayDate(item.addedDateIst)} />
                   <Row label="Agent" value={item.agentName} />
                 </dl>
                 {detail.data?.csat?.feedbackText ? (

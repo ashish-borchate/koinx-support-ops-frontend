@@ -29,16 +29,14 @@ import type { CoachingRecord } from "./types";
 function StatusBadge({ status }: { status: string }) {
   const disputed = status === "Acknowledgement Disputed";
   const pendingAck = status === "Pending Acknowledgement";
-  const triage = status === "Needs Triage";
   return (
     <span
       className={cn(
         "inline-flex rounded-md border px-2 py-0.5 text-xs font-medium",
         disputed && "border-destructive/40 bg-destructive/10 text-destructive",
         pendingAck && "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200",
-        triage && "border-violet-500/40 bg-violet-500/10 text-violet-900 dark:text-violet-100",
-        !disputed && !pendingAck && !triage && status === "Completed" && "border-border/60 bg-muted/40 text-muted-foreground",
-        !disputed && !pendingAck && !triage && status !== "Completed" && "border-border/60 bg-muted/30 text-foreground",
+        !disputed && !pendingAck && status === "Completed" && "border-border/60 bg-muted/40 text-muted-foreground",
+        !disputed && !pendingAck && status !== "Completed" && "border-border/60 bg-muted/30 text-foreground",
       )}
     >
       {status}
@@ -96,9 +94,6 @@ export function CoachingDetailDrawer({ recordId, fallback, open, onClose }: Prop
   const [sessionDate, setSessionDate] = useState("");
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeComment, setDisputeComment] = useState("");
-  const [dismissOpen, setDismissOpen] = useState(false);
-  const [dismissReason, setDismissReason] = useState("");
-
   useEffect(() => {
     if (!item) return;
     setNotes(item.coachingNotes || "");
@@ -133,29 +128,6 @@ export function CoachingDetailDrawer({ recordId, fallback, open, onClose }: Prop
       toast.success("Session logged — awaiting agent acknowledgement");
       invalidate();
       void detail.refetch();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const openTriage = useMutation({
-    mutationFn: () => api(`/api/coaching/${item!.id}/open`, { method: "POST" }),
-    onSuccess: () => {
-      toast.success("Coaching opened");
-      invalidate();
-      void detail.refetch();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const dismissTriage = useMutation({
-    mutationFn: (reason: string) =>
-      api(`/api/coaching/${item!.id}/dismiss`, { method: "POST", body: JSON.stringify({ reason }) }),
-    onSuccess: () => {
-      toast.success("Marked not needed");
-      setDismissOpen(false);
-      setDismissReason("");
-      invalidate();
-      onClose();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -232,7 +204,6 @@ export function CoachingDetailDrawer({ recordId, fallback, open, onClose }: Prop
             setSessionDate={setSessionDate}
             patch={patch}
             complete={complete}
-            openTriage={openTriage}
             confirm={confirm}
             disputeOpen={disputeOpen}
             setDisputeOpen={setDisputeOpen}
@@ -240,11 +211,6 @@ export function CoachingDetailDrawer({ recordId, fallback, open, onClose }: Prop
             setDisputeComment={setDisputeComment}
             dispute={dispute}
             requestAck={requestAck}
-            dismissOpen={dismissOpen}
-            setDismissOpen={setDismissOpen}
-            dismissReason={dismissReason}
-            setDismissReason={setDismissReason}
-            dismissTriage={dismissTriage}
             invalidate={invalidate}
             detailRefetch={() => void detail.refetch()}
             onClose={onClose}
@@ -267,7 +233,6 @@ function DrawerBody({
   setSessionDate,
   patch,
   complete,
-  openTriage,
   confirm,
   disputeOpen,
   setDisputeOpen,
@@ -275,11 +240,6 @@ function DrawerBody({
   setDisputeComment,
   dispute,
   requestAck,
-  dismissOpen,
-  setDismissOpen,
-  dismissReason,
-  setDismissReason,
-  dismissTriage,
   invalidate,
   detailRefetch,
   onClose,
@@ -295,7 +255,6 @@ function DrawerBody({
   setSessionDate: (v: string) => void;
   patch: ReturnType<typeof useMutation<unknown, Error, Record<string, unknown>>>;
   complete: ReturnType<typeof useMutation<unknown, Error, void>>;
-  openTriage: ReturnType<typeof useMutation<unknown, Error, void>>;
   confirm: ReturnType<typeof useMutation<unknown, Error, void>>;
   disputeOpen: boolean;
   setDisputeOpen: (v: boolean) => void;
@@ -303,11 +262,6 @@ function DrawerBody({
   setDisputeComment: (v: string) => void;
   dispute: ReturnType<typeof useMutation<unknown, Error, string>>;
   requestAck: ReturnType<typeof useMutation<unknown, Error, { message: string; mentions: { userId: string }[] }>>;
-  dismissOpen: boolean;
-  setDismissOpen: (v: boolean) => void;
-  dismissReason: string;
-  setDismissReason: (v: string) => void;
-  dismissTriage: ReturnType<typeof useMutation<unknown, Error, string>>;
   invalidate: () => void;
   detailRefetch: () => void;
   onClose: () => void;
@@ -467,16 +421,6 @@ function DrawerBody({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/50 bg-muted/30 px-5 py-3">
-        {actions?.canDismissTriage ? (
-          <Button size="sm" variant="outline" onClick={() => setDismissOpen(true)}>
-            Mark not needed
-          </Button>
-        ) : null}
-        {actions?.canOpenTriage ? (
-          <Button size="sm" disabled={openTriage.isPending} onClick={() => openTriage.mutate()}>
-            Open coaching
-          </Button>
-        ) : null}
         {actions?.canComplete ? (
           <Button size="sm" disabled={!canCompleteSubmit || complete.isPending} onClick={() => complete.mutate()}>
             Log session
@@ -516,34 +460,6 @@ function DrawerBody({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={dismissOpen} onOpenChange={setDismissOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Mark coaching not needed</DialogTitle>
-            <DialogDescription>Explain why no coaching session is required for this suggestion.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label>Reason</Label>
-            <Textarea
-              value={dismissReason}
-              onChange={(e) => setDismissReason(e.target.value)}
-              className="min-h-24"
-              placeholder="Required"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setDismissOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={dismissReason.trim().length < 2 || dismissTriage.isPending}
-              onClick={() => dismissTriage.mutate(dismissReason.trim())}
-            >
-              Confirm
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

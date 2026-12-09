@@ -15,8 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Empty, ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
-import { FilterChips } from "@/components/design/filter-chips";
-import { StatTile } from "@/components/design/stat-tile";
+import { FlowStrip } from "@/components/design/flow-strip";
+import { CoachingToolbar, type CoachingToolbarState } from "./coaching-toolbar";
 import { TruncatedHoverField } from "@/components/truncated-hover-field";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -26,34 +26,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CoachingDetailDrawer } from "./coaching-detail-drawer";
 import { dueChip, formatCoachingDate, sourceKind } from "./format";
-import type { CoachingFlow, CoachingPeriod, CoachingRecord, CoachingListResponse, FlowKey } from "./types";
+import type { CoachingFlow, CoachingRecord, CoachingListResponse, FlowKey } from "./types";
 
-const PERIOD_OPTIONS: { value: CoachingPeriod; label: string }[] = [
-  { value: "all", label: "All time" },
-  { value: "today", label: "Today" },
-  { value: "yesterday", label: "Yesterday" },
-  { value: "this_week", label: "This week" },
-  { value: "last_week", label: "Last week" },
-  { value: "this_month", label: "This month" },
-  { value: "last_month", label: "Last month" },
-];
-
-const STATUS_OPTIONS = [
-  { value: "all", label: "All status" },
-  { value: "Needs Triage", label: "Needs triage" },
-  { value: "Pending", label: "Open" },
-  { value: "In Progress", label: "In progress" },
-  { value: "Pending Acknowledgement", label: "Awaiting ack" },
-  { value: "Completed", label: "Completed" },
-  { value: "Not Needed", label: "Not needed" },
-];
-
-const SOURCE_OPTIONS = [
-  { value: "all", label: "All sources" },
-  { value: "qa", label: "QA" },
-  { value: "negative_review", label: "DSAT" },
-  { value: "manual", label: "Manual" },
-];
+const DEFAULT_TOOLBAR: CoachingToolbarState = {
+  q: "",
+  status: "all",
+  agent: "all",
+  source: "all",
+  owner: "all",
+  period: "this_month",
+  customFrom: "",
+  customTo: "",
+};
 
 function AgentBubble({ name }: { name: string }) {
   const initials = name
@@ -69,8 +53,7 @@ function AgentBubble({ name }: { name: string }) {
   );
 }
 
-function boardBucket(status: string): "triage" | "open" | "awaiting" | "completed" | "other" {
-  if (status === "Needs Triage") return "triage";
+function boardBucket(status: string): "open" | "awaiting" | "completed" | "other" {
   if (status === "Pending" || status === "In Progress") return "open";
   if (status === "Pending Acknowledgement" || status === "Acknowledgement Disputed") return "awaiting";
   if (status === "Completed") return "completed";
@@ -79,7 +62,6 @@ function boardBucket(status: string): "triage" | "open" | "awaiting" | "complete
 
 function matchesFlow(row: CoachingRecord, flow: FlowKey): boolean {
   if (flow === "all") return true;
-  if (flow === "needs_triage") return row.status === "Needs Triage";
   if (flow === "open") return row.status === "Pending" || row.status === "In Progress";
   if (flow === "awaiting_ack") return row.status === "Pending Acknowledgement" || row.status === "Acknowledgement Disputed";
   if (flow === "completed") return row.status === "Completed";
@@ -95,11 +77,7 @@ export function CoachingCenterPage() {
   const teamView = can("coaching.view_team") || can("coaching.manage");
   const agentView = !teamView && can("coaching.view_own");
   const [params, setParams] = useSearchParams();
-  const [status, setStatus] = useState("all");
-  const [agent, setAgent] = useState("all");
-  const [source, setSource] = useState("all");
-  const [owner, setOwner] = useState("all");
-  const [period, setPeriod] = useState<CoachingPeriod>("this_month");
+  const [toolbar, setToolbar] = useState<CoachingToolbarState>(DEFAULT_TOOLBAR);
   const [flowKey, setFlowKey] = useState<FlowKey>("all");
   const [viewMode, setViewMode] = useState<"board" | "table">("board");
   const [completedOpen, setCompletedOpen] = useState(false);
@@ -113,15 +91,26 @@ export function CoachingCenterPage() {
     if (id) setDrawerId(id);
   }, [params]);
 
+  const people = useQuery({
+    queryKey: ["users"],
+    queryFn: () => api<{ users: { id: string; name: string; qaSubject?: boolean }[] }>("/api/users"),
+    enabled: teamView,
+  });
+
   const query = useQuery({
-    queryKey: ["coaching", status, agent, source, owner, period],
+    queryKey: ["coaching", toolbar],
     queryFn: () => {
       const q = new URLSearchParams();
-      if (period !== "all") q.set("period", period);
-      if (status !== "all") q.set("status", status);
-      if (agent !== "all") q.set("agentId", agent);
-      if (source !== "all") q.set("sourceType", source);
-      if (owner !== "all") q.set("ownerId", owner);
+      if (toolbar.period !== "all") q.set("period", toolbar.period);
+      if (toolbar.period === "custom" && toolbar.customFrom && toolbar.customTo) {
+        q.set("dateFrom", toolbar.customFrom);
+        q.set("dateTo", toolbar.customTo);
+      }
+      if (toolbar.status !== "all") q.set("status", toolbar.status);
+      if (toolbar.agent !== "all") q.set("agentId", toolbar.agent);
+      if (toolbar.source !== "all") q.set("sourceType", toolbar.source);
+      if (toolbar.owner !== "all") q.set("ownerId", toolbar.owner);
+      if (toolbar.q.trim()) q.set("q", toolbar.q.trim());
       return api<CoachingListResponse>(`/api/coaching?${q.toString()}`);
     },
   });
@@ -133,20 +122,14 @@ export function CoachingCenterPage() {
   });
 
   const agents = useMemo(() => {
+    const fromUsers = (people.data?.users || []).filter((u) => u.qaSubject).map((u) => ({ id: u.id, name: u.name }));
+    if (fromUsers.length) return fromUsers.sort((a, b) => a.name.localeCompare(b.name));
     const map = new Map<string, string>();
     for (const row of query.data?.records || []) map.set(row.agentId, row.agentName);
     return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [query.data]);
-
-  const ownerOptions = useMemo(() => {
-    const opts = [{ value: "all", label: "All owners" }];
-    if (teamView) opts.push({ value: "unassigned", label: "Unassigned" });
-    for (const o of owners.data?.owners || []) opts.push({ value: o.id, label: o.name });
-    return opts;
-  }, [owners.data, teamView]);
+  }, [people.data, query.data]);
 
   const flow: CoachingFlow = query.data?.flow ?? {
-    needsTriage: 0,
     open: 0,
     awaitingAck: 0,
     completed: 0,
@@ -156,10 +139,9 @@ export function CoachingCenterPage() {
 
   const filtered = useMemo(() => {
     let rows = query.data?.records || [];
-    if (status === "all") rows = rows.filter((r) => r.status !== "Not Needed");
     rows = rows.filter((r) => matchesFlow(r, flowKey));
     return rows;
-  }, [query.data, status, flowKey]);
+  }, [query.data, flowKey]);
 
   const sortedTable = useMemo(() => {
     const rows = [...filtered];
@@ -187,11 +169,10 @@ export function CoachingCenterPage() {
   }, [filtered, sortKey, sortDir]);
 
   const boardCols = useMemo(() => {
-    const cols = { triage: [] as CoachingRecord[], open: [] as CoachingRecord[], awaiting: [] as CoachingRecord[], completed: [] as CoachingRecord[] };
+    const cols = { open: [] as CoachingRecord[], awaiting: [] as CoachingRecord[], completed: [] as CoachingRecord[] };
     for (const row of filtered) {
       const b = boardBucket(row.status);
-      if (b === "triage") cols.triage.push(row);
-      else if (b === "open") cols.open.push(row);
+      if (b === "open") cols.open.push(row);
       else if (b === "awaiting") cols.awaiting.push(row);
       else if (b === "completed") cols.completed.push(row);
     }
@@ -234,30 +215,33 @@ export function CoachingCenterPage() {
         }
       />
 
-      <div className="space-y-2 rounded-xl border bg-card/60 p-3 shadow-[var(--shadow-card)]">
-        <CoachingFiltersBar
-          teamView={teamView}
-          status={status}
-          setStatus={setStatus}
-          agent={agent}
-          setAgent={setAgent}
-          agents={agents}
-          source={source}
-          setSource={setSource}
-          owner={owner}
-          setOwner={setOwner}
-          ownerOptions={ownerOptions}
-          period={period}
-          setPeriod={setPeriod}
-        />
-      </div>
+      <CoachingToolbar
+        teamView={teamView}
+        state={toolbar}
+        onChange={(patch) => setToolbar((t) => ({ ...t, ...patch }))}
+        agents={agents}
+        owners={owners.data?.owners ?? []}
+        onClearAll={() => {
+          setToolbar(DEFAULT_TOOLBAR);
+          setFlowKey("all");
+        }}
+      />
 
       {query.isLoading ? <LoadingBlock /> : null}
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
 
       {query.data ? (
         <>
-          <CoachingFlowStrip flow={flow} flowKey={flowKey} setFlowKey={setFlowKey} />
+          <FlowStrip
+            items={[
+              { id: "open", label: "Open", value: flow.open, active: flowKey === "open" },
+              { id: "awaiting_ack", label: "Awaiting ack", value: flow.awaitingAck, active: flowKey === "awaiting_ack" },
+              { id: "completed", label: "Completed", value: flow.completed, tone: "muted", active: flowKey === "completed" },
+              { id: "overdue", label: "Overdue", value: flow.overdue, tone: "critical", active: flowKey === "overdue" },
+              { id: "due_soon", label: "Due soon", value: flow.dueSoon, tone: "warning", active: flowKey === "due_soon" },
+            ]}
+            onSelect={(id) => setFlowKey((prev) => (prev === id ? "all" : (id as FlowKey)))}
+          />
 
           <CoachingViewToolbar viewMode={viewMode} setViewMode={setViewMode} count={filtered.length} />
 
@@ -304,140 +288,6 @@ export function CoachingCenterPage() {
           owners={owners.data?.owners || []}
         />
       ) : null}
-    </div>
-  );
-}
-
-function CoachingFiltersBar({
-  teamView,
-  status,
-  setStatus,
-  agent,
-  setAgent,
-  agents,
-  source,
-  setSource,
-  owner,
-  setOwner,
-  ownerOptions,
-  period,
-  setPeriod,
-}: {
-  teamView: boolean;
-  status: string;
-  setStatus: (v: string) => void;
-  agent: string;
-  setAgent: (v: string) => void;
-  agents: { id: string; name: string }[];
-  source: string;
-  setSource: (v: string) => void;
-  owner: string;
-  setOwner: (v: string) => void;
-  ownerOptions: { value: string; label: string }[];
-  period: CoachingPeriod;
-  setPeriod: (v: CoachingPeriod) => void;
-}) {
-  const agentChipOptions = useMemo(
-    () => [{ value: "all", label: "All agents" }, ...agents.map((a) => ({ value: a.id, label: a.name }))],
-    [agents],
-  );
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterChips value={status} onChange={setStatus} options={STATUS_OPTIONS} />
-        {teamView ? (
-          agents.length <= 8 ? (
-            <FilterChips value={agent} onChange={setAgent} options={agentChipOptions} />
-          ) : (
-            <Select value={agent} onValueChange={setAgent}>
-              <SelectTrigger className="h-8 w-[10rem]" aria-label="Agent">
-                <SelectValue placeholder="Agent" />
-              </SelectTrigger>
-              <SelectContent>
-                {agentChipOptions.map((a) => (
-                  <SelectItem key={a.value} value={a.value}>
-                    {a.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )
-        ) : null}
-        <FilterChips value={source} onChange={setSource} options={SOURCE_OPTIONS} />
-        {teamView ? (
-          ownerOptions.length <= 10 ? (
-            <FilterChips value={owner} onChange={setOwner} options={ownerOptions} />
-          ) : (
-            <Select value={owner} onValueChange={setOwner}>
-              <SelectTrigger className="h-8 w-[10rem]" aria-label="Owner">
-                <SelectValue placeholder="Owner" />
-              </SelectTrigger>
-              <SelectContent>
-                {ownerOptions.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )
-        ) : null}
-      </div>
-      <FilterChips value={period} onChange={(v) => setPeriod(v as CoachingPeriod)} options={PERIOD_OPTIONS} />
-    </div>
-  );
-}
-
-function CoachingFlowStrip({
-  flow,
-  flowKey,
-  setFlowKey,
-}: {
-  flow: CoachingFlow;
-  flowKey: FlowKey;
-  setFlowKey: (k: FlowKey) => void;
-}) {
-  return (
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-      <StatTile
-        label="Needs triage"
-        value={String(flow.needsTriage)}
-        className={cn(flowKey === "needs_triage" && "ring-2 ring-primary/40")}
-        onClick={() => setFlowKey(flowKey === "needs_triage" ? "all" : "needs_triage")}
-      />
-      <StatTile
-        label="Open"
-        value={String(flow.open)}
-        className={cn(flowKey === "open" && "ring-2 ring-primary/40")}
-        onClick={() => setFlowKey(flowKey === "open" ? "all" : "open")}
-      />
-      <StatTile
-        label="Session done, awaiting ack"
-        value={String(flow.awaitingAck)}
-        className={cn(flowKey === "awaiting_ack" && "ring-2 ring-primary/40")}
-        onClick={() => setFlowKey(flowKey === "awaiting_ack" ? "all" : "awaiting_ack")}
-      />
-      <StatTile
-        label="Completed"
-        value={String(flow.completed)}
-        tone="muted"
-        className={cn(flowKey === "completed" && "ring-2 ring-primary/40")}
-        onClick={() => setFlowKey(flowKey === "completed" ? "all" : "completed")}
-      />
-      <StatTile
-        label="Overdue"
-        value={String(flow.overdue)}
-        tone="critical"
-        className={cn(flowKey === "overdue" && "ring-2 ring-red-500/40")}
-        onClick={() => setFlowKey(flowKey === "overdue" ? "all" : "overdue")}
-      />
-      <StatTile
-        label="Due soon (12h)"
-        value={String(flow.dueSoon)}
-        tone="warning"
-        className={cn(flowKey === "due_soon" && "ring-2 ring-amber-500/40")}
-        onClick={() => setFlowKey(flowKey === "due_soon" ? "all" : "due_soon")}
-      />
     </div>
   );
 }
@@ -540,21 +390,20 @@ function CoachingBoard({
   onOpen,
   teamView,
 }: {
-  cols: { triage: CoachingRecord[]; open: CoachingRecord[]; awaiting: CoachingRecord[]; completed: CoachingRecord[] };
+  cols: { open: CoachingRecord[]; awaiting: CoachingRecord[]; completed: CoachingRecord[] };
   completedOpen: boolean;
   setCompletedOpen: (v: boolean) => void;
   onOpen: (id: string) => void;
   teamView: boolean;
 }) {
   const columns: { key: string; title: string; rows: CoachingRecord[]; collapsible?: boolean }[] = [
-    { key: "triage", title: "Needs triage", rows: cols.triage },
     { key: "open", title: "Open", rows: cols.open },
     { key: "awaiting", title: "Awaiting ack", rows: cols.awaiting },
     { key: "completed", title: "Completed", rows: cols.completed, collapsible: true },
   ];
 
   return (
-    <div className="grid gap-3 lg:grid-cols-4">
+    <div className="grid gap-3 lg:grid-cols-3">
       {columns.map((col) => {
         if (col.collapsible && !completedOpen && col.rows.length > 0) {
           return (

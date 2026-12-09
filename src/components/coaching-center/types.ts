@@ -5,16 +5,10 @@ export type CoachingPeriod =
   | "this_week"
   | "last_week"
   | "this_month"
-  | "last_month";
+  | "last_month"
+  | "custom";
 
-export type FlowKey =
-  | "all"
-  | "needs_triage"
-  | "open"
-  | "awaiting_ack"
-  | "completed"
-  | "overdue"
-  | "due_soon";
+export type FlowKey = "all" | "open" | "awaiting_ack" | "completed" | "overdue" | "due_soon";
 
 export type CoachingRecord = {
   id: string;
@@ -56,8 +50,6 @@ export type CoachingRecord = {
     createdAt: string;
   }[];
   actions?: {
-    canOpenTriage?: boolean;
-    canDismissTriage?: boolean;
     canComplete: boolean;
     canConfirm: boolean;
     canDispute: boolean;
@@ -67,7 +59,6 @@ export type CoachingRecord = {
 };
 
 export type CoachingFlow = {
-  needsTriage: number;
   open: number;
   awaitingAck: number;
   completed: number;

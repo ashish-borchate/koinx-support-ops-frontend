@@ -20,7 +20,8 @@ import { SupportAnalyticsSchedulerStatusPanel } from "@/components/support-analy
 import { SupportAnalyticsCsatPanel } from "@/components/support-analytics/support-analytics-csat-panel";
 import { SupportAnalyticsHistoricalDataAdmin } from "@/components/support-analytics/support-analytics-historical-data-admin";
 import type { LiveMetricDefinition } from "@/components/support-analytics/live-metric-info";
-import { LiveBacklogFlowStrip } from "@/components/support-analytics/live-backlog-flow-strip";
+import { LiveBacklogHeroTiles } from "@/components/support-analytics/live-backlog-hero-tiles";
+import { SupportAnalyticsLiveFrtPanel } from "@/components/support-analytics/live-frt-panel";
 import { SupportAnalyticsControlPanel } from "@/components/support-analytics/support-analytics-control-panel";
 import { SupportSyncChip } from "@/components/support-analytics/support-sync-chip";
 import {
@@ -95,6 +96,10 @@ type OverviewPayload = {
       overdueResolution: number;
       highUrgent: number;
       overdueFirstResponse: number;
+      frBreachingSoon: number;
+      backlogOther: number;
+      backlogOtherStatuses: { id: number; label: string; count: number }[];
+      unassignedOpen: number;
     };
     breakdown: {
       byStatus: { id: number; label: string; count: number }[];
@@ -357,8 +362,17 @@ export function SupportAnalyticsPage() {
 
           {data ? (
             <>
-              <LiveBacklogFlowStrip
-                metrics={data.snapshot.metrics}
+              <LiveBacklogHeroTiles
+                metrics={{
+                  backlogOpen: data.snapshot.metrics.backlogOpen,
+                  statusOpen: data.snapshot.metrics.statusOpen,
+                  waitingOnCustomer: data.snapshot.metrics.waitingOnCustomer,
+                  backlogOther: data.snapshot.metrics.backlogOther ?? 0,
+                  backlogOtherStatuses: data.snapshot.metrics.backlogOtherStatuses ?? [],
+                  unassignedOpen: data.snapshot.metrics.unassignedOpen ?? 0,
+                  overdueFirstResponse: data.snapshot.metrics.overdueFirstResponse,
+                  frBreachingSoon: data.snapshot.metrics.frBreachingSoon ?? 0,
+                }}
                 definitions={{
                   ...metricDefinitions,
                   backlog_open: definitionFromApi(definitions, "backlog_open", {
@@ -369,10 +383,10 @@ export function SupportAnalyticsPage() {
                   }),
                   status_open: definitionFromApi(definitions, "status_open", SNAPSHOT_FALLBACKS.status_open),
                   waiting: definitionFromApi(definitions, "waiting", SNAPSHOT_FALLBACKS.waiting),
-                  high_urgent: definitionFromApi(definitions, "high_urgent", SNAPSHOT_FALLBACKS.high_urgent),
                 }}
                 onDrill={(title, kind) => openLiveTickets(title, kind)}
               />
+              <SupportAnalyticsLiveFrtPanel />
               {(data.snapshot.metrics.assignedToAi ?? 0) > 0 ? (
                 <p className="text-xs text-muted-foreground">
                   Assigned to AI:{" "}

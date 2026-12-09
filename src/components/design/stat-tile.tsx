@@ -22,9 +22,10 @@ export function StatTile({
   sparkline,
   tone = "default",
   onClick,
+  footer,
   className,
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   target?: ReactNode;
   weightChip?: string;
@@ -32,6 +33,7 @@ export function StatTile({
   /** 0–1 progress toward target */
   progress?: number | null;
   sparkline?: number[];
+  footer?: ReactNode;
   tone?: StatTileTone;
   onClick?: () => void;
   className?: string;
@@ -88,6 +90,7 @@ export function StatTile({
           />
         </svg>
       ) : null}
+      {footer ? <div className="mt-2 w-full">{footer}</div> : null}
     </Wrapper>
   );
 }

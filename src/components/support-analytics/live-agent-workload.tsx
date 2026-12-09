@@ -60,7 +60,7 @@ type LiveAgentWorkload = {
 
 type AgentMetricTab = LiveWorkloadMetricKey;
 
-type AgentCardSort = "name" | "overdue" | "open" | "status";
+type AgentCardSort = "name" | "frt_overdue" | "open" | "status";
 type PresenceFilterChip = "all" | "online" | "lunch_break" | "meeting" | "offline" | "over_limit";
 
 const STATUS_SORT_RANK: Record<string, number> = {
@@ -96,7 +96,7 @@ function isExcludedAgentName(name: string): boolean {
 }
 
 function agentTicketTotal(a: LiveAgentRow) {
-  return a.statusOpen + a.waitingOnCustomer + a.overdueResolution;
+  return a.statusOpen + a.waitingOnCustomer + (a.overdueFirstResponse ?? 0);
 }
 
 function agentHasNoShift(summary: AgentPresenceDailySummary | null | undefined, peerShift?: string) {
@@ -154,7 +154,7 @@ export function SupportAnalyticsLiveAgentWorkload({
 }) {
   const [dateIst, setDateIst] = useState(() => calendarDateIst());
   const [detailAgent, setDetailAgent] = useState<LiveAgentRow | null>(null);
-  const [cardSort, setCardSort] = useState<AgentCardSort>("overdue");
+  const [cardSort, setCardSort] = useState<AgentCardSort>("frt_overdue");
   const [presenceFilter, setPresenceFilter] = useState<PresenceFilterChip>("all");
   const [othersOpen, setOthersOpen] = useState(false);
 
@@ -227,7 +227,9 @@ export function SupportAnalyticsLiveAgentWorkload({
 
     const sortList = (rows: LiveAgentRow[]) => {
       rows.sort((a, b) => {
-        if (cardSort === "overdue") return b.overdueResolution - a.overdueResolution || a.agentName.localeCompare(b.agentName);
+        if (cardSort === "frt_overdue") {
+          return (b.overdueFirstResponse ?? 0) - (a.overdueFirstResponse ?? 0) || a.agentName.localeCompare(b.agentName);
+        }
         if (cardSort === "open") return b.statusOpen - a.statusOpen || a.agentName.localeCompare(b.agentName);
         if (cardSort === "status") {
           const ra = statusSortRank(resolvePresenceDisplayLabel(a.presence));
@@ -305,7 +307,7 @@ export function SupportAnalyticsLiveAgentWorkload({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
-              <SelectItem value="overdue">Overdue first</SelectItem>
+              <SelectItem value="frt_overdue">FRT overdue first</SelectItem>
               <SelectItem value="open">Open first</SelectItem>
               <SelectItem value="status">Status</SelectItem>
             </SelectContent>
@@ -538,10 +540,14 @@ function AgentSlimRow({
         </button>
         <button
           type="button"
-          className={cn("hover:underline", agent.overdueResolution === 0 && "opacity-40", agent.overdueResolution > 0 && "text-destructive")}
-          onClick={() => onOpenMetric("overdue")}
+          className={cn(
+            "hover:underline",
+            (agent.overdueFirstResponse ?? 0) === 0 && "opacity-40",
+            (agent.overdueFirstResponse ?? 0) > 0 && "text-destructive",
+          )}
+          onClick={() => onOpenMetric("frt_overdue")}
         >
-          Od {formatNumber(agent.overdueResolution)}
+          FRT {formatNumber(agent.overdueFirstResponse ?? 0)}
         </button>
       </div>
     </div>
@@ -577,7 +583,7 @@ function AgentWorkloadCard({
         ? formatIstClock(liveSummary.logoutAt)
         : "—"
     : "—";
-  const overdueHot = agent.overdueResolution > 0;
+  const frtOverdueHot = (agent.overdueFirstResponse ?? 0) > 0;
   const durationChips = liveSummary ? cardStatusDurationChips(liveSummary) : [];
   const hasDurations = durationChips.length > 0;
 
@@ -656,11 +662,11 @@ function AgentWorkloadCard({
           onClick={() => onOpenMetric("waiting")}
         />
         <WorkloadMetric
-          dotClass={overdueHot ? "bg-destructive" : "bg-muted-foreground/40"}
-          label="Overdue"
-          value={formatNumber(agent.overdueResolution)}
-          emphasize={overdueHot}
-          onClick={() => onOpenMetric("overdue")}
+          dotClass={frtOverdueHot ? "bg-destructive" : "bg-muted-foreground/40"}
+          label="FRT overdue"
+          value={formatNumber(agent.overdueFirstResponse ?? 0)}
+          emphasize={frtOverdueHot}
+          onClick={() => onOpenMetric("frt_overdue")}
         />
       </div>
 

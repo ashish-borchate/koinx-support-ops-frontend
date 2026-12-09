@@ -6,18 +6,14 @@ export type LiveWorkloadCounts = {
   waitingOnCustomer: number;
   pending: number;
   assignedToAi: number;
+  /** Kept in API for compatibility; UI shows FRT only. */
   overdueResolution: number;
+  overdueFirstResponse: number;
+  frBreachingSoon?: number;
   highUrgentPriority: number;
 };
 
-export type LiveWorkloadMetricKey =
-  | "backlog"
-  | "open"
-  | "waiting"
-  | "pending"
-  | "assigned_to_ai"
-  | "overdue"
-  | "high_urgent";
+export type LiveWorkloadMetricKey = "backlog" | "open" | "waiting" | "frt_overdue";
 
 export function groupFreshdeskIdParam(groupFreshdeskId: number | null): string {
   return groupFreshdeskId == null ? "0" : String(groupFreshdeskId);
@@ -28,7 +24,7 @@ export function agentFreshdeskIdParam(agentFreshdeskId: number | null): string {
 }
 
 export const LIVE_WORKLOAD_EXPLORER_NOTES =
-  "Status tab counts match the group you opened from; badges are hidden after you change the group filter. The ticket list below reflects your current filters. Overdue overlaps Open and Waiting — tickets are not double-counted in backlog totals.";
+  "Status tab counts match the group you opened from; badges are hidden after you change the group filter. The ticket list below reflects your current filters. FRT overdue overlaps Open and Waiting — tickets are not double-counted in backlog totals.";
 
 export function buildWorkloadFilterTabs(
   counts: LiveWorkloadCounts,
@@ -54,10 +50,10 @@ export function buildWorkloadFilterTabs(
       queryParams: { kind: "waiting", ...baseQuery },
     },
     {
-      key: "overdue",
-      label: "Overdue",
-      count: counts.overdueResolution,
-      queryParams: { kind: "overdue_resolution", ...baseQuery },
+      key: "frt_overdue",
+      label: "FRT overdue",
+      count: counts.overdueFirstResponse ?? 0,
+      queryParams: { kind: "overdue_first_response", ...baseQuery },
     },
   ];
 }
@@ -70,13 +66,7 @@ export function workloadMetricTabKey(metric: LiveWorkloadMetricKey): string {
       return "open";
     case "waiting":
       return "waiting";
-    case "pending":
-      return "pending";
-    case "assigned_to_ai":
-      return "assigned_to_ai";
-    case "overdue":
-      return "overdue";
-    case "high_urgent":
-      return "high_urgent";
+    case "frt_overdue":
+      return "frt_overdue";
   }
 }

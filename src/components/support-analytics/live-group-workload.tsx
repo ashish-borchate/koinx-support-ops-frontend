@@ -54,20 +54,23 @@ function openGroupExplorer(
 }
 
 function groupIsEmpty(g: LiveWorkloadCounts) {
-  return g.statusOpen + g.waitingOnCustomer + g.overdueResolution === 0;
+  return g.statusOpen + g.waitingOnCustomer + (g.overdueFirstResponse ?? 0) === 0;
 }
 
 function StackedWorkloadBar({ g }: { g: LiveWorkloadCounts }) {
   const open = g.statusOpen;
   const wait = g.waitingOnCustomer;
-  const od = g.overdueResolution;
+  const od = g.overdueFirstResponse ?? 0;
   const total = open + wait + od;
   if (total <= 0) return <div className="h-2 w-full min-w-[4rem] rounded-full bg-muted/50" />;
   const oPct = (open / total) * 100;
   const wPct = (wait / total) * 100;
   const dPct = (od / total) * 100;
   return (
-    <div className="flex h-2 w-full min-w-[4rem] overflow-hidden rounded-full bg-muted/40" title={`Open ${open} · Waiting ${wait} · Overdue ${od}`}>
+    <div
+      className="flex h-2 w-full min-w-[4rem] overflow-hidden rounded-full bg-muted/40"
+      title={`Open ${open} · Waiting ${wait} · FRT overdue ${od}`}
+    >
       {oPct > 0 ? <span className="bg-sky-500" style={{ width: `${oPct}%` }} /> : null}
       {wPct > 0 ? <span className="bg-amber-500" style={{ width: `${wPct}%` }} /> : null}
       {dPct > 0 ? <span className="bg-destructive" style={{ width: `${dPct}%` }} /> : null}
@@ -75,33 +78,39 @@ function StackedWorkloadBar({ g }: { g: LiveWorkloadCounts }) {
   );
 }
 
-function GroupLegend() {
+function GroupWorkloadLegend({ note }: { note?: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-muted-foreground" aria-label="Group status legend">
+        <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-muted-foreground" aria-label="Group workload legend">
           <Info className="size-3.5" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="max-w-xs space-y-2 text-xs">
-        <p className="font-medium">Group activity dot</p>
+      <PopoverContent align="start" className="max-w-md space-y-2 text-xs leading-relaxed">
+        <p className="font-medium">Legend</p>
         <p>
           <span className="mr-1.5 inline-block size-2 rounded-full bg-emerald-500 align-middle" />
-          Green — open or waiting tickets in this group
+          Green dot — open or waiting tickets in this group
         </p>
         <p>
           <span className="mr-1.5 inline-block size-2 rounded-full bg-destructive align-middle" />
-          Red — overdue resolution SLA with backlog
+          Red dot — FRT overdue in this group
         </p>
-        <p className="text-muted-foreground">Bar segments: sky = Open, amber = Waiting, red = Overdue.</p>
+        <p className="text-muted-foreground">Bar: sky = Open, amber = Waiting, red = FRT overdue (overlaps status counts).</p>
+        {note ? (
+          <>
+            <p className="font-medium pt-1">Coverage note</p>
+            <p>{note}</p>
+          </>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
 }
 
 function groupActivityDot(counts: LiveWorkloadCounts): "green" | "red" | null {
+  if ((counts.overdueFirstResponse ?? 0) > 0) return "red";
   if (counts.statusOpen > 0 || counts.waitingOnCustomer > 0) return "green";
-  if (counts.overdueResolution > 0 && counts.backlog > 0) return "red";
   return null;
 }
 
@@ -125,7 +134,10 @@ export function SupportAnalyticsLiveGroupWorkload({
     for (const g of sorted) {
       (groupIsEmpty(g) ? e : a).push(g);
     }
-    a.sort((x, y) => y.overdueResolution - x.overdueResolution || y.statusOpen - x.statusOpen);
+    a.sort(
+      (x, y) =>
+        (y.overdueFirstResponse ?? 0) - (x.overdueFirstResponse ?? 0) || y.statusOpen - x.statusOpen,
+    );
     return { active: a, empty: e };
   }, [data]);
 
@@ -133,20 +145,7 @@ export function SupportAnalyticsLiveGroupWorkload({
     <section className="space-y-3">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-semibold tracking-tight">Group workload</h3>
-        <GroupLegend />
-        {data?.note ? (
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-muted-foreground" aria-label="Coverage note">
-                <Info className="size-3.5" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="max-w-md text-xs leading-relaxed">
-              <p className="mb-1 font-medium">Coverage note</p>
-              {data.note}
-            </PopoverContent>
-          </Popover>
-        ) : null}
+        <GroupWorkloadLegend note={data?.note} />
       </div>
 
       {workload.isLoading ? <LoadingBlock label="Loading group workload…" /> : null}
@@ -214,20 +213,20 @@ function GroupRow({
       </div>
       <StackedWorkloadBar g={g} />
       <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums sm:justify-end">
-        <MetricN label="O" value={g.statusOpen} onClick={() => openGroupExplorer(onExplore, g, "open")} />
-        <MetricN label="W" value={g.waitingOnCustomer} onClick={() => openGroupExplorer(onExplore, g, "waiting")} />
-        <MetricN
-          label="Od"
-          value={g.overdueResolution}
+        <MetricChip label="Open" value={g.statusOpen} onClick={() => openGroupExplorer(onExplore, g, "open")} />
+        <MetricChip label="Waiting" value={g.waitingOnCustomer} onClick={() => openGroupExplorer(onExplore, g, "waiting")} />
+        <MetricChip
+          label="FRT overdue"
+          value={g.overdueFirstResponse ?? 0}
           risk
-          onClick={() => openGroupExplorer(onExplore, g, "overdue")}
+          onClick={() => openGroupExplorer(onExplore, g, "frt_overdue")}
         />
       </div>
     </div>
   );
 }
 
-function MetricN({
+function MetricChip({
   label,
   value,
   onClick,
@@ -241,16 +240,15 @@ function MetricN({
   return (
     <button
       type="button"
-      disabled={value === 0}
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-0.5 rounded px-1 hover:underline disabled:cursor-default disabled:no-underline",
-        value === 0 && "opacity-40",
-        risk && value > 0 && "font-medium text-destructive",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] tabular-nums transition hover:bg-muted/50",
+        value === 0 && "opacity-50",
+        risk && value > 0 ? "border-destructive/40 text-destructive" : "border-border",
       )}
     >
-      <span className="text-[10px] text-muted-foreground">{label}</span>
-      {formatNumber(value)}
+      <span>{label}</span>
+      <span className="font-semibold">{formatNumber(value)}</span>
     </button>
   );
 }

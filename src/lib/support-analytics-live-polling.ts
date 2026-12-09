@@ -4,7 +4,7 @@ import { type Query, useQueryClient } from "@tanstack/react-query";
 /** Live Sync tab auto-refresh interval (read-only MongoDB-backed GETs only). */
 export const SUPPORT_ANALYTICS_LIVE_POLL_MS = 30_000;
 
-const LIVE_POLL_SEGMENTS = new Set(["overview", "sync-status", "live-groups"]);
+const LIVE_POLL_SEGMENTS = new Set(["overview", "sync-status", "live-groups", "live-frt"]);
 
 /** Queries refreshed on the Live Sync tab — excludes manual sync and historical endpoints. */
 export function isSupportAnalyticsLivePollQuery(query: Query): boolean {

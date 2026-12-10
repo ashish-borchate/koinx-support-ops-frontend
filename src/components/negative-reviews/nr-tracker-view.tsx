@@ -1,9 +1,19 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Empty, ErrorBlock, LoadingBlock } from "@/components/bits";
 import { FilterChips } from "@/components/design/filter-chips";
@@ -42,6 +52,26 @@ export function NrTrackerView() {
   );
   const [drawerId, setDrawerId] = useState<string | null>(searchParams.get("id") || searchParams.get("review"));
   const [drawerMode, setDrawerMode] = useState<"view" | "review">("view");
+  const [deleteTarget, setDeleteTarget] = useState<ReviewRow | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const client = useQueryClient();
+
+  const remove = useMutation({
+    mutationFn: (payload: { id: string; reason: string }) =>
+      api(`/api/negative-reviews/${payload.id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: payload.reason }),
+      }),
+    onSuccess: () => {
+      toast.success("DSAT record deleted");
+      setDeleteTarget(null);
+      setDeleteReason("");
+      void client.invalidateQueries({ queryKey: ["nr-list"] });
+      void client.invalidateQueries({ queryKey: ["nr-dashboard"] });
+      void client.invalidateQueries({ queryKey: ["support-analytics", "csat"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const baseQs = useMemo(() => {
     const p = nrDateQuery(dateFrom, dateTo, dateField);
@@ -135,6 +165,7 @@ export function NrTrackerView() {
           <SelectTrigger className="h-9 w-[10rem]"><SelectValue placeholder="Root cause" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All causes</SelectItem>
+            <SelectItem value="needs_root_cause">Needs root cause</SelectItem>
             {ROOT_CAUSES.map((c) => (
               <SelectItem key={c} value={c}>{c}</SelectItem>
             ))}
@@ -237,7 +268,13 @@ export function NrTrackerView() {
                     )}
                   </td>
                   <td className="truncate px-2 py-2 text-xs" title={row.rootCause ?? undefined}>
-                    {row.supervisorReviewPending ? "—" : (row.rootCause ?? "—")}
+                    {row.supervisorReviewPending ? (
+                      "—"
+                    ) : row.needsRootCause ? (
+                      <span className="text-amber-800 dark:text-amber-200">Needs root cause</span>
+                    ) : (
+                      (row.rootCause ?? "—")
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-2 py-2 text-xs">{coachingCell(row)}</td>
                   <td className="px-2 py-2 text-xs whitespace-nowrap">
@@ -255,9 +292,25 @@ export function NrTrackerView() {
                         Review
                       </Button>
                     ) : (
-                      <Button type="button" size="sm" variant="ghost" className="h-8 px-2.5" onClick={() => openRow(row, "view")}>
-                        Open
-                      </Button>
+                      <span className="inline-flex items-center gap-1">
+                        <Button type="button" size="sm" variant="ghost" className="h-8 px-2.5" onClick={() => openRow(row, "view")}>
+                          Open
+                        </Button>
+                        {row.actions?.delete && !readOnly ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 px-2.5 text-destructive hover:text-destructive"
+                            onClick={() => {
+                              setDeleteTarget(row);
+                              setDeleteReason("");
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        ) : null}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -296,8 +349,48 @@ export function NrTrackerView() {
         }}
         onModeChange={setDrawerMode}
       />
+
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete DSAT record</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Ticket {deleteTarget?.ticketNumber}. Requires a reason; record is hidden from CSAT and will not be re-imported.
+          </p>
+          <div className="space-y-1">
+            <Label>Reason (required)</Label>
+            <Textarea value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} rows={3} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={!deleteTarget || deleteReason.trim().length < 3 || remove.isPending}
+              onClick={() => {
+                if (!deleteTarget) return;
+                remove.mutate({ id: deleteTarget.id, reason: deleteReason.trim() });
+              }}
+            >
+              Delete record
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+function exclusionTooltip(row: ReviewRow) {
+  const parts: string[] = [];
+  if (row.performanceExcludedReason) parts.push(row.performanceExcludedReason);
+  if (row.performanceExcludedAt) {
+    parts.push(new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.performanceExcludedAt)));
+  }
+  return parts.length ? parts.join(" · ") : "Excluded from performance";
 }
 
 function coachingCell(row: ReviewRow) {
@@ -311,6 +404,16 @@ function coachingCell(row: ReviewRow) {
 }
 
 function TrackerStatusLine({ row }: { row: ReviewRow }) {
+  if (row.performanceExcluded) {
+    return (
+      <span
+        className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+        title={exclusionTooltip(row)}
+      >
+        Excluded
+      </span>
+    );
+  }
   const label = row.supervisorReviewPending
     ? "Pending"
     : row.coachingStatus === "Pending"

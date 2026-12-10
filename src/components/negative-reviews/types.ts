@@ -19,7 +19,11 @@ export type ReviewRow = {
   autoFetched?: boolean;
   supervisorReviewSla?: { label: string; tone: "amber" | "red"; state: string } | null;
   linkedCoaching?: { id: string; status: string; href: string } | null;
-  actions?: { edit: boolean; markCoachingDone: boolean; acknowledge: boolean };
+  performanceExcluded?: boolean;
+  performanceExcludedReason?: string | null;
+  performanceExcludedAt?: string | null;
+  needsRootCause?: boolean;
+  actions?: { edit: boolean; delete?: boolean; markCoachingDone: boolean; acknowledge: boolean };
 };
 
 export type NrDashboardResponse = {
@@ -34,13 +38,27 @@ export type NrDashboardResponse = {
     coachingDone: number;
     agentAcknowledged: number;
     ackPending: number;
+    excludedFromPerformance?: number;
   };
-  rootCauseSplit: { agentIssue: number; productIssue: number; softSkills: number; other: number };
-  hints: { refineOtherCategories: boolean };
+  rootCauseSplit: {
+    agentKnowledgeGap: number;
+    agentResponseQuality: number;
+    productIssue: number;
+    processPolicy: number;
+    needsRootCause: number;
+  };
+  hints: { refineNeedsRootCause?: boolean };
   trends: {
     overTimeByWeek: Record<string, number>[];
     byRootCause: { label: string; count: number; percent: number }[];
-    byAgent: { name: string; agentIssue: number; productIssue: number; softSkills: number; other: number; total: number }[];
+    byAgent: {
+      name: string;
+      agentKnowledgeGap: number;
+      agentResponseQuality: number;
+      productIssue: number;
+      processPolicy: number;
+      total: number;
+    }[];
     reviewTurnaround: { onTime: number; late: number };
   };
 };

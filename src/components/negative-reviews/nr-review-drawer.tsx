@@ -15,7 +15,19 @@ import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
 import { cn } from "@/lib/utils";
 import { formatNrDisplayDate } from "@/components/negative-reviews/format-display";
-import { AUTO_FETCH_SUMMARY_PLACEHOLDER, ROOT_CAUSES, SOFT_CATEGORIES } from "./constants";
+import {
+  AUTO_FETCH_SUMMARY_PLACEHOLDER,
+  ROOT_CAUSE_EXCLUDE_PERFORMANCE,
+  ROOT_CAUSES,
+  SOFT_CATEGORIES,
+} from "./constants";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { ReviewRow } from "./types";
 
 type Props = {
@@ -27,6 +39,8 @@ type Props = {
 
 export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
   const { canMutate, readOnly } = useAuth();
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState("");
   const client = useQueryClient();
   const detail = useQuery({
     queryKey: ["nr-detail", id],
@@ -49,6 +63,20 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
       void client.invalidateQueries({ queryKey: ["nr-detail", id] });
       void client.invalidateQueries({ queryKey: ["nr-list"] });
       void client.invalidateQueries({ queryKey: ["nr-dashboard"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const remove = useMutation({
+    mutationFn: (reason: string) =>
+      api(`/api/negative-reviews/${id}`, { method: "DELETE", body: JSON.stringify({ reason }) }),
+    onSuccess: () => {
+      toast.success("DSAT record deleted");
+      setDeleteOpen(false);
+      onClose();
+      void client.invalidateQueries({ queryKey: ["nr-list"] });
+      void client.invalidateQueries({ queryKey: ["nr-dashboard"] });
+      void client.invalidateQueries({ queryKey: ["support-analytics", "csat"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -93,6 +121,12 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
                 Added {formatNrDisplayDate(item.addedDateIst)} · {item.agentName}
                 {item.supervisorReviewSla ? ` · ${item.supervisorReviewSla.label}` : ""}
               </p>
+              {item.performanceExcluded ? (
+                <p className="text-xs text-muted-foreground" title={item.performanceExcludedReason ?? undefined}>
+                  <span className="rounded-full bg-muted px-2 py-0.5 font-medium">Excluded</span>
+                  {item.performanceExcludedReason ? ` · ${item.performanceExcludedReason}` : null}
+                </p>
+              ) : null}
             </SheetHeader>
             <div className="grid flex-1 gap-6 overflow-y-auto px-5 py-4 lg:grid-cols-2">
               <section className="space-y-4">
@@ -144,10 +178,43 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
                   <Link to={item.linkedCoaching.href}>Coaching record</Link>
                 </Button>
               ) : null}
+              {item.actions?.delete && !readOnly ? (
+                <Button type="button" variant="destructive" onClick={() => setDeleteOpen(true)}>
+                  Delete
+                </Button>
+              ) : null}
               <Button type="button" variant="outline" onClick={onClose}>
                 Close
               </Button>
             </div>
+            <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Delete DSAT record</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-muted-foreground">
+                  Soft-deletes this rating from the tracker and all CSAT performance counts. Auto-fetch will not re-import
+                  it. This cannot be undone from the UI.
+                </p>
+                <div className="space-y-1">
+                  <Label>Reason (required)</Label>
+                  <Textarea value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} rows={3} />
+                </div>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setDeleteOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={deleteReason.trim().length < 3 || remove.isPending}
+                    onClick={() => remove.mutate(deleteReason.trim())}
+                  >
+                    Delete record
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </>
         )}
       </SheetContent>
@@ -189,6 +256,7 @@ function ReviewFormPane({
   const [agentId, setAgentId] = useState(item.agentId);
   const [summary, setSummary] = useState("");
   const [rootCause, setRootCause] = useState("");
+  const [performanceExcludeReason, setPerformanceExcludeReason] = useState("");
   const [softMissing, setSoftMissing] = useState<boolean | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [coachingNeeded, setCoachingNeeded] = useState<boolean | null>(null);
@@ -205,6 +273,8 @@ function ReviewFormPane({
           agentId,
           summaryOfIssue: summary,
           rootCause,
+          performanceExcludedReason:
+            rootCause === ROOT_CAUSE_EXCLUDE_PERFORMANCE ? performanceExcludeReason.trim() : undefined,
           softSkillsMissing: softMissing,
           softSkillsCategories: softMissing ? categories : [],
           coachingNeeded,
@@ -217,6 +287,7 @@ function ReviewFormPane({
       void client.invalidateQueries({ queryKey: ["nr-list"] });
       void client.invalidateQueries({ queryKey: ["nr-dashboard"] });
       void client.invalidateQueries({ queryKey: ["nr-detail", item.id] });
+      void client.invalidateQueries({ queryKey: ["support-analytics", "csat"] });
       onDone();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -226,6 +297,7 @@ function ReviewFormPane({
     summary.trim() &&
     summary.trim() !== AUTO_FETCH_SUMMARY_PLACEHOLDER &&
     rootCause &&
+    (rootCause !== ROOT_CAUSE_EXCLUDE_PERFORMANCE || performanceExcludeReason.trim()) &&
     softMissing !== null &&
     coachingNeeded !== null &&
     reviewDate &&
@@ -286,6 +358,16 @@ function ReviewFormPane({
             </SelectContent>
           </Select>
         </Field>
+        {rootCause === ROOT_CAUSE_EXCLUDE_PERFORMANCE ? (
+          <Field label="Exclude reason">
+            <Textarea
+              rows={2}
+              value={performanceExcludeReason}
+              onChange={(e) => setPerformanceExcludeReason(e.target.value)}
+              placeholder="e.g. customer expectation, wrong agent, bot/spam ticket"
+            />
+          </Field>
+        ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Soft skills missing?">
             <Select value={softMissing === null ? undefined : softMissing ? "yes" : "no"} onValueChange={(v) => setSoftMissing(v === "yes")}>

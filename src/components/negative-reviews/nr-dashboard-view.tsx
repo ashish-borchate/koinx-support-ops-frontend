@@ -44,12 +44,15 @@ export function NrDashboardView() {
   };
 
   const splitTotal =
-    rootCauseSplit.agentIssue + rootCauseSplit.productIssue + rootCauseSplit.softSkills + rootCauseSplit.other || 1;
+    rootCauseSplit.agentKnowledgeGap +
+      rootCauseSplit.agentResponseQuality +
+      rootCauseSplit.productIssue +
+      rootCauseSplit.processPolicy || 1;
   const splitSegments = [
-    { key: "agent", label: "Agent", count: rootCauseSplit.agentIssue, color: NR_COLORS.agentIssue },
+    { key: "kg", label: "Knowledge gap", count: rootCauseSplit.agentKnowledgeGap, color: NR_COLORS.agentKnowledgeGap },
+    { key: "rq", label: "Response quality", count: rootCauseSplit.agentResponseQuality, color: NR_COLORS.agentResponseQuality },
     { key: "product", label: "Product", count: rootCauseSplit.productIssue, color: NR_COLORS.productIssue },
-    { key: "soft", label: "Soft skills", count: rootCauseSplit.softSkills, color: NR_COLORS.softSkills },
-    { key: "other", label: "Other", count: rootCauseSplit.other, color: NR_COLORS.other },
+    { key: "process", label: "Process / policy", count: rootCauseSplit.processPolicy, color: NR_COLORS.processPolicy },
   ];
 
   const weekChart = trends.overTimeByWeek.map((row) => ({
@@ -57,12 +60,27 @@ export function NrDashboardView() {
     ...row,
   }));
 
-  const pieColors = [NR_COLORS.agentIssue, NR_COLORS.productIssue, NR_COLORS.softSkills, NR_COLORS.other, "#cbd5e1"];
+  const pieColors = [
+    NR_COLORS.agentKnowledgeGap,
+    NR_COLORS.agentResponseQuality,
+    NR_COLORS.productIssue,
+    NR_COLORS.processPolicy,
+    NR_COLORS.needsRootCause,
+  ];
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
-        <StatTile label="DSATs in" value={String(flow.dsatsIn)} onClick={() => goTracker()} />
+        <StatTile
+          label="DSATs in"
+          value={String(flow.dsatsIn)}
+          target={
+            flow.excludedFromPerformance ? (
+              <span className="text-[11px] text-muted-foreground">{flow.excludedFromPerformance} excluded</span>
+            ) : undefined
+          }
+          onClick={() => goTracker()}
+        />
         <StatTile
           label="Pending review"
           value={String(flow.pendingReview)}
@@ -111,9 +129,9 @@ export function NrDashboardView() {
         </div>
       </div>
 
-      {hints.refineOtherCategories ? (
+      {hints.refineNeedsRootCause ? (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-950 dark:text-amber-100">
-          Most root causes are Other — consider refining categories.
+          Some DSATs need a root cause — filter by Needs root cause in the tracker.
         </p>
       ) : null}
 
@@ -130,9 +148,10 @@ export function NrDashboardView() {
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="Agent Issue" stackId="a" fill={NR_COLORS.agentIssue} />
-                  <Bar dataKey="Product Issue" stackId="a" fill={NR_COLORS.productIssue} />
-                  <Bar dataKey="Other" stackId="a" fill={NR_COLORS.other} />
+                  <Bar dataKey="Agent: Knowledge gap" stackId="a" fill={NR_COLORS.agentKnowledgeGap} />
+                  <Bar dataKey="Agent: Response quality" stackId="a" fill={NR_COLORS.agentResponseQuality} />
+                  <Bar dataKey="Product issue" stackId="a" fill={NR_COLORS.productIssue} />
+                  <Bar dataKey="Process / policy issue" stackId="a" fill={NR_COLORS.processPolicy} />
                   <Bar dataKey="Pending" stackId="a" fill={NR_COLORS.pending} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -147,18 +166,9 @@ export function NrDashboardView() {
                   <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
                   <YAxis type="category" dataKey="label" width={110} tick={{ fontSize: 10 }} />
                   <Tooltip />
-                  <Bar dataKey="count" fill={NR_COLORS.other} radius={[0, 4, 4, 0]}>
+                  <Bar dataKey="count" fill={NR_COLORS.processPolicy} radius={[0, 4, 4, 0]}>
                     {trends.byRootCause.map((entry, i) => (
-                      <Cell
-                        key={entry.label}
-                        fill={
-                          entry.label === "Agent Issue"
-                            ? NR_COLORS.agentIssue
-                            : entry.label === "Product Issue"
-                              ? NR_COLORS.productIssue
-                              : pieColors[i % pieColors.length]
-                        }
-                      />
+                      <Cell key={entry.label} fill={pieColors[i % pieColors.length]} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -175,10 +185,10 @@ export function NrDashboardView() {
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="agentIssue" name="Agent" stackId="b" fill={NR_COLORS.agentIssue} />
+                  <Bar dataKey="agentKnowledgeGap" name="Knowledge gap" stackId="b" fill={NR_COLORS.agentKnowledgeGap} />
+                  <Bar dataKey="agentResponseQuality" name="Response quality" stackId="b" fill={NR_COLORS.agentResponseQuality} />
                   <Bar dataKey="productIssue" name="Product" stackId="b" fill={NR_COLORS.productIssue} />
-                  <Bar dataKey="softSkills" name="Soft skills" stackId="b" fill={NR_COLORS.softSkills} />
-                  <Bar dataKey="other" name="Other" stackId="b" fill={NR_COLORS.other} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="processPolicy" name="Process / policy" stackId="b" fill={NR_COLORS.processPolicy} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </ChartCard>

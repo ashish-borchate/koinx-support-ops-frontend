@@ -1,12 +1,12 @@
 export const ROOT_CAUSES = [
-  "Agent Issue",
-  "Product Issue",
-  "Process Issue",
-  "Knowledge Gap",
-  "Response / Resolution Issue",
-  "Customer Expectation",
-  "Other",
+  "Agent: Knowledge gap",
+  "Agent: Response quality",
+  "Product issue",
+  "Process / policy issue",
+  "Exclude rating from performance",
 ] as const;
+
+export const ROOT_CAUSE_EXCLUDE_PERFORMANCE = "Exclude rating from performance" as const;
 
 export const SOFT_CATEGORIES = [
   "Tone",
@@ -26,9 +26,10 @@ export const NR_COLORS = {
   pending: "#d97706",
   overdue: "#dc2626",
   done: "#16a34a",
-  agentIssue: "#dc2626",
+  agentKnowledgeGap: "#dc2626",
+  agentResponseQuality: "#b91c1c",
   productIssue: "#2563eb",
-  softSkills: "#9333ea",
-  other: "#94a3b8",
+  processPolicy: "#0d9488",
+  needsRootCause: "#94a3b8",
   reviewed: "#64748b",
 } as const;

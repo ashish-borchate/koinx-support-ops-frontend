@@ -1,14 +1,20 @@
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DataRefreshShell, LoadingBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { CallAnalyticsDateControl } from "@/features/call-analytics/call-analytics-date-control";
 import { ExotelPresenceTimeline } from "@/features/call-analytics/exotel-presence-timeline";
 import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
-import { formatNumber } from "@/lib/format";
+import { formatCallAnalyticsDateTime, formatNumber } from "@/lib/format";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { cn } from "@/lib/utils";
 import { CI } from "@/lib/call-intelligence-colors";
+import { CALL_ANALYTICS_TABLE_TOOLTIPS, CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
+import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
 
 type AgentRow = {
   agentPhone: string;
@@ -33,8 +39,21 @@ type AgentRow = {
   longestCallSec?: number | null;
 };
 
+const ANSWER_RATE_TOOLTIP =
+  "Answered inbound calls divided by received (answered + missed). Shows — when none were received or every received call was missed.";
+
 function fmtRate(v: number | null | undefined) {
   return v != null ? `${formatNumber(v, 1)}%` : "—";
+}
+
+function fmtInboundAnswerRate(agent: AgentRow) {
+  if (agent.callsReceived === 0 || agent.callsAnswered === 0) return "—";
+  return fmtRate(agent.inboundAnswerRate);
+}
+
+function fmtOutboundRate(agent: AgentRow) {
+  if (agent.outbound === 0) return "—";
+  return fmtRate(agent.outboundConnectRate);
 }
 
 function fmtDuration(sec: number | null | undefined) {
@@ -45,16 +64,41 @@ function fmtDuration(sec: number | null | undefined) {
   return s ? `${m}m ${s}s` : `${m}m`;
 }
 
+function callStatusTone(status: string): keyof typeof CI | undefined {
+  const s = status.toLowerCase();
+  if (s.includes("completed") || s === "connected") return "answered";
+  if (s.includes("missed")) return "missed";
+  if (s.includes("failed") || s.includes("busy") || s.includes("no-answer")) return "openOverdue";
+  return undefined;
+}
+
+function CallStatusChip({ status }: { status: string }) {
+  const tone = callStatusTone(status);
+  const t = tone ? CI[tone] : null;
+  return (
+    <span
+      className={cn(
+        "inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium capitalize",
+        t ? `${t.bg} ${t.text}` : "bg-muted text-muted-foreground",
+      )}
+    >
+      {status || "—"}
+    </span>
+  );
+}
+
 function MiniTile({
   label,
   value,
   tone,
   onClick,
+  hint,
 }: {
   label: string;
   value: string;
   tone?: keyof typeof CI;
   onClick?: () => void;
+  hint?: string;
 }) {
   const t = tone ? CI[tone] : null;
   const inner = (
@@ -64,6 +108,7 @@ function MiniTile({
         t && `border-t-2 ${t.border}`,
         onClick && "hover:ring-2 hover:ring-primary/20",
       )}
+      title={hint}
     >
       <p className="text-[10px] text-muted-foreground">{label}</p>
       <p className="mt-0.5 text-sm font-semibold tabular-nums">{value}</p>
@@ -83,11 +128,13 @@ function HeroMini({
   value,
   tone,
   onClick,
+  hint,
 }: {
   label: string;
   value: string;
   tone: keyof typeof CI;
   onClick?: () => void;
+  hint?: string;
 }) {
   const t = CI[tone];
   const inner = (
@@ -97,6 +144,7 @@ function HeroMini({
         t.border,
         onClick && "cursor-pointer hover:ring-2 hover:ring-primary/25",
       )}
+      title={hint}
     >
       <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className={cn("mt-1 truncate text-2xl font-semibold tabular-nums leading-none", t.text)}>{value}</p>
@@ -131,11 +179,39 @@ export function AgentDetailDrawer({
   ) => void;
 }) {
   const phone = agent?.agentPhone ?? "";
+  const [callsFrom, setCallsFrom] = useState(from);
+  const [callsTo, setCallsTo] = useState(to);
+  const [callsPreset, setCallsPreset] = useState<CallAnalyticsDatePreset>("custom");
+  const [callStatus, setCallStatus] = useState("all");
+  const [callDirection, setCallDirection] = useState("all");
+  const [callSearch, setCallSearch] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      setCallsFrom(from);
+      setCallsTo(to);
+      setCallsPreset("custom");
+    }
+  }, [open, from, to]);
+
+  const callsQueryParams = useMemo(() => {
+    const p = new URLSearchParams({
+      from: callsFrom,
+      to: callsTo,
+      agentPhone: phone,
+      limit: "80",
+    });
+    if (callDirection !== "all") p.set("direction", callDirection);
+    if (callStatus !== "all") p.set("status", callStatus);
+    if (callSearch.trim()) p.set("search", callSearch.trim());
+    return p.toString();
+  }, [callDirection, callSearch, callsFrom, callsTo, callStatus, phone]);
+
   const logsQ = useQuery({
-    queryKey: ["call-analytics-agent-day-calls", phone, from, to],
+    queryKey: ["call-analytics-agent-day-calls", callsQueryParams],
     queryFn: () =>
-      api<{ items: Array<{ startAt: string; direction: string; customerPhone: string; status: string; talkTimeSec: number }> }>(
-        `/api/call-analytics/calls?from=${from}&to=${to}&agentPhone=${encodeURIComponent(phone)}&limit=80`,
+      api<{ total: number; items: Array<{ startAt: string; direction: string; customerPhone: string; status: string; talkTimeSec: number }> }>(
+        `/api/call-analytics/calls?${callsQueryParams}`,
       ),
     enabled: open && Boolean(phone),
     staleTime: STALE.operational,
@@ -153,6 +229,7 @@ export function AgentDetailDrawer({
 
   if (!agent) return null;
   const ap = agent.agentPhone;
+  const callCount = logsQ.data?.total ?? logsQ.data?.items.length ?? 0;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -164,8 +241,9 @@ export function AgentDetailDrawer({
           <div className="grid gap-3 sm:grid-cols-3">
             <HeroMini
               label="Answer rate"
-              value={fmtRate(agent.inboundAnswerRate)}
+              value={fmtInboundAnswerRate(agent)}
               tone="answered"
+              hint={ANSWER_RATE_TOOLTIP}
               onClick={() => openDrill("agent_calls_answered", "Inbound answered", { agentPhone: ap })}
             />
             <HeroMini
@@ -186,15 +264,32 @@ export function AgentDetailDrawer({
             <MiniTile label="Received" value={String(agent.callsReceived)} tone="answered" onClick={() => openDrill("agent_calls_received", "Received", { agentPhone: ap })} />
             <MiniTile label="Answered" value={String(agent.callsAnswered)} tone="answered" onClick={() => openDrill("agent_calls_answered", "Answered", { agentPhone: ap })} />
             <MiniTile label="Outbound" value={String(agent.outbound)} tone="ivr" onClick={() => openDrill("agent_outbound", "Outbound", { agentPhone: ap })} />
-            <MiniTile label="Outbound rate" value={fmtRate(agent.outboundConnectRate)} />
+            <MiniTile label="Outbound rate" value={fmtOutboundRate(agent)} hint={CALL_ANALYTICS_TEAM_TOOLTIPS.outboundAnswerRate} />
             <MiniTile label="Missed" value={String(agent.missed)} tone="missed" onClick={() => openDrill("agent_missed", "Missed", { agentPhone: ap })} />
-            <MiniTile label="Closed by teammate" value={String(agent.missedClosedByTeammate ?? 0)} tone="customerResolved" />
+            <MiniTile
+              label="Closed by teammate"
+              value={String(agent.missedClosedByTeammate ?? 0)}
+              tone="customerResolved"
+              hint={CALL_ANALYTICS_TEAM_TOOLTIPS.missedClosedByTeammate}
+            />
             <MiniTile label="Avg time to CB" value={fmtDuration(agent.avgTimeToCallbackSec)} tone="callbackDone" />
             <MiniTile label="Avg talk" value={fmtDuration(agent.avgTalkTimeSec)} />
-            <MiniTile label="Assigned today" value={String(agent.callbacksAssignedToday ?? 0)} />
-            <MiniTile label="SLA %" value={agent.callbacksDoneWithinSlaPct != null ? `${agent.callbacksDoneWithinSlaPct}%` : "—"} />
-            <MiniTile label="SLA misses" value={String(agent.callbackSlaMisses ?? 0)} tone="missed" />
-            <MiniTile label="Returned" value={String(agent.callbacksReturned ?? 0)} />
+            <MiniTile
+              label="Assigned today"
+              value={String(agent.callbacksAssignedToday ?? 0)}
+              hint={CALL_ANALYTICS_TABLE_TOOLTIPS.assignedToday}
+            />
+            <MiniTile
+              label="SLA %"
+              value={agent.callbacksDoneWithinSlaPct != null ? `${agent.callbacksDoneWithinSlaPct}%` : "—"}
+              hint={CALL_ANALYTICS_TABLE_TOOLTIPS.slaPct}
+            />
+            <MiniTile label="SLA misses" value={String(agent.callbackSlaMisses ?? 0)} tone="missed" hint={CALL_ANALYTICS_TABLE_TOOLTIPS.slaMisses} />
+            <MiniTile
+              label="Customer called back"
+              value={String(agent.callbacksReturned ?? 0)}
+              hint={CALL_ANALYTICS_TABLE_TOOLTIPS.returned}
+            />
           </div>
 
           <div className="mt-6">
@@ -202,7 +297,25 @@ export function AgentDetailDrawer({
           </div>
 
           <div className="mt-6">
-            <h3 className="mb-2 text-sm font-semibold">Calls in range</h3>
+            <p className="mb-2 text-sm font-semibold">Calls in range</p>
+            <PageCallsFilters
+              callsFrom={callsFrom}
+              callsTo={callsTo}
+              callsPreset={callsPreset}
+              onRangeApply={(f, t) => {
+                setCallsFrom(f);
+                setCallsTo(t);
+                setCallsPreset("custom");
+              }}
+              onPresetChange={setCallsPreset}
+              callStatus={callStatus}
+              setCallStatus={setCallStatus}
+              callDirection={callDirection}
+              setCallDirection={setCallDirection}
+              callSearch={callSearch}
+              setCallSearch={setCallSearch}
+              callCount={callCount}
+            />
             <DataRefreshShell refreshing={logsQ.isFetching && Boolean(logsQ.data)}>
               {logsQ.isLoading ? <LoadingBlock label="Loading calls…" /> : null}
               {logsQ.data?.items.length ? (
@@ -220,13 +333,15 @@ export function AgentDetailDrawer({
                     <tbody>
                       {logsQ.data.items.map((r, i) => (
                         <tr key={`${r.startAt}-${i}`} className="border-b border-border/40">
-                          <td className="px-2 py-1.5 tabular-nums">
-                            {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                          <td className="px-2 py-1.5 tabular-nums whitespace-nowrap">
+                            {formatCallAnalyticsDateTime(r.startAt)}
                           </td>
-                          <td className="px-2 py-1.5">{r.direction}</td>
+                          <td className="px-2 py-1.5 capitalize">{r.direction}</td>
                           <td className="px-2 py-1.5 font-mono">{r.customerPhone}</td>
-                          <td className="px-2 py-1.5">{r.status}</td>
-                          <td className="px-2 py-1.5 tabular-nums">{r.talkTimeSec}s</td>
+                          <td className="px-2 py-1.5">
+                            <CallStatusChip status={r.status} />
+                          </td>
+                          <td className="px-2 py-1.5 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -249,5 +364,76 @@ export function AgentDetailDrawer({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function PageCallsFilters({
+  callsFrom,
+  callsTo,
+  callsPreset,
+  onRangeApply,
+  onPresetChange,
+  callStatus,
+  setCallStatus,
+  callDirection,
+  setCallDirection,
+  callSearch,
+  setCallSearch,
+  callCount,
+}: {
+  callsFrom: string;
+  callsTo: string;
+  callsPreset: CallAnalyticsDatePreset;
+  onRangeApply: (from: string, to: string) => void;
+  onPresetChange: (p: CallAnalyticsDatePreset) => void;
+  callStatus: string;
+  setCallStatus: (v: string) => void;
+  callDirection: string;
+  setCallDirection: (v: string) => void;
+  callSearch: string;
+  setCallSearch: (v: string) => void;
+  callCount: number;
+}) {
+  return (
+    <div className="mb-2 flex flex-wrap items-end gap-2">
+      <CallAnalyticsDateControl
+        preset={callsPreset}
+        from={callsFrom}
+        to={callsTo}
+        onPresetChange={onPresetChange}
+        onRangeApply={onRangeApply}
+      />
+      <Select value={callStatus} onValueChange={setCallStatus}>
+        <SelectTrigger className="h-9 w-[9.5rem] bg-card text-xs" aria-label="Filter by status">
+          <SelectValue placeholder="Status" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All statuses</SelectItem>
+          <SelectItem value="completed">Completed</SelectItem>
+          <SelectItem value="missed-call">Missed call</SelectItem>
+          <SelectItem value="failed">Failed</SelectItem>
+          <SelectItem value="busy">Busy</SelectItem>
+          <SelectItem value="no-answer">No answer</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select value={callDirection} onValueChange={setCallDirection}>
+        <SelectTrigger className="h-9 w-[8.5rem] bg-card text-xs" aria-label="Filter by direction">
+          <SelectValue placeholder="Direction" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All directions</SelectItem>
+          <SelectItem value="inbound">Inbound</SelectItem>
+          <SelectItem value="outbound">Outbound</SelectItem>
+        </SelectContent>
+      </Select>
+      <Input
+        value={callSearch}
+        onChange={(e) => setCallSearch(e.target.value)}
+        placeholder="Number search…"
+        className="h-9 min-w-[8rem] flex-1 bg-card"
+        aria-label="Search customer or agent number"
+      />
+      <p className="text-xs text-muted-foreground tabular-nums">{callCount} calls</p>
+    </div>
   );
 }

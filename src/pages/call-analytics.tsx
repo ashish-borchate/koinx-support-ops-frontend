@@ -23,7 +23,14 @@ import { CallAnalyticsCallbackAssignSettingsDialog } from "@/components/call-ana
 import { METRIC_TOOLTIP_BY_KEY } from "@/features/call-analytics/metric-tooltip-map";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { addDays, currentWeekStart, lastCompletedWeekStart, monthKey, previousMonthKey } from "@/lib/format";
+import {
+  addDays,
+  currentWeekStart,
+  formatCallAnalyticsDateTime,
+  lastCompletedWeekStart,
+  monthKey,
+  previousMonthKey,
+} from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { CALL_ANALYTICS_GUIDE } from "@/lib/call-analytics-tooltips";
 
@@ -105,6 +112,13 @@ type CallRecord = {
   recordingUrl: string | null;
   callbackAt: string | null;
   timeToCallbackSec?: number | null;
+  callbackClosingCall?: {
+    startAt: string;
+    agentName: string | null;
+    direction: string;
+    status: string;
+    talkTimeSec: number;
+  } | null;
   legAttemptCount?: number;
   legTypeChips?: string[];
   firstMissedAt?: string;
@@ -127,6 +141,48 @@ function fmtDuration(sec: number) {
 function drillRecordStatus(r: CallRecord) {
   const st = (r.status || r.outcome || "").trim();
   return st || "—";
+}
+
+function formatIstShortTime(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function CallbackClosureSummary({ r }: { r: CallRecord }) {
+  const closing = r.callbackClosingCall;
+  return (
+    <div className="space-y-1.5 text-xs leading-snug">
+      <p>
+        <span className="font-medium text-muted-foreground">Missed </span>
+        <span className="tabular-nums">{formatIstShortTime(r.startAt)}</span>
+        <span className="text-muted-foreground"> · </span>
+        <span>{drillRecordStatus(r)}</span>
+      </p>
+      {closing ? (
+        <p>
+          <span className="font-medium text-muted-foreground">Called back </span>
+          <span className="tabular-nums">{formatIstShortTime(closing.startAt)}</span>
+          <span className="text-muted-foreground"> by </span>
+          <span>{closing.agentName ?? "—"}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            ({closing.direction}, {closing.status}, {fmtDuration(closing.talkTimeSec)})
+          </span>
+        </p>
+      ) : r.callbackAt ? (
+        <p>
+          <span className="font-medium text-muted-foreground">Called back </span>
+          <span className="tabular-nums">{formatIstShortTime(r.callbackAt)}</span>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 function lastMonthRange() {
@@ -852,8 +908,14 @@ export function CallAnalyticsPage() {
                       ))
                     : filteredDrillItems.map((r) => (
                         <tr key={r.id} className="border-b border-border/40">
-                          <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                            {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                          <td className="px-3 py-2 align-top">
+                            {drillShowsCallbackLag ? (
+                              <CallbackClosureSummary r={r} />
+                            ) : (
+                              <span className="whitespace-nowrap tabular-nums">
+                                {formatCallAnalyticsDateTime(r.startAt)}
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
                           <td className="px-3 py-2">
@@ -866,9 +928,11 @@ export function CallAnalyticsPage() {
                           </td>
                           <td className="px-3 py-2 capitalize">{r.direction}</td>
                           <td className="px-3 py-2">{drillRecordStatus(r)}</td>
-                          <td className="px-3 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
+                          <td className="px-3 py-2 tabular-nums">
+                            {drillShowsCallbackLag ? "—" : fmtDuration(r.talkTimeSec)}
+                          </td>
                           {drillShowsCallbackLag ? (
-                            <td className="px-3 py-2 tabular-nums text-xs">
+                            <td className="px-3 py-2 tabular-nums text-xs align-top">
                               {r.timeToCallbackSec != null && r.timeToCallbackSec > 0
                                 ? fmtDuration(r.timeToCallbackSec)
                                 : "—"}

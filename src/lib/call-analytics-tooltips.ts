@@ -34,7 +34,10 @@ export const CALL_ANALYTICS_TABLE_TOOLTIPS = {
   assignedToday: "Callbacks given to this agent today, automatically or by a supervisor.",
   slaPct: "Share of assigned callbacks done within 30 minutes of assignment.",
   slaMisses: "Assigned callbacks not attempted within 30 minutes, then moved to someone else.",
-  returned: "Callbacks the agent sent back to the queue, e.g. before going offline.",
+  returned:
+    "Callbacks assigned to this agent that were returned to the open queue (not closed) — for example before going offline or declining the assignment.",
+  customerCalledBack:
+    "Same as Returned — the agent released the assignment back to the queue without closing it via an outbound callback.",
   cbDone: "Callbacks this agent closed by calling the customer.",
   ringDuration: "How long the phone rang or the call sat in queue. Not talk time.",
   ageOpenCallbacks: "Time since the customer's call.",

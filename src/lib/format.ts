@@ -222,6 +222,22 @@ export function formatWhen(iso?: string | null) {
   });
 }
 
+/** Call Intelligence tables — e.g. 10 Dec 2026, 2:49 PM (IST). */
+export function formatCallAnalyticsDateTime(iso?: string | null) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
 export function formatNumber(value: number | null | undefined, digits = 0) {
   if (value == null || Number.isNaN(value)) return "—";
   return value.toLocaleString("en-IN", { maximumFractionDigits: digits, minimumFractionDigits: digits });

@@ -219,6 +219,28 @@ export function presenceBadgeClassName(label: string, stale: boolean): string {
   return `${base} ring-1 ring-dashed ring-muted-foreground/40`;
 }
 
-export function presenceStaleTitle(stale: boolean): string | undefined {
-  return stale ? "Presence data may be outdated" : undefined;
+export function presenceStaleTitle(
+  stale: boolean,
+  fetchedAtIso?: string | null,
+): string | undefined {
+  if (!stale) return undefined;
+  if (fetchedAtIso) {
+    const label = formatPresenceLastCheckedIst(fetchedAtIso);
+    if (label) return `Status may be stale · last checked ${label}`;
+  }
+  return "Status may be stale";
+}
+
+/** IST clock for stale hints: `1:52 PM` */
+export function formatPresenceLastCheckedIst(iso: string): string | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  }).formatToParts(d);
+  const pick = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? "";
+  return `${pick("hour")}:${pick("minute")} ${pick("dayPeriod").toUpperCase()}`;
 }

@@ -16,7 +16,10 @@ import { SupportAnalyticsLiveAgentWorkload } from "@/components/support-analytic
 import { PresencePolicyHeaderButton } from "@/components/support-analytics/presence-settings-panel";
 import { SupportAnalyticsLiveGroupWorkload } from "@/components/support-analytics/live-group-workload";
 import { LIVE_WORKLOAD_EXPLORER_NOTES } from "@/components/support-analytics/live-workload-shared";
-import { SupportAnalyticsSchedulerStatusPanel } from "@/components/support-analytics/scheduler-status-panel";
+import {
+  SupportAnalyticsSchedulerStatusPanel,
+  type PresenceHealth,
+} from "@/components/support-analytics/scheduler-status-panel";
 import { SupportAnalyticsCsatPanel } from "@/components/support-analytics/support-analytics-csat-panel";
 import { SupportAnalyticsHistoricalDataAdmin } from "@/components/support-analytics/support-analytics-historical-data-admin";
 import type { LiveMetricDefinition } from "@/components/support-analytics/live-metric-info";
@@ -287,6 +290,7 @@ export function SupportAnalyticsPage() {
                 ticketsStored={freshness.ticketsStored}
                 lastSyncTicketIncrementalPhase={freshness.lastSyncTicketIncrementalPhase}
                 exotelSync={exotelSyncStatus.data ?? null}
+                presenceHealth={(freshness as { presenceHealth?: PresenceHealth } | undefined)?.presenceHealth ?? null}
               />
             ) : null}
           </DialogContent>

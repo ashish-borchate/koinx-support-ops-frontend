@@ -26,6 +26,7 @@ import {
   presenceBadgeClassName,
   presenceCardClassName,
   presenceStaleTitle,
+  formatPresenceLastCheckedIst,
   resolvePresenceDisplayLabel,
 } from "@/components/support-analytics/agent-presence-display";
 import type { AgentPresenceDailySummary, PresenceDailyPayload } from "@/components/support-analytics/presence-daily-types";
@@ -361,7 +362,11 @@ export function SupportAnalyticsLiveAgentWorkload({
           )}
         >
           {presenceFetchedAt ? `Presence ${formatSyncUpdatedAgo(presenceFetchedAt, nowMs).replace("Updated ", "")}` : "Presence —"}
-          {presenceAgeMins != null && presenceAgeMins > 10 ? " · may be stale" : ""}
+          {presenceAgeMins != null && presenceAgeMins > 15 && presenceFetchedAt
+            ? ` · Status may be stale · last checked ${formatPresenceLastCheckedIst(presenceFetchedAt) ?? "—"}`
+            : presenceAgeMins != null && presenceAgeMins > 15
+              ? " · Status may be stale"
+              : ""}
         </p>
       </div>
 
@@ -574,7 +579,7 @@ function AgentWorkloadCard({
   const stale = agent.presence?.stale ?? false;
   const liveSummary = summary ? applyPresenceLiveTotals(summary, nowMs, agent.presence) : null;
   const statusLine = currentStatusDuration(agent.presence, liveSummary, nowMs);
-  const overLimit = summary?.flags.breakOverLimit ?? [];
+  const overLimit = stale ? [] : (summary?.flags.breakOverLimit ?? []);
   const loginLabel = liveSummary?.loginAt ? formatIstClock(liveSummary.loginAt) : "—";
   const logoutLabel = liveSummary
     ? (liveSummary.stillLoggedIn ?? liveSummary.stillOnline)
@@ -597,6 +602,11 @@ function AgentWorkloadCard({
           </span>
         ) : null}
       </div>
+      {stale ? (
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          {presenceStaleTitle(true, agent.presence?.fetchedAt) ?? "Status may be stale"}
+        </p>
+      ) : null}
       {summary?.flags.lateLogin ? (
         <Badge variant="destructive" className="mt-1 px-1.5 py-0 text-[10px] font-medium">
           Late login
@@ -636,7 +646,7 @@ function AgentWorkloadCard({
         <button
           type="button"
           onClick={onOpenAttendance}
-          title={stale ? presenceStaleTitle(true) : "Open daily attendance"}
+          title={stale ? presenceStaleTitle(true, agent.presence?.fetchedAt) : "Open daily attendance"}
           className={cn(
             "flex w-full cursor-pointer flex-col px-4 pt-4 pb-3 text-left",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

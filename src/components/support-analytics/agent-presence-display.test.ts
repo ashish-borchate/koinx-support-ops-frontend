@@ -133,7 +133,7 @@ assert.match(formatAgentPresenceCardSubtitle(undefined), /^$/);
 
 assert.ok(!presenceBadgeClassName("Idle", false).includes("ring-dashed"));
 assert.ok(presenceBadgeClassName("Idle", true).includes("ring-dashed"));
-assert.equal(presenceStaleTitle(true), "Presence data may be outdated");
+assert.equal(presenceStaleTitle(true), "Status may be stale");
 assert.equal(presenceBadgeTone("Meeting"), "busy");
 assert.equal(presenceBadgeTone("Mixed"), "mixed");
 assert.equal(presenceBadgeTone("All Channels"), "idle");

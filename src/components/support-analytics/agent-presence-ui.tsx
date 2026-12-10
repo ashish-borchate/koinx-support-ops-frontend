@@ -20,6 +20,7 @@ export function AgentPresencePill({ presence }: { presence: AgentPresencePublic 
           label={presence.label}
           detail={null}
           stale={presence.stale}
+          fetchedAtIso={presence.fetchedAt}
           tone={presenceBadgeTone(presence.label)}
         />
         {sinceLines.map((line) => {
@@ -30,6 +31,7 @@ export function AgentPresencePill({ presence }: { presence: AgentPresencePublic 
               label={line.channelLabel ? `${line.channelLabel}` : line.statusName}
               detail={line.text}
               stale={presence.stale}
+              fetchedAtIso={presence.fetchedAt}
               tone={presenceBadgeTone(line.statusName)}
               compact
             />
@@ -48,6 +50,7 @@ export function AgentPresencePill({ presence }: { presence: AgentPresencePublic 
       label={display}
       detail={primary?.text ? primary.text : null}
       stale={presence.stale}
+      fetchedAtIso={presence.fetchedAt}
       tone={presenceBadgeTone(display)}
       title={detail}
     />
@@ -58,6 +61,7 @@ function PresenceStatusPill({
   label,
   detail,
   stale,
+  fetchedAtIso,
   tone,
   compact,
   title,
@@ -65,6 +69,7 @@ function PresenceStatusPill({
   label: string;
   detail: string | null;
   stale: boolean;
+  fetchedAtIso?: string | null;
   tone: ReturnType<typeof presenceBadgeTone>;
   compact?: boolean;
   title?: string;
@@ -85,7 +90,7 @@ function PresenceStatusPill({
       className={`inline-flex max-w-full items-center rounded-lg border px-3 py-1.5 text-xs font-medium leading-snug tabular-nums ${toneBorder[tone]} ${
         stale ? "ring-1 ring-dashed ring-muted-foreground/35" : ""
       } ${compact ? "px-2 py-1" : ""}`}
-      title={stale ? presenceStaleTitle(true) : title}
+      title={stale ? presenceStaleTitle(true, fetchedAtIso) : title}
     >
       <span className="truncate">{text}</span>
     </span>

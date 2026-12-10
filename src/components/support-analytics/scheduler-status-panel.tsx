@@ -47,18 +47,34 @@ function scheduledAttemptLabel(status?: string | null) {
 }
 
 /** Sync history body (shown in header popover). */
+type PresenceHealthAgent = {
+  name: string;
+  lastPresenceRefreshAt: string | null;
+  currentLabel: string | null;
+};
+
+export type PresenceHealth = {
+  presenceSkippedRuns: number;
+  partialRuns: number;
+  consecutiveScheduledPresenceSkip: number;
+  scheduledRunCount: number;
+  agents: PresenceHealthAgent[];
+};
+
 export function SupportAnalyticsSchedulerStatusPanel({
   display,
   inOperationalWindow,
   ticketsStored,
   lastSyncTicketIncrementalPhase,
   exotelSync,
+  presenceHealth,
 }: {
   display?: FreshnessDisplay | null;
   inOperationalWindow?: boolean;
   ticketsStored?: number;
   lastSyncTicketIncrementalPhase?: string | null;
   exotelSync?: ExotelSyncStatus | null;
+  presenceHealth?: PresenceHealth | null;
 }) {
   if (!display) return null;
 
@@ -104,6 +120,54 @@ export function SupportAnalyticsSchedulerStatusPanel({
           </SyncDetailRow>
         ) : null}
       </dl>
+      {presenceHealth ? (
+        <div className="mt-3 space-y-2 border-t border-border pt-3">
+          <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            Agent presence sync (7d)
+          </p>
+          <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <SyncDetailRow label="Scheduled runs skipped presence">
+              <span className="tabular-nums">
+                {presenceHealth.presenceSkippedRuns} / {presenceHealth.scheduledRunCount}
+              </span>
+            </SyncDetailRow>
+            <SyncDetailRow label="Partial Freshdesk runs">
+              <span className="tabular-nums">{presenceHealth.partialRuns}</span>
+            </SyncDetailRow>
+            <SyncDetailRow label="Consecutive presence skips">
+              <span
+                className={cn(
+                  "tabular-nums",
+                  presenceHealth.consecutiveScheduledPresenceSkip >= 2 && "text-destructive",
+                )}
+              >
+                {presenceHealth.consecutiveScheduledPresenceSkip}
+              </span>
+            </SyncDetailRow>
+          </dl>
+          <details className="text-xs">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              Per-agent last presence poll
+            </summary>
+            <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px]">
+              {presenceHealth.agents.map((a) => (
+                <li key={a.name} className="flex justify-between gap-2">
+                  <span className="truncate">{a.name}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {a.lastPresenceRefreshAt
+                      ? new Date(a.lastPresenceRefreshAt).toLocaleTimeString("en-IN", {
+                          hour: "numeric",
+                          minute: "2-digit",
+                          timeZone: "Asia/Kolkata",
+                        })
+                      : "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      ) : null}
       {exotelSync ? <CallAnalyticsExotelSyncPanel status={exotelSync} /> : null}
     </div>
   );

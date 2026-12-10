@@ -67,7 +67,7 @@ function NrLayoutInner() {
     <div className="space-y-2">
       <PageHeader
         eyebrow="Quality & performance"
-        title="Negative Reviews"
+        title="DSAT Tracker"
         description="DSAT reviews, coaching follow-up, and agent acknowledgement."
       />
       <div className="mb-4 flex flex-col gap-3 border-b border-border/60 pb-3">

@@ -1,28 +1,34 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
 import {
+  ArrowLeftRight,
+  BarChart3,
+  BookMarked,
   BookOpen,
+  Briefcase,
+  CalendarDays,
   ChevronDown,
   ClipboardCheck,
   Eye,
   Files,
   Flag,
-  Gauge,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
-  LineChart,
-  BarChart3,
   Library,
   LogOut,
   Megaphone,
   Menu,
   Bell,
-  Phone,
   MessageSquarePlus,
+  PhoneCall,
   Plug,
   Sparkles,
+  Target,
+  ThumbsDown,
+  TrendingUp,
   UserRound,
   Users,
 } from "lucide-react";
@@ -41,10 +47,18 @@ import { NotificationBell } from "@/components/notification-bell";
 import { ThemeSwitcher } from "@/components/design/theme-switcher";
 import { useAuth } from "@/lib/auth";
 import { moduleHomePath } from "@/lib/module-nav";
+import { HUB_NAV_BADGE_POLL_MS, type HubNavBadges } from "@/lib/hub-nav-polling";
 import { prefetchRoute } from "@/lib/route-prefetch";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type LinkItem = { to: string; label: string; icon: typeof LayoutDashboard; any: string[] };
+type LinkItem = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  any: string[];
+  badge?: "dsat" | "reportedIssues";
+};
 
 type NavGroup = { id: string; label: string; links: LinkItem[] };
 
@@ -66,34 +80,24 @@ const groups: NavGroup[] = [
     id: "overview",
     label: "Overview",
     links: [
-      { to: "/", label: "Dashboard", icon: LayoutDashboard, any: [] },
-      {
-        to: "/call-analytics",
-        label: "Call Intelligence",
-        icon: Phone,
-        any: ["call_analytics.view_team", "call_analytics.view_own"],
-      },
+      { to: "/", label: "Support Dashboard", icon: LayoutDashboard, any: [] },
       {
         to: "/support-analytics",
         label: "Support Analytics",
         icon: BarChart3,
         any: ["support_analytics.view_team", "support_analytics.view_own"],
       },
-      { to: "/management", label: "Management Overview", icon: LineChart, any: ["management.view"] },
-      { to: "/support-updates", label: "Support Updates", icon: Megaphone, any: ["support_updates.view"] },
-      { to: "/reported-issues", label: "Reported Issues", icon: Flag, any: ["reported_issues.view_all", "reported_issues.view_own"] },
-      { to: "/handbook", label: "Hub Handbook", icon: GraduationCap, any: [] },
-    ],
-  },
-  {
-    id: "quality",
-    label: "Quality & performance",
-    links: [
-      { to: "/kpi", label: "KPI Performance", icon: Gauge, any: ["kpi.view_team", "kpi.view_own"] },
+      {
+        to: "/call-analytics",
+        label: "Voice Call Intelligence",
+        icon: PhoneCall,
+        any: ["call_analytics.view_team", "call_analytics.view_own"],
+      },
+      { to: "/management", label: "Management Overview", icon: Briefcase, any: ["management.view"] },
       {
         to: "/performance-center",
         label: "Performance Center",
-        icon: LineChart,
+        icon: TrendingUp,
         any: [
           "agent_activity.view_own",
           "agent_activity.view_team",
@@ -103,10 +107,32 @@ const groups: NavGroup[] = [
           "weekly_reviews.manage",
         ],
       },
-      { to: "/agent-calendar", label: "Shift Calendar", icon: UserRound, any: ["agent_calendar.view_own", "agent_calendar.view_team"] },
+      { to: "/product-feedback", label: "Product Feedback", icon: MessageSquarePlus, any: ["feedback.submit", "feedback.view"] },
+    ],
+  },
+  {
+    id: "quality",
+    label: "Quality & performance",
+    links: [
+      { to: "/kpi", label: "KPI Performance", icon: Target, any: ["kpi.view_team", "kpi.view_own"] },
       { to: "/qa", label: "Quality Assurance", icon: ClipboardCheck, any: ["qa.view_team", "qa.view_own", "qa.create"] },
-      { to: "/negative-reviews/dashboard", label: "Negative Reviews", icon: LayoutDashboard, any: ["negative_reviews.dashboard", "negative_reviews.tracker"] },
+      {
+        to: "/negative-reviews/dashboard",
+        label: "DSAT Tracker",
+        icon: ThumbsDown,
+        any: ["negative_reviews.dashboard", "negative_reviews.tracker"],
+        badge: "dsat",
+      },
       { to: "/coaching", label: "Coaching Center", icon: GraduationCap, any: ["coaching.view_team", "coaching.view_own"] },
+      { to: "/agent-calendar", label: "Shift Calendar", icon: CalendarDays, any: ["agent_calendar.view_own", "agent_calendar.view_team"] },
+      { to: "/support-updates", label: "Support Updates", icon: Megaphone, any: ["support_updates.view"] },
+      {
+        to: "/reported-issues",
+        label: "Reported Issues",
+        icon: Flag,
+        any: ["reported_issues.view_all", "reported_issues.view_own"],
+        badge: "reportedIssues",
+      },
     ],
   },
   {
@@ -114,6 +140,7 @@ const groups: NavGroup[] = [
     label: "Knowledge & product",
     links: [
       { to: "/product-guides", label: "Product Guides", icon: BookOpen, any: ["guides.view"] },
+      { to: "/knowledge-base", label: "Knowledge Base", icon: Library, any: ["knowledge_base.view"] },
       {
         to: "/integration-steps/dashboard",
         label: "Integration Steps",
@@ -129,10 +156,9 @@ const groups: NavGroup[] = [
         ],
       },
       { to: "/supported-files/dashboard", label: "Supported Files", icon: Files, any: ["supported_files.dashboard", "supported_files.tracker"] },
-      { to: "/token-migration/dashboard", label: "Token Migration", icon: LayoutDashboard, any: ["token_migration.dashboard", "token_migration.tracker"] },
-      { to: "/product-feedback", label: "Product Feedback", icon: MessageSquarePlus, any: ["feedback.submit", "feedback.view"] },
+      { to: "/token-migration/dashboard", label: "Token Migration", icon: ArrowLeftRight, any: ["token_migration.dashboard", "token_migration.tracker"] },
       { to: "/feature-impacts", label: "Feature Impact", icon: Sparkles, any: ["feature_impact.view", "guides.manage"] },
-      { to: "/knowledge-base", label: "Knowledge Base", icon: Library, any: ["knowledge_base.view"] },
+      { to: "/handbook", label: "Hub Handbook", icon: BookMarked, any: [] },
     ],
   },
 ];
@@ -148,14 +174,56 @@ function readCollapsed(): Record<string, boolean> {
   }
 }
 
+function NavCountBadge({ count, variant }: { count: number; variant: "critical" | "warning" }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={cn(
+        "ml-auto shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums",
+        variant === "critical"
+          ? "bg-red-500/15 text-red-700 dark:text-red-300"
+          : "bg-amber-500/15 text-amber-900 dark:text-amber-100",
+      )}
+    >
+      {count}
+    </span>
+  );
+}
+
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const { can, effective } = useAuth();
   const queryClient = useQueryClient();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => readCollapsed());
 
+  const showDsatBadge = can("negative_reviews.dashboard", "negative_reviews.tracker");
+  const showReportedBadge = can("reported_issues.view_all", "reported_issues.view_own");
+
+  const badges = useQuery({
+    queryKey: ["hub-nav-badges", effective?.id],
+    queryFn: () => api<HubNavBadges>("/api/hub/nav-badges"),
+    enabled: Boolean(effective?.id) && (showDsatBadge || showReportedBadge),
+    refetchInterval: HUB_NAV_BADGE_POLL_MS,
+    staleTime: HUB_NAV_BADGE_POLL_MS,
+  });
+
   useEffect(() => {
     localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed));
   }, [collapsed]);
+
+  function badgeFor(link: LinkItem) {
+    if (!link.badge || !badges.data) return null;
+    if (link.badge === "dsat" && badges.data.dsatTracker) {
+      const { pending, pendingOverdue } = badges.data.dsatTracker;
+      if (pending <= 0) return null;
+      return <NavCountBadge count={pending} variant={pendingOverdue > 0 ? "critical" : "warning"} />;
+    }
+    if (link.badge === "reportedIssues" && badges.data.reportedIssues) {
+      const open = badges.data.reportedIssues.open;
+      if (open <= 0) return null;
+      return <NavCountBadge count={open} variant="warning" />;
+    }
+    return null;
+  }
 
   return (
     <nav className="flex flex-col gap-1">
@@ -184,7 +252,7 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
               <div className="mt-0.5 flex flex-col gap-0.5">
                 {links.map((link) => (
                   <NavLink
-                    key={link.to}
+                    key={link.to + link.label}
                     to={link.to}
                     end={link.to === "/"}
                     onClick={onNavigate}
@@ -207,7 +275,8 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
                             isActive ? "opacity-90" : "opacity-65 group-hover:opacity-100",
                           )}
                         />
-                        <span className="truncate">{link.label}</span>
+                        <span className="min-w-0 flex-1 truncate">{link.label}</span>
+                        {badgeFor(link)}
                       </>
                     )}
                   </NavLink>

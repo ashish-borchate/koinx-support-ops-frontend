@@ -90,6 +90,7 @@ type DrillFilter = {
   classification: "all" | "positive" | "negative" | "neutral";
   agentId?: string;
   subtitle?: string;
+  ratingDateIst?: string;
   excludedOnly?: boolean;
   agentPerformanceEligible?: boolean;
 };
@@ -177,6 +178,7 @@ export function SupportAnalyticsCsatPanel() {
     if (drill.agentId) params.set("agentId", drill.agentId);
     if (drill.excludedOnly) params.set("excludedOnly", "true");
     if (drill.agentPerformanceEligible) params.set("agentPerformanceEligible", "true");
+    if (drill.ratingDateIst) params.set("ratingDateIst", drill.ratingDateIst);
     return params.toString();
   }, [analysisQs, drill]);
 
@@ -209,6 +211,21 @@ export function SupportAnalyticsCsatPanel() {
   function pctDelta(current: number | null | undefined, prev: number | null | undefined) {
     if (current == null || prev == null) return null;
     return Math.round((current - prev) * 10) / 10;
+  }
+
+  function openTrendDayDrill(period: string, bucket?: { positive: number; negative: number; neutral: number; total: number }) {
+    const parts: string[] = [];
+    if (bucket && bucket.total > 0) {
+      if (bucket.positive) parts.push(`${bucket.positive} positive`);
+      if (bucket.neutral) parts.push(`${bucket.neutral} neutral`);
+      if (bucket.negative) parts.push(`${bucket.negative} negative`);
+    }
+    setDrill({
+      title: `Ratings — ${period} (IST)`,
+      classification: "all",
+      ratingDateIst: period,
+      subtitle: parts.length ? parts.join(" · ") : "No ratings this day",
+    });
   }
 
   return (
@@ -252,16 +269,43 @@ export function SupportAnalyticsCsatPanel() {
                   </ChartCard>
                 ) : null}
                 {trendData.length > 0 ? (
-                  <ChartCard title="Daily sentiment (IST)">
+                  <ChartCard title="Daily sentiment (IST)" hint="Click a day to list ratings">
                     <ResponsiveContainer width="100%" height={200}>
-                      <BarChart data={trendData}>
+                      <BarChart data={trendData} style={{ cursor: "pointer" }}>
                         <CartesianGrid strokeDasharray="3 3" />
                         <XAxis dataKey="period" tick={{ fontSize: 10 }} />
                         <YAxis allowDecimals={false} width={28} />
                         <Tooltip />
-                        <Bar dataKey="positive" stackId="a" fill="#16a34a" name="Pos" />
-                        <Bar dataKey="neutral" stackId="a" fill="#ca8a04" name="Neu" />
-                        <Bar dataKey="negative" stackId="a" fill="#dc2626" name="Neg" />
+                        <Bar
+                          dataKey="positive"
+                          stackId="a"
+                          fill="#16a34a"
+                          name="Pos"
+                          onClick={(bar) => {
+                            const row = (bar as { payload?: (typeof trendData)[number] }).payload;
+                            if (row?.period) openTrendDayDrill(row.period, row);
+                          }}
+                        />
+                        <Bar
+                          dataKey="neutral"
+                          stackId="a"
+                          fill="#ca8a04"
+                          name="Neu"
+                          onClick={(bar) => {
+                            const row = (bar as { payload?: (typeof trendData)[number] }).payload;
+                            if (row?.period) openTrendDayDrill(row.period, row);
+                          }}
+                        />
+                        <Bar
+                          dataKey="negative"
+                          stackId="a"
+                          fill="#dc2626"
+                          name="Neg"
+                          onClick={(bar) => {
+                            const row = (bar as { payload?: (typeof trendData)[number] }).payload;
+                            if (row?.period) openTrendDayDrill(row.period, row);
+                          }}
+                        />
                       </BarChart>
                     </ResponsiveContainer>
                   </ChartCard>
@@ -449,10 +493,13 @@ function HeroPct({
   );
 }
 
-function ChartCard({ title, children }: { title: string; children: ReactNode }) {
+function ChartCard({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <div className="rounded-lg border border-border/60 p-3">
-      <p className="mb-2 text-sm font-medium">{title}</p>
+      <div className="mb-2">
+        <p className="text-sm font-medium">{title}</p>
+        {hint ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
+      </div>
       {children}
     </div>
   );

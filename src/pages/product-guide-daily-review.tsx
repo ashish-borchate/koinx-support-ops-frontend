@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -29,14 +29,14 @@ type DailyDashboard = {
   todayIsWorkingDay: boolean;
   noPublishedGuides: boolean;
   guidesPerDay: number;
-  todayAudits: { target: number; pending: number; completed: number; label: string };
+  todayAudits: { target: number; pending: number; completed: number; voluntaryExtra: number; label: string };
+  allDoneMessage: string | null;
   assignments: {
     assignmentId: string;
     id: string;
     title: string;
     productArea: string;
-    isLate: boolean;
-    availability: "assigned";
+    status: "pending" | "completed";
   }[];
   stats: { guidesReviewedInRotation: number; rotationProgress: string };
 };
@@ -53,10 +53,10 @@ type ReviewGuidePayload = {
     mintlifyUrl?: string;
     publishedContentVersionAt: string;
   };
-  assignmentId: string;
+  assignmentId: string | null;
   rotationId: string;
   todayIst: string;
-  isLate?: boolean;
+  voluntaryExtra?: boolean;
 };
 
 function YesNoNa({
@@ -108,16 +108,20 @@ export function ProductGuideDailyReviewPage() {
     <div className="space-y-6">
       <PageHeader eyebrow="Knowledge" title="Daily Review" />
       <p className="text-sm text-muted-foreground">
-        Complete your assigned guide audits for today (IST). Guides are auto-assigned — you cannot pick a different
-        guide.
+        Two guides are assigned each working day (IST). Finish those before optional extra audits from the Guides tab.
       </p>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">{audits.label}</CardTitle>
           </CardHeader>
-          <CardContent className="text-2xl font-semibold">
-            {audits.completed} / {audits.target}
+          <CardContent>
+            <div className="text-2xl font-semibold">
+              {audits.completed} / {audits.target}
+            </div>
+            {audits.voluntaryExtra > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground">+{audits.voluntaryExtra} extra</p>
+            ) : null}
           </CardContent>
         </Card>
         <StatCard label="Pending today" value={audits.pending} />
@@ -141,14 +145,19 @@ export function ProductGuideDailyReviewPage() {
       ) : data.assignments.length === 0 ? (
         <Card>
           <CardContent className="p-4 text-sm text-muted-foreground">
-            {data.todayReview === "completed"
-              ? "You finished all assigned audits for today. Great work."
-              : data.todayIsWorkingDay
-                ? "Your assignments are being prepared. Refresh shortly or check back after you go online."
-                : "No assigned audits for today."}
+            {data.allDoneMessage ||
+              (data.todayReview === "completed"
+                ? "You finished all assigned audits for today. Great work."
+                : data.todayIsWorkingDay
+                  ? "Your assignments are being prepared. Refresh shortly or check back after you go online."
+                  : "No assigned audits for today.")}
           </CardContent>
         </Card>
       ) : (
+        <>
+          {data.allDoneMessage ? (
+            <p className="text-sm font-medium text-emerald-800 dark:text-emerald-200">{data.allDoneMessage}</p>
+          ) : null}
         <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-[var(--shadow-card)]">
           <table className="w-full min-w-[520px] text-sm">
             <thead className="text-left text-muted-foreground">
@@ -164,24 +173,29 @@ export function ProductGuideDailyReviewPage() {
                   <td className="px-4 py-3 font-medium">
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {guide.title}
-                      {guide.isLate ? (
-                        <Badge variant="destructive" className="text-[10px]">
-                          Late carry-over
+                      {guide.status === "completed" ? (
+                        <Badge variant="secondary" className="border border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-800 dark:text-emerald-200">
+                          Done
                         </Badge>
                       ) : null}
                     </span>
                   </td>
                   <td className="px-3 py-3 text-muted-foreground">{guide.productArea}</td>
                   <td className="px-3 py-3 text-right">
-                    <Button type="button" size="sm" asChild>
-                      <Link to={`/product-guides/daily-review/${guide.id}`}>Review</Link>
-                    </Button>
+                    {guide.status === "completed" ? (
+                      <span className="text-xs text-muted-foreground">Completed</span>
+                    ) : (
+                      <Button type="button" size="sm" asChild>
+                        <Link to={`/product-guides/daily-review/${guide.id}`}>Review</Link>
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );
@@ -189,6 +203,8 @@ export function ProductGuideDailyReviewPage() {
 
 export function ProductGuideDailyReviewFormPage() {
   const { guideId } = useParams();
+  const [searchParams] = useSearchParams();
+  const voluntaryExtra = searchParams.get("voluntary") === "true";
   const navigate = useNavigate();
   const client = useQueryClient();
   const { effective } = useAuth();
@@ -206,7 +222,10 @@ export function ProductGuideDailyReviewFormPage() {
 
   const payload = useQuery({
     queryKey: ["pg-daily-review-guide", guideId],
-    queryFn: () => api<ReviewGuidePayload>(`/api/product-guides/daily-review/${guideId}`),
+    queryFn: () =>
+      api<ReviewGuidePayload>(
+        `/api/product-guides/daily-review/${guideId}${voluntaryExtra ? "?voluntary=true" : ""}`,
+      ),
     enabled: Boolean(guideId) && effective?.roleKey === "agent",
     refetchOnMount: "always",
   });
@@ -229,6 +248,7 @@ export function ProductGuideDailyReviewFormPage() {
             suggestions: q5 || undefined,
           },
           outdatedScreenshot,
+          voluntaryExtra: voluntaryExtra || undefined,
         }),
       });
     },
@@ -254,8 +274,8 @@ export function ProductGuideDailyReviewFormPage() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Assigned audit" title={guide.title} />
-      {payload.data.isLate ? (
-        <p className="text-sm text-amber-800 dark:text-amber-200">This audit was carried over from a prior day and is marked late.</p>
+      {payload.data.voluntaryExtra ? (
+        <p className="text-sm text-muted-foreground">Voluntary extra audit — does not change today&apos;s required quota.</p>
       ) : null}
       <DocumentationDetailCard
         kind="productGuides"

@@ -1322,6 +1322,23 @@ export function ProductGuideDetailPage() {
 
           <GuideWorkflowPanel guide={guide} viewer={viewer} />
 
+          {!readOnly && effective?.roleKey === "agent" && guide.status === "Published" ? (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Optional knowledge audit</CardTitle>
+                <p className="text-sm font-normal text-muted-foreground">
+                  After today&apos;s two assigned audits, you can review this guide voluntarily. It counts as an extra
+                  audit only (rotation still advances).
+                </p>
+              </CardHeader>
+              <CardContent>
+                <Button type="button" variant="outline" asChild>
+                  <Link to={`/product-guides/daily-review/${guide.id}?voluntary=true`}>Extra audit</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+
           {!readOnly && guide.actions?.accuracyReview ? (
             <Card className="border-blue-200/80 bg-blue-50/40 dark:border-blue-900 dark:bg-blue-950/20">
               <CardHeader className="pb-2">

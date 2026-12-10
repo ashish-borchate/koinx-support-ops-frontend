@@ -286,7 +286,7 @@ export function AgentDetailDrawer({
             />
             <MiniTile label="SLA misses" value={String(agent.callbackSlaMisses ?? 0)} tone="missed" hint={CALL_ANALYTICS_TABLE_TOOLTIPS.slaMisses} />
             <MiniTile
-              label="Customer called back"
+              label="Returned to queue"
               value={String(agent.callbacksReturned ?? 0)}
               hint={CALL_ANALYTICS_TABLE_TOOLTIPS.returned}
             />

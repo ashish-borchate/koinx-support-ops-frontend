@@ -52,7 +52,19 @@ type AnalysisPayload = {
     excludedCount?: number;
   };
   trend: Array<{ period: string; positive: number; negative: number; neutral: number; total: number }>;
-  agents: Array<{ agentId: string; agentName: string; company: AnalysisPayload["company"] }>;
+  agents: Array<{
+    agentId: string;
+    agentName: string;
+    company: AnalysisPayload["company"];
+    receivedTotal: number;
+    performanceExclusions: Array<{
+      ticketFreshdeskId: number | null;
+      classification: string;
+      exclusionReason: string | null;
+      exclusionExcludedByName: string | null;
+      exclusionExcludedAt: string | null;
+    }>;
+  }>;
   classificationNote: string;
 };
 
@@ -521,33 +533,50 @@ function CsatAgentsTable({
         <tbody>
           {agents.map((a) => {
             const csatDisplay =
-              a.company.positive === 0 && a.company.negative === 0 && a.company.neutral > 0
+              a.company.total <= 0
                 ? "—"
-                : a.company.csatPercent != null
-                  ? `${a.company.csatPercent}%`
-                  : "—";
+                : a.company.positive === 0 && a.company.negative === 0 && a.company.neutral > 0
+                  ? "—"
+                  : a.company.csatPercent != null
+                    ? `${a.company.csatPercent}%`
+                    : "—";
+            const excludedNote =
+              (a.company.excludedCount ?? 0) > 0 ? (
+                <AgentExcludedNote agentName={a.agentName} exclusions={a.performanceExclusions} count={a.company.excludedCount!} />
+              ) : null;
+            const agentDrillBase = {
+              agentId: a.agentId,
+              agentPerformanceEligible: true as const,
+            };
             return (
               <tr key={a.agentId} className="border-t border-border/50">
                 <td className="px-3 py-2">
-                  <button
-                    type="button"
-                    className="font-medium text-primary hover:underline"
-                    onClick={() =>
-                      onDrill({
-                        title: `${a.agentName} — all ratings`,
-                        classification: "all",
-                        agentId: a.agentId,
-                      })
-                    }
-                  >
-                    {a.agentName}
-                  </button>
+                  <div className="flex flex-col gap-0.5">
+                    <button
+                      type="button"
+                      className="font-medium text-primary hover:underline"
+                      onClick={() =>
+                        onDrill({
+                          title: `${a.agentName} — performance-eligible`,
+                          classification: "all",
+                          ...agentDrillBase,
+                        })
+                      }
+                    >
+                      {a.agentName}
+                    </button>
+                    {excludedNote}
+                  </div>
                 </td>
                 <td className="px-3 py-2 text-right">
                   <CountLink
                     count={a.company.total}
                     onClick={() =>
-                      onDrill({ title: `${a.agentName} — total`, classification: "all", agentId: a.agentId })
+                      onDrill({
+                        title: `${a.agentName} — performance-eligible`,
+                        classification: "all",
+                        ...agentDrillBase,
+                      })
                     }
                   />
                 </td>
@@ -566,8 +595,8 @@ function CsatAgentsTable({
                       onDrill({
                         title: `${a.agentName} — CSAT %`,
                         classification: "all",
-                        agentId: a.agentId,
-                        subtitle: `${a.company.positive} positive of ${a.company.total} classified`,
+                        ...agentDrillBase,
+                        subtitle: `${a.company.positive} positive of ${a.company.total} performance-eligible`,
                       })
                     }
                   >
@@ -580,6 +609,32 @@ function CsatAgentsTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+function AgentExcludedNote({
+  agentName,
+  count,
+  exclusions,
+}: {
+  agentName: string;
+  count: number;
+  exclusions: AnalysisPayload["agents"][number]["performanceExclusions"];
+}) {
+  const lines = exclusions.map((ex) => {
+    const ticket = ex.ticketFreshdeskId != null ? `#${ex.ticketFreshdeskId}` : "Ticket";
+    const by = ex.exclusionExcludedByName ? ` · ${ex.exclusionExcludedByName}` : "";
+    const reason = ex.exclusionReason?.trim() ? ` — ${ex.exclusionReason.trim()}` : "";
+    return `${ticket} (${ex.classification})${reason}${by}`;
+  });
+  const title = [
+    `${agentName}: ${count} rating${count === 1 ? "" : "s"} excluded from performance`,
+    ...lines,
+  ].join("\n");
+  return (
+    <span className="text-[10px] text-muted-foreground" title={title}>
+      +{count} excluded
+    </span>
   );
 }
 

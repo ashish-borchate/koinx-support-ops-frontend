@@ -23,6 +23,7 @@ export type ReviewRow = {
   performanceExcludedReason?: string | null;
   performanceExcludedAt?: string | null;
   needsRootCause?: boolean;
+  customerFeedbackPreview?: string | null;
   actions?: { edit: boolean; delete?: boolean; markCoachingDone: boolean; acknowledge: boolean };
 };
 

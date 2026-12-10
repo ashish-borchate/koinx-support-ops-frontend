@@ -8,6 +8,15 @@ export const ROOT_CAUSES = [
 
 export const ROOT_CAUSE_EXCLUDE_PERFORMANCE = "Exclude rating from performance" as const;
 
+/** Tracker table: short label + tooltip full text */
+export const ROOT_CAUSE_TRACKER_LABEL: Record<string, { short: string; full: string }> = {
+  "Agent: Knowledge gap": { short: "Knowledge gap", full: "Agent: Knowledge gap" },
+  "Agent: Response quality": { short: "Response quality", full: "Agent: Response quality" },
+  "Product issue": { short: "Product", full: "Product issue" },
+  "Process / policy issue": { short: "Process / policy", full: "Process / policy issue" },
+  [ROOT_CAUSE_EXCLUDE_PERFORMANCE]: { short: "Excluded", full: ROOT_CAUSE_EXCLUDE_PERFORMANCE },
+};
+
 export const SOFT_CATEGORIES = [
   "Tone",
   "Empathy",

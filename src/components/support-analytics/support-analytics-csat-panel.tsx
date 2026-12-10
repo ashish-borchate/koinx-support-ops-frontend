@@ -78,6 +78,8 @@ type DrillFilter = {
   classification: "all" | "positive" | "negative" | "neutral";
   agentId?: string;
   subtitle?: string;
+  excludedOnly?: boolean;
+  agentPerformanceEligible?: boolean;
 };
 
 const PRESETS: { id: CsatPreset; label: string }[] = [
@@ -161,6 +163,8 @@ export function SupportAnalyticsCsatPanel() {
     const params = new URLSearchParams(analysisQs);
     params.set("classification", drill.classification);
     if (drill.agentId) params.set("agentId", drill.agentId);
+    if (drill.excludedOnly) params.set("excludedOnly", "true");
+    if (drill.agentPerformanceEligible) params.set("agentPerformanceEligible", "true");
     return params.toString();
   }, [analysisQs, drill]);
 
@@ -258,7 +262,21 @@ export function SupportAnalyticsCsatPanel() {
                     tooltip={`${company.positive} positive of ${company.total} classified`}
                     footer={
                       company.excludedCount ? (
-                        <span className="text-[11px] text-muted-foreground">{company.excludedCount} excluded from performance</span>
+                        <button
+                          type="button"
+                          className="text-left text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDrill({
+                              title: "Excluded from performance",
+                              classification: "all",
+                              excludedOnly: true,
+                              subtitle: `${company.excludedCount} rating(s) omitted from KPI performance math only`,
+                            });
+                          }}
+                        >
+                          {company.excludedCount} excluded from performance
+                        </button>
                       ) : undefined
                     }
                     onClick={() =>
@@ -276,7 +294,21 @@ export function SupportAnalyticsCsatPanel() {
                     tooltip={`${company.negative} negative + ${company.neutral} neutral of ${company.total} classified`}
                     footer={
                       company.excludedCount ? (
-                        <span className="text-[11px] text-muted-foreground">{company.excludedCount} excluded from performance</span>
+                        <button
+                          type="button"
+                          className="text-left text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDrill({
+                              title: "Excluded from performance",
+                              classification: "all",
+                              excludedOnly: true,
+                              subtitle: `${company.excludedCount} rating(s) omitted from KPI performance math only`,
+                            });
+                          }}
+                        >
+                          {company.excludedCount} excluded from performance
+                        </button>
                       ) : undefined
                     }
                     onClick={() =>
@@ -287,13 +319,35 @@ export function SupportAnalyticsCsatPanel() {
                       })
                     }
                   />
-                  <button
-                    type="button"
-                    className="text-left text-xs text-muted-foreground hover:text-foreground"
-                    onClick={() => setDrill({ title: "All ratings", classification: "all" })}
-                  >
-                    <span className={cn(company.total === 0 && "opacity-40")}>{company.total} ratings total</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                    <button
+                      type="button"
+                      className="text-left hover:text-foreground"
+                      onClick={() => setDrill({ title: "All ratings", classification: "all" })}
+                    >
+                      <span className={cn(company.total === 0 && "opacity-40")}>
+                        {company.total} rating{company.total === 1 ? "" : "s"}
+                      </span>
+                    </button>
+                    {company.excludedCount ? (
+                      <>
+                        <span aria-hidden>·</span>
+                        <button
+                          type="button"
+                          className="underline-offset-2 hover:text-foreground hover:underline"
+                          onClick={() =>
+                            setDrill({
+                              title: "Excluded from performance",
+                              classification: "all",
+                              excludedOnly: true,
+                            })
+                          }
+                        >
+                          {company.excludedCount} excluded
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
               </div>
 

@@ -74,8 +74,9 @@ export function CsatAnalysisInfoButton({
         {meta?.ratingDatePolicy ? <p className="text-muted-foreground">{meta.ratingDatePolicy}</p> : null}
         <p className="border-t border-border pt-2 text-muted-foreground">
           CSAT % = positive ÷ all classified ratings. DSAT % = (negative + neutral) ÷ same denominator — neutral counts as
-          dissatisfied and flows into the DSAT tracker with the same 24h review SLA as negative ratings. Agent table
-          counts are performance-eligible; company totals include every classified rating.
+          dissatisfied and flows into the DSAT tracker with the same 24h review SLA as negative ratings. Support Analytics
+          counts every synced rating (Freshdesk parity). Ratings with root cause “Exclude rating from performance” or
+          admin-deleted surveys are labeled excluded and drop out of KPI performance math only.
         </p>
       </PopoverContent>
     </Popover>

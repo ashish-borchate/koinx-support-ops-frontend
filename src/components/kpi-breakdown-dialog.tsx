@@ -311,7 +311,8 @@ function AgentMetricBreakdownView({ data }: { data: AgentMetricBreakdown; nested
           <p className="text-muted-foreground">
             Eligible CSAT{" "}
             {data.csatRatings.eligibleCsatPercent != null ? `${data.csatRatings.eligibleCsatPercent}%` : "—"} · Eligible
-            DSAT {data.csatRatings.eligibleDsatPercent != null ? `${data.csatRatings.eligibleDsatPercent}%` : "—"}
+            DSAT {data.csatRatings.eligibleDsatPercent != null ? `${data.csatRatings.eligibleDsatPercent}%` : "—"} (neutral
+            counts as dissatisfied)
             {data.csatRatings.scoringUsesEligible ? " · Monthly KPI uses eligible ratings only." : ""}
           </p>
           {data.csatRatings.agentCsatKpi?.limitation ? (

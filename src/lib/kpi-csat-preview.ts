@@ -5,6 +5,6 @@ export function previewCsatFromCounts(positive: number, negative: number, neutra
     totalAnswered: total,
     zeroSurveys: false,
     csatPercent: Math.round((positive / total) * 1000) / 10,
-    dsatPercent: Math.round((negative / total) * 1000) / 10,
+    dsatPercent: Math.round(((negative + neutral) / total) * 1000) / 10,
   };
 }

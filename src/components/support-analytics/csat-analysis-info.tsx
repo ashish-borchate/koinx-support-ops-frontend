@@ -73,9 +73,9 @@ export function CsatAnalysisInfoButton({
         {meta?.limitation ? <p className="text-muted-foreground">{meta.limitation}</p> : null}
         {meta?.ratingDatePolicy ? <p className="text-muted-foreground">{meta.ratingDatePolicy}</p> : null}
         <p className="border-t border-border pt-2 text-muted-foreground">
-          CSAT % = positive ÷ (positive + neutral + negative). DSAT % = negative ÷ same denominator (neutral excluded
-          from the DSAT numerator). Agent table counts are performance-eligible; company totals include every classified
-          rating.
+          CSAT % = positive ÷ all classified ratings. DSAT % = (negative + neutral) ÷ same denominator — neutral counts as
+          dissatisfied and flows into the DSAT tracker with the same 24h review SLA as negative ratings. Agent table
+          counts are performance-eligible; company totals include every classified rating.
         </p>
       </PopoverContent>
     </Popover>

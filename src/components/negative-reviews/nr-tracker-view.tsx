@@ -297,6 +297,15 @@ export function NrTrackerView() {
                           <CloudDownload className="size-3 shrink-0 text-muted-foreground" aria-hidden />
                         </span>
                       ) : null}
+                      {row.csatClassification === "neutral" ? (
+                        <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px] font-medium text-amber-800 dark:text-amber-200">
+                          Neutral
+                        </Badge>
+                      ) : row.csatClassification === "negative" ? (
+                        <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px] font-medium text-destructive">
+                          Negative
+                        </Badge>
+                      ) : null}
                       <span className="truncate">
                         <FreshdeskTicketLink ticketRef={row.ticketNumber} />
                       </span>

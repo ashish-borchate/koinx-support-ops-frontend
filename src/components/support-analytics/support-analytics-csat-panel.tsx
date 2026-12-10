@@ -273,7 +273,7 @@ export function SupportAnalyticsCsatPanel() {
                     label="DSAT %"
                     value={company.dsatPercent}
                     delta={pctDelta(company.dsatPercent, prevCompany?.dsatPercent)}
-                    tooltip={`${company.negative} negative of ${company.total} classified`}
+                    tooltip={`${company.negative} negative + ${company.neutral} neutral of ${company.total} classified`}
                     footer={
                       company.excludedCount ? (
                         <span className="text-[11px] text-muted-foreground">{company.excludedCount} excluded from performance</span>
@@ -283,7 +283,7 @@ export function SupportAnalyticsCsatPanel() {
                       setDrill({
                         title: "DSAT % breakdown",
                         classification: "all",
-                        subtitle: `Numerator: ${company.negative} negative · Denominator: ${company.total} classified ratings`,
+                        subtitle: `Numerator: ${company.negative} negative + ${company.neutral} neutral · Denominator: ${company.total} classified ratings`,
                       })
                     }
                   />

@@ -6,9 +6,18 @@ export function canShowManualDialer(input: {
   roleKey: string | undefined;
   readOnly: boolean;
   hasCallAnalyticsAccess: boolean;
+  /** When true, show dial UI even for non-agent roles (e.g. admin with Exotel map). */
+  hasMappedExotelPhone?: boolean;
 }): boolean {
   if (input.readOnly || !input.hasCallAnalyticsAccess) return false;
-  return input.roleKey === "agent" || input.roleKey === "senior_agent";
+  if (input.roleKey === "agent" || input.roleKey === "senior_agent") return true;
+  if (
+    input.hasMappedExotelPhone &&
+    (input.roleKey === "admin" || input.roleKey === "supervisor")
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function parseCustomerPhoneInput(raw: string): { ok: true; digits: string } | { ok: false } {

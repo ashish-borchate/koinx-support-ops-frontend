@@ -423,6 +423,7 @@ export function CallAnalyticsPage() {
     roleKey: effective?.roleKey,
     readOnly,
     hasCallAnalyticsAccess: canViewCalls,
+    hasMappedExotelPhone: Boolean(mappedPhoneQ.data?.phone ?? mappedPhoneQ.data?.agentPhone),
   });
 
   const startDial = (exotelId: string | undefined) => {

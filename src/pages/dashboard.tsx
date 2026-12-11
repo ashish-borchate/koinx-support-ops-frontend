@@ -59,16 +59,18 @@ type Dash = {
 
 export function DashboardPage() {
   const { effective, can, readOnly } = useAuth();
-  const showMakeCallCard = canShowManualDialer({
-    roleKey: effective?.roleKey,
-    readOnly,
-    hasCallAnalyticsAccess: can("call_analytics.view_own") || can("call_analytics.view_team"),
-  });
+  const hasCallAnalyticsAccess = can("call_analytics.view_own") || can("call_analytics.view_team");
   const mappedPhoneQ = useQuery({
     queryKey: ["call-analytics-mapped-phone"],
     queryFn: () => api<DialOptions>("/api/call-analytics/me/mapped-phone"),
-    enabled: showMakeCallCard,
+    enabled: hasCallAnalyticsAccess && !readOnly,
     staleTime: STALE.operational,
+  });
+  const showMakeCallCard = canShowManualDialer({
+    roleKey: effective?.roleKey,
+    readOnly,
+    hasCallAnalyticsAccess,
+    hasMappedExotelPhone: Boolean(mappedPhoneQ.data?.agentPhone ?? mappedPhoneQ.data?.phone),
   });
   const makeCallDialBlockedReason = resolveManualDialBlockedReason({
     mappedPhone: mappedPhoneQ.data?.agentPhone ?? mappedPhoneQ.data?.phone ?? null,
@@ -94,13 +96,12 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <DashboardHandbookLink />
+      {showMakeCallCard ? <DashboardMakeCallCard dialBlockedReason={makeCallDialBlockedReason} /> : null}
       {data.workspace ? (
         <OperationsWorkspace workspace={data.workspace} />
       ) : (
         <>
           {effective?.name ? <DashboardGreetingHero displayName={effective.name} /> : null}
-
-          {showMakeCallCard ? <DashboardMakeCallCard dialBlockedReason={makeCallDialBlockedReason} /> : null}
 
           {data.ownKpi && data.kpiGoals ? (
             <section>

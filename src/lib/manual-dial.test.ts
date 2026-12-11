@@ -30,6 +30,24 @@ import {
     canShowManualDialer({ roleKey: "agent", readOnly: true, hasCallAnalyticsAccess: true }),
     false,
   );
+  assert.equal(
+    canShowManualDialer({
+      roleKey: "admin",
+      readOnly: false,
+      hasCallAnalyticsAccess: true,
+      hasMappedExotelPhone: true,
+    }),
+    true,
+  );
+  assert.equal(
+    canShowManualDialer({
+      roleKey: "admin",
+      readOnly: false,
+      hasCallAnalyticsAccess: true,
+      hasMappedExotelPhone: false,
+    }),
+    false,
+  );
 }
 
 // Phone validation

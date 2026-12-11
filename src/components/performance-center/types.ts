@@ -15,8 +15,7 @@ export type MetricDrillDown =
   | "pg-compliance"
   | "feedback"
   | "ri-resolved"
-  | "qa"
-  | "kpi";
+  | "qa";
 
 export type KpiScoreMetricRow = {
   id: string;
@@ -50,9 +49,6 @@ export type AgentDashboard = {
     qaAverageScore: number | null;
     qaReviewCount: number | null;
     qaFromThisWeek?: boolean;
-    kpiComposite: string | null;
-    kpiScore?: number | null;
-    kpiFromThisWeek?: boolean;
     productGuideReviewsSubmitted?: number;
     current: {
       reportedIssuesOverdue: number;
@@ -152,13 +148,6 @@ export type AgentDashboard = {
           items: { id: string; status: string; dueAt: string | null; overdue: boolean; href: string }[];
         };
       };
-  kpi: {
-    grain: "weekly" | "monthly" | "none";
-    periodKey: string | null;
-    scorecard: KpiScorecard | null;
-    timingMetricsAvailable?: boolean;
-    note?: string;
-  };
   timeline: {
     events: {
       id: string;
@@ -189,9 +178,6 @@ export type TeamDashboard = {
     productFeedbackSubmitted: number | null;
     qaAverage: number | null;
     qaFromThisWeek?: boolean;
-    kpiComposite: string | null;
-    kpiScore: number | null;
-    kpiFromThisWeek?: boolean;
     coachingPending: number | null;
     openTeamAttention: number;
     attentionChips?: string[];

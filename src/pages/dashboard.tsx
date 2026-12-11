@@ -11,10 +11,7 @@ import { OperationsWorkspace, type WorkspacePayload } from "@/components/operati
 import { ModuleTasksBoard, type DashboardModuleGroup } from "@/components/module-tasks-board";
 import { LatestSupportUpdatesSection, type SupportUpdateItem } from "@/components/support-updates-feed";
 import { QaWorkflowSummaryCards } from "@/components/qa-workflow-summary-cards";
-import { AgentWeekKpiStrip } from "@/components/agent-week-kpi-strip";
-import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import { DashboardHandbookLink } from "@/components/dashboard-handbook-link";
-import type { Metric } from "@/lib/format";
 import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
 import type { DialOptions } from "@/components/call-analytics-make-call-dialog";
@@ -36,26 +33,6 @@ type Dash = {
   moduleTaskGroups?: DashboardModuleGroup[];
   moduleTaskTotal?: number;
   workspace?: WorkspacePayload | null;
-  kpiGoals?: {
-    firstResponseHours: number;
-    averageResponseHours: number;
-    resolutionHours: number;
-    csatPercent: number;
-    slaPercent: number;
-    qaPercent: number;
-  };
-  kpiTimingPendingMessage?: string | null;
-  ownKpi: {
-    label: string;
-    timingMetricsAvailable?: boolean;
-    ticketsHandled: Metric | null;
-    csatPercent: Metric | null;
-    slaPercent: Metric | null;
-    firstResponseHours: Metric | null;
-    averageResponseHours: Metric | null;
-    resolutionHours: Metric | null;
-    qaScore: number | null;
-  } | null;
   latestSupportUpdates?: SupportUpdateItem[];
   qaWorkflowSummary?: { key: string; label: string; count: number; href: string }[] | null;
 };
@@ -105,20 +82,6 @@ export function DashboardPage() {
       ) : (
         <>
           {effective?.name ? <DashboardGreetingHero displayName={effective.name} /> : null}
-
-          {data.ownKpi && data.kpiGoals ? (
-            <section className="space-y-3">
-              <SectionHeader title={`Your week · ${data.ownKpi.label}`} />
-              {data.ownKpi.timingMetricsAvailable === false ? (
-                <KpiTimingPendingCard message={data.kpiTimingPendingMessage} />
-              ) : null}
-              <AgentWeekKpiStrip
-                ownKpi={data.ownKpi}
-                goals={data.kpiGoals}
-                timingMetricsAvailable={data.ownKpi.timingMetricsAvailable}
-              />
-            </section>
-          ) : null}
 
           <DashboardNeedsAttentionSection items={data.attentionItems} />
 

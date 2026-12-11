@@ -1,5 +1,4 @@
 import {
-  BarChart3,
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
@@ -100,26 +99,6 @@ export function AgentPerformanceView({
             icon={Scale}
             interactive={d.qa.available === true}
             onClick={d.qa.available === true ? () => onOpenDetails("qa") : undefined}
-          />
-          <MetricCard
-            label="KPI score"
-            value={d.kpi.timingMetricsAvailable === false ? "—" : d.overview.kpiComposite ?? "—"}
-            note={
-              d.kpi.timingMetricsAvailable === false
-                ? d.kpi.note
-                : d.overview.kpiFromThisWeek
-                  ? "this week"
-                  : d.kpi.note && !d.kpi.scorecard
-                    ? d.kpi.note
-                    : undefined
-            }
-            icon={BarChart3}
-            interactive={d.kpi.timingMetricsAvailable !== false && Boolean(d.kpi.scorecard?.compositeScore != null)}
-            onClick={
-              d.kpi.timingMetricsAvailable !== false && d.kpi.scorecard?.compositeScore != null
-                ? () => onOpenDetails("kpi")
-                : undefined
-            }
           />
         </div>
       </section>

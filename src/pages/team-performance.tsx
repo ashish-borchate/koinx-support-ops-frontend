@@ -22,7 +22,6 @@ type Dashboard = {
     riOverdueNow: number;
     productFeedbackSubmitted: number | null;
     qaAverage: number | null;
-    kpiComposite: string | null;
     coachingPending: number | null;
     openTeamAttention: number;
   }[];
@@ -164,7 +163,6 @@ export function TeamPerformancePage() {
                 <th className="px-3 py-2">RI overdue</th>
                 <th className="px-3 py-2">Feedback</th>
                 <th className="px-3 py-2">QA avg</th>
-                <th className="px-3 py-2">KPI</th>
                 <th className="px-3 py-2">Attention</th>
                 <th className="px-3 py-2" />
               </tr>
@@ -183,7 +181,6 @@ export function TeamPerformancePage() {
                   <td className="px-3 py-2 tabular-nums">{row.riOverdueNow}</td>
                   <td className="px-3 py-2 tabular-nums">{fmt(row.productFeedbackSubmitted)}</td>
                   <td className="px-3 py-2 tabular-nums">{fmt(row.qaAverage)}</td>
-                  <td className="px-3 py-2">{row.kpiComposite ?? "—"}</td>
                   <td className="px-3 py-2 tabular-nums">{row.openTeamAttention}</td>
                   <td className="px-3 py-2">
                     <Button size="sm" variant="outline" asChild>

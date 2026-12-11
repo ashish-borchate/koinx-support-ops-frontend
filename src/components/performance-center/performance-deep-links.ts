@@ -9,12 +9,6 @@ export function istWeekStartFromDateKey(dateIst: string) {
 
 function reportingParams(data: AgentDashboard) {
   const preset = data.period.preset;
-  if (data.kpi.grain === "weekly" && data.kpi.periodKey) {
-    return { periodType: "weekly" as const, week: data.kpi.periodKey, month: null };
-  }
-  if (data.kpi.grain === "monthly" && data.kpi.periodKey) {
-    return { periodType: "monthly" as const, week: null, month: data.kpi.periodKey };
-  }
   if (preset === "this_month" || preset === "last_month") {
     return { periodType: "monthly" as const, week: null, month: data.period.startIst.slice(0, 7) };
   }

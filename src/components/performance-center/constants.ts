@@ -9,7 +9,6 @@ export const METRIC_TABS: { id: MetricDrillDown; label: string }[] = [
   { id: "feedback", label: "Product Feedback" },
   { id: "ri-resolved", label: "Reported Issues Resolved" },
   { id: "qa", label: "QA Reviews" },
-  { id: "kpi", label: "KPI Scorecard" },
 ];
 
 export function buildAgentDashboardQueryString(

@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Info } from "lucide-react";
 import { DataTableShell, ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
@@ -539,7 +540,19 @@ export function ManagementOverviewPage() {
       </p>
 
       <section className="space-y-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Overall team performance</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Overall team performance</h2>
+          <Link
+            className="text-sm font-medium text-primary hover:underline"
+            to={
+              periodType === "monthly"
+                ? `/kpi?periodType=monthly&month=${month}`
+                : `/kpi?periodType=weekly&week=${week}`
+            }
+          >
+            View in KPI Performance
+          </Link>
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           <MetricCard
             title="Overall KPI Score"

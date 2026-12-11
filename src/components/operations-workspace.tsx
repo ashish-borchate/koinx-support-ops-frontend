@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { SectionHeader } from "@/components/design/page-header";
-import type { Metric } from "@/lib/format";
 import { LatestSupportUpdatesSection, type SupportUpdateItem } from "@/components/support-updates-feed";
 import { motionClass } from "@/components/design/tokens";
 import { cn } from "@/lib/utils";
@@ -51,7 +50,6 @@ export type WorkspacePayload = {
   qaWorkflowSummary?: QaWorkflowCounter[] | null;
   teamOverview?: {
     weekLabel: string;
-    ticketHealth: { sla: Metric; csat: Metric; backlog: Metric };
     attentionFlags: { tone: string; text: string }[];
     lowAgents: { name: string; sla: number | null; csat: number | null }[];
   } | null;

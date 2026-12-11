@@ -2,13 +2,12 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/bits";
-import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import { formatCalendarDate, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import type { AgentDashboard, MetricDrillDown } from "./types";
 import { fmtNum, fmtPercent } from "./types";
-import { kpiPerformanceHref, productFeedbackHref, qaModuleHref } from "./performance-deep-links";
+import { productFeedbackHref, qaModuleHref } from "./performance-deep-links";
 
 function ViewMoreDetails({ to }: { to: string }) {
   return (
@@ -191,62 +190,6 @@ export function MetricDetailContent({ metric, data }: { metric: MetricDrillDown;
           <ViewMoreDetails to={qaModuleHref(data)} />
         </div>
       );
-    case "kpi": {
-      if (data.kpi.timingMetricsAvailable === false) {
-        return <KpiTimingPendingCard message={data.kpi.note} />;
-      }
-      const card = data.kpi.scorecard;
-      if (!card) {
-        return (
-          <Empty
-            title="No KPI scorecard"
-            body={data.kpi.note || "Choose a week or month preset to align with KPI reporting periods."}
-          />
-        );
-      }
-      const grainLabel =
-        data.kpi.grain === "weekly"
-          ? `Weekly · ${data.kpi.periodKey ?? "—"}`
-          : data.kpi.grain === "monthly"
-            ? `Monthly · ${data.kpi.periodKey ?? "—"}`
-            : null;
-      return (
-        <div className="space-y-4 text-sm">
-          {grainLabel ? <p className="text-xs text-muted-foreground">KPI reporting: {grainLabel}</p> : null}
-          <div className="rounded-lg border bg-muted/20 p-4">
-            <p className="text-xs text-muted-foreground">Overall KPI score</p>
-            <p className="text-2xl font-semibold tabular-nums">{card.compositeDisplay}</p>
-            {card.statusMessage ? <p className="mt-1 text-xs text-muted-foreground">{card.statusMessage}</p> : null}
-          </div>
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full min-w-[420px] table-fixed text-sm">
-              <colgroup>
-                <col className="w-[42%]" />
-                <col className="w-[29%]" />
-                <col className="w-[29%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b bg-muted/30 text-left text-xs uppercase text-muted-foreground">
-                  <th className="px-3 py-2.5 font-medium">Component</th>
-                  <th className="px-3 py-2.5 font-medium">Actual</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Points</th>
-                </tr>
-              </thead>
-              <tbody>
-                {card.metrics.map((m) => (
-                  <tr key={m.id} className="border-b last:border-0">
-                    <td className="px-3 py-2.5 align-top leading-snug">{m.label}</td>
-                    <td className="px-3 py-2.5 align-top text-muted-foreground">{m.actualLabel}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{m.pointsDisplay}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ViewMoreDetails to={kpiPerformanceHref(data)} />
-        </div>
-      );
-    }
     default:
       return null;
   }

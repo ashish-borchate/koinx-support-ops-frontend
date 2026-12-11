@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/bits";
-import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatCalendarDate, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -16,18 +15,7 @@ const TITLES: Record<MetricDrillDown, string> = {
   feedback: "Product Feedback",
   "ri-resolved": "Reported Issues resolved",
   qa: "QA reviews",
-  kpi: "KPI scorecard",
 };
-
-function kpiTrackerHref(data: AgentDashboard) {
-  if (data.kpi.grain === "weekly" && data.kpi.periodKey) {
-    return `/kpi?periodType=weekly&week=${data.kpi.periodKey}`;
-  }
-  if (data.kpi.grain === "monthly" && data.kpi.periodKey) {
-    return `/kpi?periodType=monthly&month=${data.kpi.periodKey}`;
-  }
-  return "/kpi";
-}
 
 type Props = {
   open: boolean;
@@ -198,57 +186,6 @@ function Body({ metric, data }: { metric: MetricDrillDown; data: AgentDashboard 
           ) : null}
         </div>
       );
-    case "kpi": {
-      if (data.kpi.timingMetricsAvailable === false) {
-        return <KpiTimingPendingCard message={data.kpi.note} />;
-      }
-      const card = data.kpi.scorecard;
-      if (!card) {
-        return (
-          <Empty
-            title="No KPI scorecard"
-            body={data.kpi.note || "Choose a week or month preset to align with KPI reporting periods."}
-          />
-        );
-      }
-      return (
-        <div className="space-y-4 text-sm">
-          <div className="rounded-lg border bg-muted/30 p-4">
-            <p className="text-xs text-muted-foreground">Overall</p>
-            <p className="text-2xl font-semibold tabular-nums">{card.compositeDisplay}</p>
-            {card.statusMessage ? <p className="mt-1 text-xs text-muted-foreground">{card.statusMessage}</p> : null}
-          </div>
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full min-w-[280px] table-fixed text-sm">
-              <colgroup>
-                <col className="w-[46%]" />
-                <col className="w-[27%]" />
-                <col className="w-[27%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b bg-muted/30 text-left text-xs uppercase text-muted-foreground">
-                  <th className="px-3 py-2.5 font-medium">Metric</th>
-                  <th className="px-3 py-2.5 font-medium">Actual</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Points</th>
-                </tr>
-              </thead>
-              <tbody>
-                {card.metrics.map((m) => (
-                  <tr key={m.id} className="border-b last:border-0">
-                    <td className="px-3 py-2.5 align-top leading-snug">{m.label}</td>
-                    <td className="px-3 py-2.5 align-top text-muted-foreground">{m.actualLabel}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{m.pointsDisplay}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Button variant="outline" size="sm" className="w-full sm:w-auto" asChild>
-            <Link to={kpiTrackerHref(data)}>Open KPI tracker</Link>
-          </Button>
-        </div>
-      );
-    }
     default:
       return null;
   }

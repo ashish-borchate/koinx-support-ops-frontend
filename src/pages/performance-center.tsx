@@ -37,7 +37,7 @@ import { useAuth } from "@/lib/auth";
 import { formatCalendarDate, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const METRIC_PARAMS: MetricDrillDown[] = ["pg-reviews", "pg-compliance", "feedback", "ri-resolved", "qa", "kpi"];
+const METRIC_PARAMS: MetricDrillDown[] = ["pg-reviews", "pg-compliance", "feedback", "ri-resolved", "qa"];
 
 function pendingDays(firstDetectedAt: string | null) {
   if (!firstDetectedAt) return "—";

@@ -22,7 +22,7 @@ function GuidesCell({ done, required, scheduleOff }: { done: number; required: n
 export function TeamOverviewSkeleton() {
   return (
     <div className="animate-pulse space-y-3">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="h-24 rounded-xl bg-muted/40" />
         ))}
@@ -32,7 +32,7 @@ export function TeamOverviewSkeleton() {
   );
 }
 
-type SummaryFilter = "all" | "guides" | "qa" | "kpi" | "followups" | "overdue";
+type SummaryFilter = "all" | "guides" | "qa" | "followups" | "overdue";
 
 type Props = {
   data: TeamDashboard;
@@ -49,8 +49,6 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
         return list.filter((r) => (r.pgCompliancePercent ?? 100) < 100);
       case "qa":
         return list.filter((r) => r.qaAverage != null);
-      case "kpi":
-        return list.filter((r) => r.kpiScore != null);
       case "overdue":
         return list.filter((r) => r.riOverdueNow > 0);
       case "followups":
@@ -61,12 +59,6 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
   }, [data.comparison, summaryFilter]);
 
   const o = data.overview;
-  const kpiAvg = useMemo(() => {
-    const scores = data.comparison.map((r) => r.kpiScore).filter((v): v is number => v != null);
-    if (!scores.length) return null;
-    return scores.reduce((a, b) => a + b, 0) / scores.length;
-  }, [data.comparison]);
-
   const pgPct = typeof o.pgCompliancePercent === "number" ? o.pgCompliancePercent : null;
   const qaTeam = typeof o.qaAverageTeam === "number" ? o.qaAverageTeam : null;
   const attentionOpen = Number(o.teamAttentionOpen ?? 0);
@@ -86,12 +78,6 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
       tone: "default",
     },
     {
-      id: "kpi",
-      label: "KPI average",
-      value: kpiAvg != null ? formatNumber(kpiAvg, 1) : "—",
-      tone: "default",
-    },
-    {
       id: "followups",
       label: "Open follow-ups",
       value: String(attentionOpen),
@@ -107,7 +93,7 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {tiles.map((tile) => (
           <StatTile
             key={tile.id}
@@ -133,7 +119,6 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
                 <th className="px-3 py-2 font-medium text-right">Feedback</th>
                 <th className="px-3 py-2 font-medium text-right">Issues</th>
                 <th className="px-3 py-2 font-medium text-right">QA</th>
-                <th className="px-3 py-2 font-medium text-right">KPI</th>
                 <th className="px-3 py-2 font-medium text-right">Overdue</th>
                 <th className="px-3 py-2 font-medium">Attention</th>
               </tr>
@@ -160,13 +145,6 @@ export function TeamOverviewView({ data, onSelectAgent, onOpenDetails }: Props) 
                   <td className="px-3 py-2 text-right tabular-nums">{row.riResolved}</td>
                   <td className="px-3 py-2 text-right tabular-nums" onClick={(e) => { e.stopPropagation(); onOpenDetails(row.agentId, "qa"); }}>
                     <WeeklyMetric value={fmtNum(row.qaAverage)} fromThisWeek={row.qaFromThisWeek} />
-                  </td>
-                  <td className="px-3 py-2 text-right" onClick={(e) => { e.stopPropagation(); onOpenDetails(row.agentId, "kpi"); }}>
-                    <KpiBar
-                      score={row.kpiScore}
-                      label={row.kpiComposite ?? "—"}
-                      fromThisWeek={row.kpiFromThisWeek}
-                    />
                   </td>
                   <td className={cn("px-3 py-2 text-right tabular-nums", row.riOverdueNow > 0 && "font-medium text-destructive")}>
                     {row.riOverdueNow}
@@ -196,30 +174,6 @@ function WeeklyMetric({ value, fromThisWeek }: { value: string; fromThisWeek?: b
     <span className="inline-flex flex-col items-end leading-tight">
       <span>{value}</span>
       {fromThisWeek ? <span className="text-[10px] text-muted-foreground">this week</span> : null}
-    </span>
-  );
-}
-
-function KpiBar({
-  score,
-  label,
-  fromThisWeek,
-}: {
-  score: number | null;
-  label: string;
-  fromThisWeek?: boolean;
-}) {
-  const pct = score != null ? Math.min(100, Math.max(0, score)) : 0;
-  const showBar = score != null;
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className="inline-block h-2 w-14 overflow-hidden rounded-full bg-muted">
-        {showBar ? <span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%` }} /> : null}
-      </span>
-      <span className="inline-flex flex-col items-end leading-tight">
-        <span className="tabular-nums">{label}</span>
-        {fromThisWeek ? <span className="text-[10px] text-muted-foreground">this week</span> : null}
-      </span>
     </span>
   );
 }

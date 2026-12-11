@@ -204,6 +204,7 @@ type KpiPayload = {
   scorecardsByAgent?: Record<string, KpiScorecard>;
   records: RecordRow[];
   agents?: AgentDirectoryEntry[];
+  kpiTimingNote?: string;
 };
 
 function kpiPayloadMatchesSelection(
@@ -872,7 +873,12 @@ export function KpiPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="KPI Performance" description="" className="mb-2 gap-2" action={headerActions} />
+      <PageHeader
+        title="KPI Performance"
+        description={query.data?.kpiTimingNote ?? ""}
+        className="mb-2 gap-2"
+        action={headerActions}
+      />
       {filterRow}
 
       {showPeriodLoading ? <LoadingBlock page label="Loading KPI data…" /> : null}

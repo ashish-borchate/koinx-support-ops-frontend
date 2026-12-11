@@ -191,8 +191,9 @@ export function SupportAnalyticsHistoricalPanel() {
   });
 
   const startExport = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (reason: string) => {
       if (!importFrom || !importTo) throw new Error("Select import From and To dates first.");
+      if (reason.trim().length < 8) throw new Error("Enter a reason (at least 8 characters).");
       return api<{
         id: string;
         hubStatus: string;
@@ -205,7 +206,7 @@ export function SupportAnalyticsHistoricalPanel() {
         };
       }>("/api/support-analytics/exports/start", {
         method: "POST",
-        body: JSON.stringify({ from: importFrom, to: importTo }),
+        body: JSON.stringify({ from: importFrom, to: importTo, reason: reason.trim() }),
       });
     },
     onSuccess: async (job) => {
@@ -424,8 +425,8 @@ export function SupportAnalyticsHistoricalPanel() {
         setImportTo={setImportTo}
         onUploadFile={(file) => upload.mutate(file)}
         uploadPending={upload.isPending}
-        onRequestExport={async () => {
-          await startExport.mutateAsync();
+        onRequestExport={async (reason) => {
+          await startExport.mutateAsync(reason);
         }}
         exportPending={startExport.isPending}
         exportBlocked={Boolean(activeExportJob)}

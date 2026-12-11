@@ -44,6 +44,8 @@ export type SaExportJob = {
   saJsonImportId?: string | null;
   requestedByName?: string;
   requestedByLabel?: string;
+  manualReason?: string;
+  exportRangeLabel?: string;
   createdAt?: string;
   finishedAt?: string | null;
   lifecycle?: ExportJobLifecycle;
@@ -141,6 +143,8 @@ function MetaRow({ job }: { job: SaExportJob }) {
         <span>Finished {formatWhen(String(job.finishedAt || job.lifecycle?.finishedAt))}</span>
       ) : null}
       {job.requestedByName ? <span>By {job.requestedByName}</span> : null}
+      {job.manualReason ? <span className="text-foreground/80">Reason: {job.manualReason}</span> : null}
+      {job.exportRangeLabel ? <span>Range: {job.exportRangeLabel}</span> : null}
     </div>
   );
 }

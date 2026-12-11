@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -56,7 +58,7 @@ export function ManageHistoricalDataSheet({
   setImportTo: (v: string) => void;
   onUploadFile: (file: File) => void;
   uploadPending: boolean;
-  onRequestExport: () => Promise<void>;
+  onRequestExport: (reason: string) => Promise<void>;
   exportPending: boolean;
   exportBlocked: boolean;
   lastFreshdeskRange: FreshdeskRange | null;
@@ -65,10 +67,14 @@ export function ManageHistoricalDataSheet({
   onRetryFailed: (id: string) => void;
 }) {
   const [confirmExport, setConfirmExport] = useState(false);
+  const [exportReason, setExportReason] = useState("");
 
   async function confirmAndExport() {
+    const reason = exportReason.trim();
+    if (reason.length < 8) return;
     setConfirmExport(false);
-    await onRequestExport();
+    await onRequestExport(reason);
+    setExportReason("");
   }
 
   return (
@@ -117,9 +123,9 @@ export function ManageHistoricalDataSheet({
             <section className="space-y-2 rounded-lg border border-border bg-muted/10 p-3">
               <h3 className="text-sm font-semibold">2. Request Freshdesk Export</h3>
               <p className="text-xs text-muted-foreground">
-                Creates a Freshdesk Account Export for tickets <strong>created</strong> on the selected IST dates, then
-                downloads and imports it automatically. Daily imports at 06:00 IST use yesterday only — use this for
-                manual catch-up.
+                Creates a Freshdesk Account Export for tickets <strong>created</strong> on the selected IST dates. The
+                automated 06:00 IST job (Cloudflare) uses a rolling 14-day created window — use manual exports only with
+                a logged reason for ad-hoc backfill.
               </p>
               <div className="flex flex-wrap items-end gap-2">
                 <DateField label="From (IST)" value={importFrom} onChange={setImportFrom} />
@@ -177,11 +183,25 @@ export function ManageHistoricalDataSheet({
               download the file and import it. This can take several minutes.
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-1.5 px-1">
+            <Label htmlFor="export-reason">Reason (required)</Label>
+            <Textarea
+              id="export-reason"
+              className="min-h-[4rem] bg-card text-sm"
+              placeholder="e.g. Backfill KPI week after Freshdesk correction"
+              value={exportReason}
+              onChange={(e) => setExportReason(e.target.value)}
+            />
+          </div>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="outline" onClick={() => setConfirmExport(false)}>
               Cancel
             </Button>
-            <Button type="button" onClick={() => void confirmAndExport()} disabled={exportPending}>
+            <Button
+              type="button"
+              onClick={() => void confirmAndExport()}
+              disabled={exportPending || exportReason.trim().length < 8}
+            >
               {exportPending ? "Starting…" : "Confirm export request"}
             </Button>
           </DialogFooter>

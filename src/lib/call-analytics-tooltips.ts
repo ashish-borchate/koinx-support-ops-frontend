@@ -11,7 +11,7 @@ export const CALL_ANALYTICS_TEAM_TOOLTIPS = {
   outsideShift:
     "Calls that came in when support was closed (before 9 AM, after 9 PM IST, or on Sundays). They need a callback next shift.",
   openCallbacks:
-    "Missed calls, IVR drops and outside-shift calls that nobody has called back yet. Counted once per customer. This card uses the selected dates; the Open Callbacks tab shows only the last 24 hours.",
+    "Missed, IVR drop, and outside-shift calls still waiting for a connected call (inbound answered or outbound). One per customer. Uses your selected date range. Closes automatically when the customer is reached on a later call. The Callbacks tab uses the same rules for the last 24 hours only.",
   callbacksDone:
     "Callbacks closed by an agent calling the customer, either reaching them or trying twice the same day.",
   customerReconnected:
@@ -30,8 +30,10 @@ export const CALL_ANALYTICS_TEAM_TOOLTIPS = {
 
 export const CALL_ANALYTICS_TABLE_TOOLTIPS = {
   exotelStatus: "Live status from Exotel (Available, On a call, Offline).",
-  openCb: "This agent's own missed calls still waiting for a callback.",
-  assignedToday: "Callbacks given to this agent today, automatically or by a supervisor.",
+  openCb:
+    "Open callbacks attributed to this agent in the selected date range (assignee first, else miss owner). One per customer; same rules as the team Still open card.",
+  assignedToday:
+    "Supervisor or auto-assign events logged today (IST) for this agent, from assignment history. Not the same as open callback count.",
   slaPct: "Share of assigned callbacks done within 30 minutes of assignment.",
   slaMisses: "Assigned callbacks not attempted within 30 minutes, then moved to someone else.",
   returned:

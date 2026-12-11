@@ -65,7 +65,7 @@ export function buildKeyFindings(
   if (team.openCallbacks > 0) {
     out.push({
       id: "open-callbacks",
-      text: `${team.openCallbacks} open callback${team.openCallbacks === 1 ? "" : "s"} in the live queue (includes misses before this range).`,
+      text: `${team.openCallbacks} open callback${team.openCallbacks === 1 ? "" : "s"} in the selected date range (one per customer until a connected call).`,
       drillKey: "team_open_callbacks",
       drillTitle: "Open callbacks",
     });

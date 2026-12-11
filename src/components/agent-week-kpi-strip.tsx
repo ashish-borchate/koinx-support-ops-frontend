@@ -35,27 +35,36 @@ export function metricNumericValue(metric: Metric | null | undefined): number | 
 }
 
 /** Pure item builder for rendering and regression tests. */
-export function buildAgentWeekKpiStripItems(ownKpi: AgentWeekKpiStripPayload, goals: Goals) {
+export function buildAgentWeekKpiStripItems(
+  ownKpi: AgentWeekKpiStripPayload,
+  goals: Goals,
+  options?: { includeTimingMetrics?: boolean },
+) {
+  const showTiming = options?.includeTimingMetrics !== false;
   const items: { key: string; label: string; value: string; tone: KpiMetricTone }[] = [
     { key: "tickets", label: "Tickets", value: metricText(ownKpi.ticketsHandled, "", 0), tone: "neutral" },
-    {
-      key: "frt",
-      label: "FRT",
-      value: formatDurationHours(metricNumericValue(ownKpi.firstResponseHours)),
-      tone: compareKpiTone(metricNumericValue(ownKpi.firstResponseHours), goals.firstResponseHours, "lte"),
-    },
-    {
-      key: "art",
-      label: "ART",
-      value: formatDurationHours(metricNumericValue(ownKpi.averageResponseHours)),
-      tone: compareKpiTone(metricNumericValue(ownKpi.averageResponseHours), goals.averageResponseHours, "lte"),
-    },
-    {
-      key: "res",
-      label: "Res",
-      value: formatDurationHours(metricNumericValue(ownKpi.resolutionHours)),
-      tone: compareKpiTone(metricNumericValue(ownKpi.resolutionHours), goals.resolutionHours, "lte"),
-    },
+    ...(showTiming
+      ? [
+          {
+            key: "frt",
+            label: "FRT",
+            value: formatDurationHours(metricNumericValue(ownKpi.firstResponseHours)),
+            tone: compareKpiTone(metricNumericValue(ownKpi.firstResponseHours), goals.firstResponseHours, "lte"),
+          },
+          {
+            key: "art",
+            label: "ART",
+            value: formatDurationHours(metricNumericValue(ownKpi.averageResponseHours)),
+            tone: compareKpiTone(metricNumericValue(ownKpi.averageResponseHours), goals.averageResponseHours, "lte"),
+          },
+          {
+            key: "res",
+            label: "Res",
+            value: formatDurationHours(metricNumericValue(ownKpi.resolutionHours)),
+            tone: compareKpiTone(metricNumericValue(ownKpi.resolutionHours), goals.resolutionHours, "lte"),
+          },
+        ]
+      : []),
     {
       key: "sla",
       label: "SLA",
@@ -78,11 +87,27 @@ export function buildAgentWeekKpiStripItems(ownKpi: AgentWeekKpiStripPayload, go
   return items;
 }
 
-export function AgentWeekKpiStrip({ ownKpi, goals }: { ownKpi: AgentWeekKpiStripPayload; goals: Goals }) {
-  const items = buildAgentWeekKpiStripItems(ownKpi, goals);
+export function AgentWeekKpiStrip({
+  ownKpi,
+  goals,
+  timingMetricsAvailable = true,
+}: {
+  ownKpi: AgentWeekKpiStripPayload;
+  goals: Goals;
+  timingMetricsAvailable?: boolean;
+}) {
+  const items = buildAgentWeekKpiStripItems(ownKpi, goals, {
+    includeTimingMetrics: timingMetricsAvailable,
+  });
 
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+    <div
+      className={
+        timingMetricsAvailable === false
+          ? "grid grid-cols-2 gap-2 sm:grid-cols-4"
+          : "grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
+      }
+    >
       {items.map((item) => (
         <div
           key={item.key}

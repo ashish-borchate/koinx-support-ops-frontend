@@ -103,17 +103,23 @@ export function AgentPerformanceView({
           />
           <MetricCard
             label="KPI score"
-            value={d.overview.kpiComposite ?? "—"}
+            value={d.kpi.timingMetricsAvailable === false ? "—" : d.overview.kpiComposite ?? "—"}
             note={
-              d.overview.kpiFromThisWeek
-                ? "this week"
-                : d.kpi.note && !d.kpi.scorecard
-                  ? d.kpi.note
-                  : undefined
+              d.kpi.timingMetricsAvailable === false
+                ? d.kpi.note
+                : d.overview.kpiFromThisWeek
+                  ? "this week"
+                  : d.kpi.note && !d.kpi.scorecard
+                    ? d.kpi.note
+                    : undefined
             }
             icon={BarChart3}
-            interactive={Boolean(d.kpi.scorecard)}
-            onClick={d.kpi.scorecard ? () => onOpenDetails("kpi") : undefined}
+            interactive={d.kpi.timingMetricsAvailable !== false && Boolean(d.kpi.scorecard?.compositeScore != null)}
+            onClick={
+              d.kpi.timingMetricsAvailable !== false && d.kpi.scorecard?.compositeScore != null
+                ? () => onOpenDetails("kpi")
+                : undefined
+            }
           />
         </div>
       </section>

@@ -4,6 +4,7 @@ import { formatKpiDuration, formatKpiPercent, KpiStatusChips, type KpiStatusChip
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
+import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import { earnedPointsTone } from "@/lib/kpi-metric-tone";
 
 type Scorecard = {
@@ -38,16 +39,21 @@ export function KpiAgentDrawer({
   row,
   rank,
   qaScore,
+  timingMetricsAvailable = true,
+  timingPendingMessage,
   open,
   onOpenChange,
 }: {
   row: KpiLeaderboardRow | null;
   rank: number | null;
   qaScore: number | null;
+  timingMetricsAvailable?: boolean;
+  timingPendingMessage?: string | null;
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
   if (!row) return null;
+  const showTiming = timingMetricsAvailable !== false;
   const sc = row.scorecard;
 
   const cards: MetricBreakdownCardItem[] =
@@ -82,31 +88,42 @@ export function KpiAgentDrawer({
         <div className="p-6 space-y-4">
           <SheetHeader className="text-left">
             <SheetTitle>{row.agentName}</SheetTitle>
-            {rank != null ? <p className="text-sm text-muted-foreground">Rank #{rank} this period</p> : null}
+            {showTiming && rank != null ? (
+              <p className="text-sm text-muted-foreground">Rank #{rank} this period</p>
+            ) : null}
           </SheetHeader>
-          <div className="flex items-center gap-4">
-            <div
-              className="flex size-20 items-center justify-center rounded-full border-4 border-primary/30 text-xl font-semibold tabular-nums"
-              aria-label="Overall KPI"
-            >
-              {sc?.compositeScore != null ? formatNumber(sc.compositeScore, 1) : sc?.compositeDisplay ?? "—"}
+          {!showTiming ? <KpiTimingPendingCard message={timingPendingMessage} /> : null}
+          {showTiming ? (
+            <div className="flex items-center gap-4">
+              <div
+                className="flex size-20 items-center justify-center rounded-full border-4 border-primary/30 text-xl font-semibold tabular-nums"
+                aria-label="Overall KPI"
+              >
+                {sc?.compositeScore != null ? formatNumber(sc.compositeScore, 1) : sc?.compositeDisplay ?? "—"}
+              </div>
+              <div className="min-w-0 flex-1">
+                {row.reportingStatus?.chips ? <KpiStatusChips chips={row.reportingStatus.chips} /> : null}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {formatNumber(row.ticketsHandled.value, 0)} chats · QA{" "}
+                  {qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "No QA"}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              {row.reportingStatus?.chips ? <KpiStatusChips chips={row.reportingStatus.chips} /> : null}
-              <p className="mt-2 text-xs text-muted-foreground">
-                {formatNumber(row.ticketsHandled.value, 0)} chats · QA {qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "No QA"}
-              </p>
-            </div>
-          </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {formatNumber(row.ticketsHandled.value, 0)} chats · QA{" "}
+              {qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "No QA"}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-            <Mini label="FRT" value={formatKpiDuration(row.firstResponseHours.value)} />
-            <Mini label="ART" value={formatKpiDuration(row.averageResponseHours?.value)} />
-            <Mini label="Resolution" value={formatKpiDuration(row.resolutionHours.value)} />
+            {showTiming ? <Mini label="FRT" value={formatKpiDuration(row.firstResponseHours.value)} /> : null}
+            {showTiming ? <Mini label="ART" value={formatKpiDuration(row.averageResponseHours?.value)} /> : null}
+            {showTiming ? <Mini label="Resolution" value={formatKpiDuration(row.resolutionHours.value)} /> : null}
             <Mini label="SLA" value={formatKpiPercent(row.slaPercent.value)} />
             <Mini label="CSAT" value={sc?.metrics.find((m) => m.id === "csat")?.actualLabel ?? "No data"} />
             <Mini label="QA" value={qaScore != null ? `${formatNumber(qaScore, 1)}/100` : "No QA"} />
           </div>
-          {cards.length ? (
+          {showTiming && cards.length ? (
             <div>
               <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Earned / weight</p>
               <MetricBreakdownCardGrid items={cards} />

@@ -51,6 +51,7 @@ import { KpiBreakdownDialog, type KpiBreakdownRequest } from "@/components/kpi-b
 import { KpiFreshdeskImportDialog } from "@/components/kpi-freshdesk-import-dialog";
 import { KpiDurationField } from "@/components/kpi-duration-field";
 import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
+import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import { hoursToDurationComponents } from "@/lib/kpi-duration";
 
 type KpiGoals = {
@@ -205,7 +206,11 @@ type KpiPayload = {
   records: RecordRow[];
   agents?: AgentDirectoryEntry[];
   kpiTimingNote?: string;
+  timingMetricsAvailable?: boolean;
+  timingPendingMessage?: string | null;
 };
+
+const TIMING_SUMMARY_METRIC_IDS = new Set(["frt", "avgResponse", "resolution"]);
 
 function kpiPayloadMatchesSelection(
   data: KpiPayload,
@@ -649,7 +654,7 @@ export function KpiPage() {
     const focusedAgentId = agentFilter !== "all" ? agentFilter : selectedRecord?.agentId ?? null;
     const qaAgent = focusedAgentId ? query.data.qaByAgent[focusedAgentId] ?? null : null;
     const qaCount = focusedAgentId ? query.data.qaByAgentCounts?.[focusedAgentId] ?? 0 : 0;
-    return buildSummaryMetrics(
+    const all = buildSummaryMetrics(
       query.data.scoringConfig,
       useTeam ? query.data.teamSummary : null,
       useTeam ? query.data.qaTeamAverage : null,
@@ -664,6 +669,8 @@ export function KpiPage() {
         qaTeamAgentCount: query.data.qaTeamAgentCount ?? 0,
       },
     );
+    if (query.data.timingMetricsAvailable !== false) return all;
+    return all.filter((m) => !TIMING_SUMMARY_METRIC_IDS.has(m.id));
   }, [activeScorecard, agentFilter, canViewTeamAggregate, periodSynced, query.data, selectedRecord]);
 
   const workloadLabel = useMemo(() => {
@@ -873,12 +880,7 @@ export function KpiPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="KPI Performance"
-        description={query.data?.kpiTimingNote ?? ""}
-        className="mb-2 gap-2"
-        action={headerActions}
-      />
+      <PageHeader title="KPI Performance" className="mb-2 gap-2" action={headerActions} />
       {filterRow}
 
       {showPeriodLoading ? <LoadingBlock page label="Loading KPI data…" /> : null}
@@ -889,6 +891,10 @@ export function KpiPage() {
         <>
           {query.data.scoringConfig?.configurationLabel ? (
             <p className="text-xs text-muted-foreground">Scoring: {query.data.scoringConfig.configurationLabel}</p>
+          ) : null}
+
+          {query.data.timingMetricsAvailable === false ? (
+            <KpiTimingPendingCard message={query.data.timingPendingMessage} />
           ) : null}
 
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
@@ -958,6 +964,7 @@ export function KpiPage() {
                   qaByAgent={query.data.qaByAgent}
                   scoringConfig={query.data.scoringConfig}
                   workloadLabel={workloadLabel}
+                  timingMetricsAvailable={query.data.timingMetricsAvailable}
                   onRowClick={(row) => setDrawerRow(row)}
                 />
               )}
@@ -981,6 +988,8 @@ export function KpiPage() {
                 row={selectedDisplayRow ?? undefined}
                 scoringConfig={query.data.scoringConfig}
                 qa={query.data.qaByAgent[agentFilter]}
+                timingMetricsAvailable={query.data.timingMetricsAvailable}
+                timingPendingMessage={query.data.timingPendingMessage}
                 title={
                   agentFilter === effective?.id
                     ? "Your performance"
@@ -1004,8 +1013,10 @@ export function KpiPage() {
       />
       <KpiAgentDrawer
         row={drawerRow}
-        rank={drawerRank}
+        rank={query.data?.timingMetricsAvailable === false ? null : drawerRank}
         qaScore={drawerRow ? query.data?.qaByAgent[drawerRow.agentId] ?? null : null}
+        timingMetricsAvailable={query.data?.timingMetricsAvailable}
+        timingPendingMessage={query.data?.timingPendingMessage}
         open={Boolean(drawerRow)}
         onOpenChange={(o) => !o && setDrawerRow(null)}
       />
@@ -1028,22 +1039,28 @@ function OwnPerformanceSection({
   scoringConfig,
   qa,
   title,
+  timingMetricsAvailable,
+  timingPendingMessage,
 }: {
   row?: KpiDisplayRow;
   scoringConfig: KpiScoringConfig;
   qa?: number;
   title: string;
+  timingMetricsAvailable?: boolean;
+  timingPendingMessage?: string | null;
 }) {
   if (!row) {
     return <p className="text-sm text-muted-foreground">No KPI data for this period yet.</p>;
   }
   return (
-    <section>
+    <section className="space-y-3">
       <SectionHeader title={title} />
+      {timingMetricsAvailable === false ? <KpiTimingPendingCard message={timingPendingMessage} /> : null}
       <AgentBreakdown
         row={row}
         scoringConfig={scoringConfig}
         qaScore={qa ?? null}
+        timingMetricsAvailable={timingMetricsAvailable}
         className="rounded-lg border border-border/60 bg-card px-3 py-3 shadow-[var(--shadow-card)]"
       />
     </section>
@@ -1054,6 +1071,7 @@ function AgentBreakdown({
   row,
   scoringConfig,
   qaScore,
+  timingMetricsAvailable = true,
   canAddKpi,
   onAddKpi,
   className,
@@ -1061,10 +1079,12 @@ function AgentBreakdown({
   row: KpiDisplayRow;
   scoringConfig: KpiScoringConfig;
   qaScore: number | null;
+  timingMetricsAvailable?: boolean;
   canAddKpi?: boolean;
   onAddKpi?: () => void;
   className?: string;
 }) {
+  const showTiming = timingMetricsAvailable !== false;
   if (!row.hasKpiData) {
     return (
       <div className={className}>
@@ -1091,9 +1111,13 @@ function AgentBreakdown({
     return label.replace(/^Target /, "");
   };
   const metrics = [
-    { id: "frt", label: "First Response Time", value: formatDurationHours(row.firstResponseHours.value), target: targetShort("frt") },
-    { id: "art", label: "Average Response Time", value: formatDurationHours(row.averageResponseHours?.value), target: targetShort("avgResponse") },
-    { id: "resolution", label: "Resolution Time", value: formatDurationHours(row.resolutionHours.value), target: targetShort("resolution") },
+    ...(showTiming
+      ? [
+          { id: "frt", label: "First Response Time", value: formatDurationHours(row.firstResponseHours.value), target: targetShort("frt") },
+          { id: "art", label: "Average Response Time", value: formatDurationHours(row.averageResponseHours?.value), target: targetShort("avgResponse") },
+          { id: "resolution", label: "Resolution Time", value: formatDurationHours(row.resolutionHours.value), target: targetShort("resolution") },
+        ]
+      : []),
     { id: "sla", label: "SLA", value: row.slaPercent.value == null ? "N/A" : `${formatNumber(row.slaPercent.value, 1)}%`, target: targetShort("sla") },
     { id: "csat", label: "CSAT", value: csatLabel, target: targetShort("csat") },
     {
@@ -1129,7 +1153,7 @@ function AgentBreakdown({
       <p className="text-xs font-semibold text-foreground">Metric breakdown</p>
       {surveyLine ? <p className="mt-1 text-[11px] text-muted-foreground">{surveyLine}</p> : null}
       <MetricBreakdownCardGrid items={cards} className="mt-2" />
-      {row.scorecard?.compositeDisplay ? (
+      {showTiming && row.scorecard?.compositeScore != null ? (
         <p className="mt-3 text-xs text-muted-foreground">
           Overall KPI: <span className="font-medium text-foreground">{row.scorecard.compositeDisplay}</span>
         </p>

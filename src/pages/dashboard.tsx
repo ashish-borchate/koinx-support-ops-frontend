@@ -12,6 +12,7 @@ import { ModuleTasksBoard, type DashboardModuleGroup } from "@/components/module
 import { LatestSupportUpdatesSection, type SupportUpdateItem } from "@/components/support-updates-feed";
 import { QaWorkflowSummaryCards } from "@/components/qa-workflow-summary-cards";
 import { AgentWeekKpiStrip } from "@/components/agent-week-kpi-strip";
+import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import { DashboardHandbookLink } from "@/components/dashboard-handbook-link";
 import type { Metric } from "@/lib/format";
 import { canShowManualDialer } from "@/lib/manual-dial";
@@ -43,8 +44,10 @@ type Dash = {
     slaPercent: number;
     qaPercent: number;
   };
+  kpiTimingPendingMessage?: string | null;
   ownKpi: {
     label: string;
+    timingMetricsAvailable?: boolean;
     ticketsHandled: Metric | null;
     csatPercent: Metric | null;
     slaPercent: Metric | null;
@@ -104,9 +107,16 @@ export function DashboardPage() {
           {effective?.name ? <DashboardGreetingHero displayName={effective.name} /> : null}
 
           {data.ownKpi && data.kpiGoals ? (
-            <section>
+            <section className="space-y-3">
               <SectionHeader title={`Your week · ${data.ownKpi.label}`} />
-              <AgentWeekKpiStrip ownKpi={data.ownKpi} goals={data.kpiGoals} />
+              {data.ownKpi.timingMetricsAvailable === false ? (
+                <KpiTimingPendingCard message={data.kpiTimingPendingMessage} />
+              ) : null}
+              <AgentWeekKpiStrip
+                ownKpi={data.ownKpi}
+                goals={data.kpiGoals}
+                timingMetricsAvailable={data.ownKpi.timingMetricsAvailable}
+              />
             </section>
           ) : null}
 

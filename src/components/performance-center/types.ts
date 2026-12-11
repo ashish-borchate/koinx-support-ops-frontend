@@ -156,6 +156,7 @@ export type AgentDashboard = {
     grain: "weekly" | "monthly" | "none";
     periodKey: string | null;
     scorecard: KpiScorecard | null;
+    timingMetricsAvailable?: boolean;
     note?: string;
   };
   timeline: {

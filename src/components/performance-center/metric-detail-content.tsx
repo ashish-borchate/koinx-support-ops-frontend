@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/bits";
+import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import { formatCalendarDate, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
@@ -191,6 +192,9 @@ export function MetricDetailContent({ metric, data }: { metric: MetricDrillDown;
         </div>
       );
     case "kpi": {
+      if (data.kpi.timingMetricsAvailable === false) {
+        return <KpiTimingPendingCard message={data.kpi.note} />;
+      }
       const card = data.kpi.scorecard;
       if (!card) {
         return (

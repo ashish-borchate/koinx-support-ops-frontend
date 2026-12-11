@@ -17,6 +17,7 @@ import { api } from "@/lib/api";
 import { formatWeekPickerLabel, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SECTION_DISPLAY_LABELS } from "@/lib/senior-agent-scorecard-format";
+import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import type { Review } from "@/pages/qa-types";
 
 const DRAWER_CLASS =
@@ -117,7 +118,13 @@ export function SeniorAgentScorecardSectionDrawer({
           ) : null}
           {loaded ? (
             <div className="space-y-6 px-8 py-6">
-              {sectionKey === "team_kpi" ? <BandedSection detail={d} valueKey="composite" unit="%" /> : null}
+              {sectionKey === "team_kpi" ? (
+                d.timingMetricsAvailable === false ? (
+                  <KpiTimingPendingCard message={d.timingPendingMessage as string | undefined} />
+                ) : (
+                  <BandedSection detail={d} valueKey="composite" unit="%" />
+                )
+              ) : null}
               {sectionKey === "calls" ? <CallsSection detail={d} /> : null}
               {sectionKey === "qa_coverage" ? (
                 <QaCoverageSection

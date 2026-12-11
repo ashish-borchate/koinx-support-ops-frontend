@@ -27,15 +27,18 @@ export function KpiLeaderboard({
   qaByAgent,
   scoringConfig,
   workloadLabel,
+  timingMetricsAvailable = true,
   onRowClick,
 }: {
   rows: KpiLeaderboardRow[];
   qaByAgent: Record<string, number>;
   scoringConfig: KpiScoringConfig;
   workloadLabel: string | null;
+  timingMetricsAvailable?: boolean;
   onRowClick: (row: KpiLeaderboardRow) => void;
 }) {
-  const [sortKey, setSortKey] = useState<SortKey>("score");
+  const showTiming = timingMetricsAvailable !== false;
+  const [sortKey, setSortKey] = useState<SortKey>(showTiming ? "score" : "csat");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   const sorted = useMemo(() => {
@@ -110,11 +113,11 @@ export function KpiLeaderboard({
           <thead className="border-b bg-muted/20 text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-3 text-left font-medium">Agent</th>
-              {th("score", "Overall KPI")}
+              {showTiming ? th("score", "Overall KPI") : null}
               {th("chats", "Chats")}
-              {th("frt", "FRT")}
-              {th("art", "ART")}
-              {th("resolution", "Resolution")}
+              {showTiming ? th("frt", "FRT") : null}
+              {showTiming ? th("art", "ART") : null}
+              {showTiming ? th("resolution", "Resolution") : null}
               {th("sla", "SLA")}
               {th("csat", "CSAT")}
               {th("qa", "QA")}
@@ -143,24 +146,26 @@ export function KpiLeaderboard({
                   onClick={() => onRowClick(row)}
                 >
                   <td className="whitespace-nowrap px-3 py-2.5 font-medium">{row.agentName}</td>
-                  <td className="px-3 py-2.5 text-right">
-                    <span
-                      className="mr-2 inline-block h-2 w-16 overflow-hidden rounded-full bg-muted align-middle"
-                      aria-hidden
-                    >
+                  {showTiming ? (
+                    <td className="px-3 py-2.5 text-right">
                       <span
-                        className={cn("block h-full rounded-full", score != null ? "bg-emerald-500" : "bg-muted-foreground/20")}
-                        style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%` }}
-                      />
-                    </span>
-                    <span className="ml-2 tabular-nums">{score != null ? formatNumber(score, 1) : "—"}</span>
-                  </td>
+                        className="mr-2 inline-block h-2 w-16 overflow-hidden rounded-full bg-muted align-middle"
+                        aria-hidden
+                      >
+                        <span
+                          className={cn("block h-full rounded-full", score != null ? "bg-emerald-500" : "bg-muted-foreground/20")}
+                          style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%` }}
+                        />
+                      </span>
+                      <span className="ml-2 tabular-nums">{score != null ? formatNumber(score, 1) : "—"}</span>
+                    </td>
+                  ) : null}
                   <td className="px-3 py-2.5 text-right tabular-nums">
                     {row.hasKpiData ? formatNumber(row.ticketsHandled.value, 0) : "—"}
                   </td>
-                  {metricCell(frtTone, formatKpiDuration(row.firstResponseHours.value))}
-                  {metricCell(artTone, formatKpiDuration(row.averageResponseHours?.value))}
-                  {metricCell(resTone, formatKpiDuration(row.resolutionHours.value))}
+                  {showTiming ? metricCell(frtTone, formatKpiDuration(row.firstResponseHours.value)) : null}
+                  {showTiming ? metricCell(artTone, formatKpiDuration(row.averageResponseHours?.value)) : null}
+                  {showTiming ? metricCell(resTone, formatKpiDuration(row.resolutionHours.value)) : null}
                   {metricCell(slaTone, formatKpiPercent(row.slaPercent.value))}
                   {metricCell(csatTone, csatCell(row))}
                   {metricCell(qaTone, qa != null ? `${formatNumber(qa, 1)}/100` : "No QA")}

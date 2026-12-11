@@ -34,6 +34,28 @@ export function apiUrl(path: string) {
   return `${base}${path}`;
 }
 
+const isProdClient = import.meta.env.PROD;
+
+const HUB_UNAVAILABLE_MESSAGE = "Hub is temporarily unavailable. Retrying…";
+
+function apiUnreachableMessage(): string {
+  if (isProdClient) return HUB_UNAVAILABLE_MESSAGE;
+  return "Cannot reach the API. Start the server from the server folder, then open the client at http://127.0.0.1:4178.";
+}
+
+function apiDownStatusMessage(status: number): string {
+  if (isProdClient && (status === 0 || status === 502 || status === 503 || status === 504)) {
+    return HUB_UNAVAILABLE_MESSAGE;
+  }
+  if (status === 502 || status === 504) {
+    return "The API is not reachable. Start MongoDB, then run npm run dev in the server folder.";
+  }
+  if (status === 503) {
+    return "The API is temporarily unavailable. If you just started the server, wait a few seconds and try again.";
+  }
+  return "";
+}
+
 function authHeaders(): Headers {
   const headers = new Headers();
   const token = getToken();
@@ -49,7 +71,7 @@ export async function fetchApiBlob(path: string): Promise<Blob> {
   try {
     response = await fetch(apiUrl(path), { method: "GET", headers: authHeaders() });
   } catch {
-    throw new ApiError(0, "Cannot reach the API.");
+    throw new ApiError(0, isProdClient ? HUB_UNAVAILABLE_MESSAGE : "Cannot reach the API.");
   }
   if (response.status === 401 && !path.endsWith("/auth/login")) {
     setToken(null);
@@ -104,10 +126,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   try {
     response = await fetch(apiUrl(path), { ...options, headers });
   } catch {
-    throw new ApiError(
-      0,
-      "Cannot reach the API. Start the server from the server folder, then open the client at http://127.0.0.1:4178.",
-    );
+    throw new ApiError(0, apiUnreachableMessage());
   }
   const text = await response.text();
   let data: { error?: string; message?: string } = {};
@@ -116,12 +135,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       data = JSON.parse(text);
     } catch {
       const snippet = text.replace(/\s+/g, " ").trim().slice(0, 160);
-      if (response.status === 502 || response.status === 504) {
-        throw new ApiError(
-          response.status,
-          "The API is not reachable. Start MongoDB, then run npm run dev in the server folder.",
-        );
-      }
+      const downMsg = apiDownStatusMessage(response.status);
+      if (downMsg) throw new ApiError(response.status, downMsg);
       throw new ApiError(
         response.status,
         snippet || "The server returned an unexpected response. Check that the API is running and MongoDB is up.",
@@ -143,6 +158,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 function failureMessage(status: number, data: { error?: string; message?: string }, rawText: string) {
   if (data.error) return data.error;
   if (data.message) return data.message;
+  const downMsg = apiDownStatusMessage(status);
+  if (downMsg) return downMsg;
   if (status === 502 || status === 504) {
     return "The API is not running. Start MongoDB, then run npm run dev in the server folder and wait for “API listening on http://127.0.0.1:4179”.";
   }
@@ -161,24 +178,21 @@ function failureMessage(status: number, data: { error?: string; message?: string
 export async function checkApiHealth(options?: { retries?: number; delayMs?: number }): Promise<{ ok: boolean; detail: string }> {
   const retries = options?.retries ?? 4;
   const delayMs = options?.delayMs ?? 750;
-  let lastDetail =
-    "Cannot reach the API. Start it from the server folder, then open http://127.0.0.1:4178.";
+  let lastDetail = apiUnreachableMessage();
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       const response = await fetch(apiUrl("/api/health"));
       if (!response.ok) {
-        lastDetail =
-          response.status === 502 || response.status === 504
-            ? "The API is starting or not running. Wait a few seconds, or run npm run dev in the server folder (port 4179)."
-            : `Health check failed (HTTP ${response.status}).`;
+        const downMsg = apiDownStatusMessage(response.status);
+        lastDetail = downMsg || `Health check failed (HTTP ${response.status}).`;
       } else {
         const data = (await response.json()) as { ok?: boolean };
         if (data.ok) return { ok: true, detail: "" };
         lastDetail = "API health check returned an unexpected response.";
       }
     } catch {
-      lastDetail = "Cannot reach the API. Start it from the server folder, then open http://127.0.0.1:4178.";
+      lastDetail = apiUnreachableMessage();
     }
     if (attempt < retries) await new Promise((r) => setTimeout(r, delayMs));
   }

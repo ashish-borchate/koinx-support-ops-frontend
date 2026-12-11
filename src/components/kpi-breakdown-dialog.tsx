@@ -43,6 +43,7 @@ type TeamMetricBreakdown = {
 
 type AgentMetricBreakdown = {
   kind: "agent_metric";
+  agentId?: string;
   metricKey?: string;
   metricName: string;
   agentName: string;
@@ -181,7 +182,9 @@ export function KpiBreakdownDialog({
       {query.isLoading ? <LoadingBlock /> : null}
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
       {data?.kind === "team_metric" ? <TeamBreakdownView data={data} qaModuleHref={qaModuleHref} /> : null}
-      {data?.kind === "agent_metric" ? <AgentMetricBreakdownView data={data} /> : null}
+      {data?.kind === "agent_metric" ? (
+        <AgentMetricBreakdownView data={data} week={request?.periodType === "weekly" ? request.week : undefined} />
+      ) : null}
       {data?.kind === "agent_overall" ? <AgentOverallBreakdownView data={data} /> : null}
     </DrillModal>
   );
@@ -282,7 +285,94 @@ function AgentScoreTable({ scoreColumn, rows }: { scoreColumn: string; rows: { a
   );
 }
 
-function AgentMetricBreakdownView({ data }: { data: AgentMetricBreakdown; nested?: boolean }) {
+function KpiTimingTicketsBlock({
+  week,
+  agentId,
+  metric,
+}: {
+  week: string;
+  agentId?: string;
+  metric: string;
+}) {
+  const show = (metric === "frt" || metric === "resolution" || metric === "avgResponse") && agentId && week;
+  const q = useQuery({
+    queryKey: ["kpi-metric-tickets", week, agentId, metric],
+    enabled: Boolean(show),
+    queryFn: () =>
+      api<{
+        tickets: Array<{
+          freshdeskId: number;
+          displayId: number | null;
+          createdAt: string;
+          firstRespondedAt: string | null;
+          frtBusinessHoursSec: number | null;
+          frtCalendarSec: number | null;
+          resolutionBusinessHoursSec: number | null;
+        }>;
+        businessHours: boolean;
+      }>(`/api/kpi/metric-tickets?week=${encodeURIComponent(week)}&agentId=${encodeURIComponent(agentId!)}&metric=${metric}`),
+  });
+  if (!show) return null;
+  if (q.isLoading) return <LoadingBlock label="Loading tickets…" />;
+  if (q.isError || !q.data?.tickets?.length) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Ticket drill uses business hours (IST 09:00–21:00 Mon–Sat), tickets created in the selected week, first-responder
+        attribution. No matching tickets in Hub sync for this agent.
+      </p>
+    );
+  }
+  const fmtSec = (s: number | null) => {
+    if (s == null) return "—";
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r ? `${m}m ${r}s` : `${m}m`;
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-border/50 p-3 text-xs">
+      <p className="font-semibold text-foreground">
+        Tickets ({q.data.tickets.length}) · business hours
+      </p>
+      <div className="max-h-48 overflow-y-auto">
+        <table className="w-full">
+          <thead className="text-muted-foreground">
+            <tr>
+              <th className="py-1 text-left">ID</th>
+              <th className="py-1 text-left">Created</th>
+              <th className="py-1 text-left">First reply</th>
+              <th className="py-1 text-right">BH FRT</th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.data.tickets.map((t) => (
+              <tr key={t.freshdeskId} className="border-t border-border/30">
+                <td className="py-1 tabular-nums">#{t.displayId ?? t.freshdeskId}</td>
+                <td className="py-1">{new Date(t.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</td>
+                <td className="py-1">
+                  {t.firstRespondedAt
+                    ? new Date(t.firstRespondedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
+                    : "—"}
+                </td>
+                <td className="py-1 text-right tabular-nums">
+                  {fmtSec(t.frtBusinessHoursSec ?? t.resolutionBusinessHoursSec)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function AgentMetricBreakdownView({
+  data,
+  week,
+}: {
+  data: AgentMetricBreakdown;
+  nested?: boolean;
+  week?: string;
+}) {
   return (
     <div className="space-y-4 text-sm">
       <div className="grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-muted/20 p-3 sm:grid-cols-4">
@@ -294,6 +384,7 @@ function AgentMetricBreakdownView({ data }: { data: AgentMetricBreakdown; nested
       <Section title="Formula" body={data.scoring.formula} mono />
       {data.scoring.substituted ? <Section title="With your numbers" body={data.scoring.substituted} mono /> : null}
       {data.scoring.note ? <p className="text-xs text-amber-800 dark:text-amber-200">{data.scoring.note}</p> : null}
+      <KpiTimingTicketsBlock week={week ?? ""} agentId={data.agentId} metric={data.metricKey ?? "frt"} />
       {data.csatRatings && (data.metricKey === "csat" || data.metricName.toLowerCase().includes("csat")) ? (
         <div className="space-y-2 rounded-lg border border-border/50 p-3 text-xs">
           <p className="font-semibold text-foreground">CSAT ratings breakdown</p>

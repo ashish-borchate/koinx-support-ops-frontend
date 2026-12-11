@@ -21,6 +21,7 @@ import { CI, FLOW_STEP_TONE } from "@/lib/call-intelligence-colors";
 import { CallAnalyticsCallbacksBoard } from "./call-analytics-callbacks-board";
 import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
 import { ExotelAvailabilityToggle } from "@/components/exotel-availability-toggle";
+import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
 import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-analytics-exotel-presence";
 import { formatNumber } from "@/lib/format";
 import { CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
@@ -103,6 +104,7 @@ export type CallAnalyticsShellProps = {
   lastSyncedAt: string | null;
   lastSyncedPulse?: boolean;
   showOnlineToggle?: boolean;
+  showManualDial?: boolean;
   onSyncCalls?: () => void;
   syncCallsPending?: boolean;
   syncCallsDisabled?: boolean;
@@ -302,6 +304,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     lastSyncedAt,
     lastSyncedPulse,
     showOnlineToggle,
+    showManualDial,
     onSyncCalls,
     syncCallsPending,
     syncCallsDisabled,
@@ -437,6 +440,9 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {showManualDial ? (
+              <CallAnalyticsMakeCallButton dialBlockedReason={dialBlockedReason} size="sm" />
+            ) : null}
             {showOnlineToggle ? <ExotelAvailabilityToggle appearance="headerSwitch" /> : null}
           </div>
         </div>

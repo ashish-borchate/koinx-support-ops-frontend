@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { DashboardMakeCallCard } from "@/components/dashboard-make-call-card";
 import { DashboardNeedsAttentionSection } from "@/components/dashboard-needs-attention-section";
 import { SectionHeader } from "@/components/design/page-header";
 import { DashboardGreetingHero } from "@/components/dashboard-greeting-hero";
@@ -13,6 +14,9 @@ import { QaWorkflowSummaryCards } from "@/components/qa-workflow-summary-cards";
 import { AgentWeekKpiStrip } from "@/components/agent-week-kpi-strip";
 import { DashboardHandbookLink } from "@/components/dashboard-handbook-link";
 import type { Metric } from "@/lib/format";
+import { canShowManualDialer } from "@/lib/manual-dial";
+import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
+import type { DialOptions } from "@/components/call-analytics-make-call-dialog";
 
 type AttentionItem = {
   id: string;
@@ -54,7 +58,23 @@ type Dash = {
 };
 
 export function DashboardPage() {
-  const { effective, can } = useAuth();
+  const { effective, can, readOnly } = useAuth();
+  const showMakeCallCard = canShowManualDialer({
+    roleKey: effective?.roleKey,
+    readOnly,
+    hasCallAnalyticsAccess: can("call_analytics.view_own") || can("call_analytics.view_team"),
+  });
+  const mappedPhoneQ = useQuery({
+    queryKey: ["call-analytics-mapped-phone"],
+    queryFn: () => api<DialOptions>("/api/call-analytics/me/mapped-phone"),
+    enabled: showMakeCallCard,
+    staleTime: STALE.operational,
+  });
+  const makeCallDialBlockedReason = resolveManualDialBlockedReason({
+    mappedPhone: mappedPhoneQ.data?.agentPhone ?? mappedPhoneQ.data?.phone ?? null,
+    canClickToCall: mappedPhoneQ.data?.canClickToCall,
+    readOnly,
+  });
   const query = useQuery({
     queryKey: ["dashboard", effective?.id],
     queryFn: () => api<Dash>("/api/dashboard"),
@@ -79,6 +99,8 @@ export function DashboardPage() {
       ) : (
         <>
           {effective?.name ? <DashboardGreetingHero displayName={effective.name} /> : null}
+
+          {showMakeCallCard ? <DashboardMakeCallCard dialBlockedReason={makeCallDialBlockedReason} /> : null}
 
           {data.ownKpi && data.kpiGoals ? (
             <section>

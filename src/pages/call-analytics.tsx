@@ -32,6 +32,8 @@ import {
   previousMonthKey,
 } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
+import { canShowManualDialer } from "@/lib/manual-dial";
+import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
 import { CALL_ANALYTICS_GUIDE } from "@/lib/call-analytics-tooltips";
 
 type MetricTrend = {
@@ -411,14 +413,17 @@ export function CallAnalyticsPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : "Could not start call"),
   });
 
-  const dialBlockedReason =
-    !mappedPhoneQ.data?.phone
-      ? "Ask an admin to map your Exotel number"
-      : !mappedPhoneQ.data?.canClickToCall
-        ? "Exotel click-to-call is not configured"
-        : readOnly
-          ? "View-only mode"
-          : null;
+  const dialBlockedReason = resolveManualDialBlockedReason({
+    mappedPhone: mappedPhoneQ.data?.phone,
+    canClickToCall: mappedPhoneQ.data?.canClickToCall,
+    readOnly,
+  });
+
+  const showManualDial = canShowManualDialer({
+    roleKey: effective?.roleKey,
+    readOnly,
+    hasCallAnalyticsAccess: canViewCalls,
+  });
 
   const startDial = (exotelId: string | undefined) => {
     if (!exotelId || !mappedPhoneQ.data?.canClickToCall || readOnly) return;
@@ -595,6 +600,7 @@ export function CallAnalyticsPage() {
         lastSyncedAt={syncInfo?.lastSuccessAt ?? null}
         lastSyncedPulse={lastSyncedPulse}
         showOnlineToggle={showOnlineToggle}
+        showManualDial={showManualDial}
         onSyncCalls={() => syncCallsMutation.mutate()}
         syncCallsPending={syncCallsMutation.isPending}
         syncCallsDisabled={!exotelSyncQ.data?.enabled}

@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { ExotelGoOnlineBeforeCallDialog } from "@/components/exotel-go-online-before-call-dialog";
@@ -24,8 +23,9 @@ import {
   manualDialBlockReason,
   manualDialBlockedReasonMessage,
   maskPhoneForDialToast,
-  resolveStoredCallerId,
+  parseCustomerPhoneInput,
 } from "@/lib/manual-dial";
+import { cn } from "@/lib/utils";
 
 export type CallerIdOption = { phone: string; label: string };
 
@@ -49,11 +49,24 @@ export function formatExoPhoneDisplay(phone: string) {
   return phone;
 }
 
+function callerSegmentLabel(opt: CallerIdOption) {
+  return `${opt.label} · ${formatExoPhoneDisplay(opt.phone)}`;
+}
+
 export const FALLBACK_CALLER_OPTIONS: CallerIdOption[] = [
   { phone: "08068507873", label: "Support Number" },
-  { phone: "07314853324", label: "Sales Number - DO NOT USE" },
-  { phone: "08047285672", label: "Sales Number - use this" },
+  { phone: "08047285672", label: "Sales Number" },
 ];
+
+export function visibleCallerIdOptions(options: CallerIdOption[]): CallerIdOption[] {
+  return options.filter((o) => o.phone !== "07314853324");
+}
+
+export function customerPhoneDisplayValue(raw: string): string {
+  const parsed = parseCustomerPhoneInput(raw);
+  if (parsed.ok) return parsed.digits;
+  return raw.replace(/\D/g, "").replace(/^91/, "").slice(0, 10);
+}
 
 export function checkManualDialPreconditions(
   options: Pick<DialOptions, "exotelDeviceOn" | "exotelPresenceState"> | null | undefined,
@@ -84,78 +97,83 @@ export async function placeManualOutboundCall(input: {
   toast.success(`Calling ${maskPhoneForDialToast(body.to)} from ${input.lineLabel}…`);
 }
 
-function persistCallerIdChoice(phone: string) {
-  try {
-    localStorage.setItem(MANUAL_DIAL_LAST_CALLER_ID_KEY, phone);
-  } catch {
-    /* ignore */
-  }
-}
-
-export function ManualDialCallerIdSelect({
-  id,
+export function ManualDialCallerIdSegments({
   callerId,
   onCallerIdChange,
   callerOptions,
-  compact,
 }: {
-  id: string;
+  callerId: string;
+  onCallerIdChange: (phone: string) => void;
+  callerOptions: CallerIdOption[];
+}) {
+  return (
+    <div className="space-y-2">
+      <Label className="text-xs">Caller ID</Label>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Caller ID">
+        {callerOptions.map((opt) => {
+          const selected = callerId === opt.phone;
+          return (
+            <button
+              key={opt.phone}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className={cn(
+                "rounded-lg border px-3 py-2.5 text-left text-xs leading-snug transition-colors",
+                selected
+                  ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary"
+                  : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-muted/30",
+              )}
+              onClick={() => onCallerIdChange(opt.phone)}
+            >
+              {callerSegmentLabel(opt)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** @deprecated Use ManualDialCallerIdSegments in the make-a-call modal. */
+export function ManualDialCallerIdSelect({
+  callerId,
+  onCallerIdChange,
+  callerOptions,
+}: {
+  id?: string;
   callerId: string;
   onCallerIdChange: (phone: string) => void;
   callerOptions: CallerIdOption[];
   compact?: boolean;
 }) {
-  const selectedOption = callerOptions.find((o) => o.phone === callerId);
+  return (
+    <ManualDialCallerIdSegments
+      callerId={callerId}
+      onCallerIdChange={onCallerIdChange}
+      callerOptions={callerOptions}
+    />
+  );
+}
+
+function CustomerNumberField({ value, onChange, id }: { value: string; onChange: (v: string) => void; id: string }) {
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className={compact ? "text-xs" : undefined}>
-        {compact ? "Call from" : "From (ExoPhone / caller ID)"}
-      </Label>
-      <Select
-        value={callerId || undefined}
-        onValueChange={(v) => {
-          onCallerIdChange(v);
-          persistCallerIdChoice(v);
-        }}
-      >
-        <SelectTrigger
+      <Label htmlFor={id}>Customer number</Label>
+      <div className="flex overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
+        <span className="flex items-center border-r border-border bg-muted/40 px-3 text-sm text-muted-foreground">
+          +91
+        </span>
+        <Input
           id={id}
-          className={compact ? "h-9 bg-card text-left text-xs" : "h-auto min-h-9 bg-card py-2 text-left"}
-        >
-          <SelectValue placeholder="Choose line">
-            {selectedOption ? (
-              compact ? (
-                <span className="truncate">{selectedOption.label}</span>
-              ) : (
-                <span className="flex flex-col gap-0.5 text-left">
-                  <span className="text-sm font-medium leading-snug">{selectedOption.label}</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {formatExoPhoneDisplay(selectedOption.phone)}
-                  </span>
-                </span>
-              )
-            ) : null}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent className="z-[300] max-h-[min(16rem,70vh)]">
-          {callerOptions.map((opt) => (
-            <SelectItem key={opt.phone} value={opt.phone} className="items-start py-2">
-              <span className="flex flex-col gap-0.5">
-                <span className="font-medium leading-snug">{opt.label}</span>
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  {formatExoPhoneDisplay(opt.phone)}
-                </span>
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {!compact ? (
-        <p className="text-[11px] text-muted-foreground">
-          For sales callbacks use <span className="font-medium text-foreground">Sales Number - use this</span>. Do not
-          use the line marked DO NOT USE unless your lead instructed you to.
-        </p>
-      ) : null}
+          className="border-0 bg-transparent shadow-none focus-visible:ring-0"
+          inputMode="numeric"
+          placeholder="10-digit mobile"
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 10))}
+          autoComplete="tel-national"
+        />
+      </div>
     </div>
   );
 }
@@ -183,25 +201,21 @@ export function CallAnalyticsMakeCallDialog({
     staleTime: STALE.operational,
   });
 
-  const callerOptions =
-    optionsQ.data?.callerIdOptions?.length ? optionsQ.data.callerIdOptions : FALLBACK_CALLER_OPTIONS;
+  const callerOptions = visibleCallerIdOptions(
+    optionsQ.data?.callerIdOptions?.length ? optionsQ.data.callerIdOptions : FALLBACK_CALLER_OPTIONS,
+  );
 
   useEffect(() => {
-    if (open && initialTo) setTo(initialTo);
+    if (!open) return;
+    setCallerId("");
+    setTo(initialTo ? customerPhoneDisplayValue(initialTo) : "");
   }, [open, initialTo]);
-
-  useEffect(() => {
-    if (!open || !optionsQ.data) return;
-    const stored =
-      typeof localStorage !== "undefined" ? localStorage.getItem(MANUAL_DIAL_LAST_CALLER_ID_KEY) : null;
-    setCallerId(resolveStoredCallerId(stored, callerOptions, optionsQ.data.defaultCallerId ?? null));
-  }, [open, optionsQ.data, callerOptions]);
 
   const dialM = useMutation({
     mutationFn: () => {
       const selectedOption = callerOptions.find((o) => o.phone === callerId);
-      const lineLabel = selectedOption?.label ?? formatExoPhoneDisplay(callerId);
-      return placeManualOutboundCall({ to: to.trim(), callerId, lineLabel });
+      const lineLabel = selectedOption ? callerSegmentLabel(selectedOption) : formatExoPhoneDisplay(callerId);
+      return placeManualOutboundCall({ to, callerId, lineLabel });
     },
     onSuccess: () => onOpenChange(false),
     onError: (e: Error) => toast.error(e.message),
@@ -211,9 +225,10 @@ export function CallAnalyticsMakeCallDialog({
   const blockedMsg = manualDialBlockedReasonMessage(dialBlockedReason, optionsQ.data?.canClickToCall);
   const agentPhone = optionsQ.data?.agentPhone;
   const phoneOk = isValidCustomerPhoneInput(to);
+  const readyToCall = Boolean(canDial && phoneOk && callerId);
 
   const attemptCall = () => {
-    if (!canDial || !callerId || !phoneOk) return;
+    if (!readyToCall) return;
     const pre = checkManualDialPreconditions(optionsQ.data);
     if (!pre.ok) {
       if (pre.block === "offline") setGoOnlineOpen(true);
@@ -225,38 +240,28 @@ export function CallAnalyticsMakeCallDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <DialogContent className="max-w-[520px] gap-4 p-6 sm:max-w-[520px]">
+        <DialogHeader className="space-y-1">
           <DialogTitle>Make a call</DialogTitle>
-          <DialogDescription>
-            Your mapped number rings first, then the customer. Pick the caller ID line carefully — support vs sales.
-          </DialogDescription>
+          <DialogDescription>Your phone rings first, then the customer.</DialogDescription>
         </DialogHeader>
 
         {!canDial ? (
           <p className="text-sm text-muted-foreground">{blockedMsg}</p>
         ) : (
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="make-call-to">Customer number</Label>
-              <Input
-                id="make-call-to"
-                className="bg-card"
-                placeholder="10-digit mobile or +91"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                autoComplete="tel"
-              />
-            </div>
+            <CustomerNumberField id="make-call-to" value={to} onChange={setTo} />
 
-            <div className="space-y-1.5">
-              <Label>Through (your phone)</Label>
-              <p className="rounded-md border bg-muted/40 px-3 py-2 font-mono text-sm">{agentPhone}</p>
-              <p className="text-[11px] text-muted-foreground">This Exotel agent number rings first.</p>
-            </div>
+            {agentPhone ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Through (your phone)</span>
+                <span className="rounded-full border border-border/80 bg-muted/40 px-2.5 py-1 font-mono text-[11px] text-foreground">
+                  {agentPhone}
+                </span>
+              </div>
+            ) : null}
 
-            <ManualDialCallerIdSelect
-              id="make-call-from"
+            <ManualDialCallerIdSegments
               callerId={callerId}
               onCallerIdChange={setCallerId}
               callerOptions={callerOptions}
@@ -264,8 +269,12 @@ export function CallAnalyticsMakeCallDialog({
 
             <Button
               type="button"
-              className="w-full gap-2"
-              disabled={dialM.isPending || !phoneOk || !callerId}
+              variant="default"
+              className={cn(
+                "w-full gap-2",
+                readyToCall && "bg-primary text-primary-foreground hover:bg-primary/90",
+              )}
+              disabled={dialM.isPending || !readyToCall}
               onClick={attemptCall}
             >
               <Phone className="size-4" />
@@ -278,7 +287,7 @@ export function CallAnalyticsMakeCallDialog({
         open={goOnlineOpen}
         onOpenChange={setGoOnlineOpen}
         onWentOnline={() => {
-          if (phoneOk && callerId) dialM.mutate();
+          if (readyToCall) dialM.mutate();
         }}
       />
       <ExotelBusyBeforeCallDialog open={busyOpen} onOpenChange={setBusyOpen} />

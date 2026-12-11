@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { CI } from "@/lib/call-intelligence-colors";
 import { CALL_ANALYTICS_TABLE_TOOLTIPS, CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
 import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
+import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
 
 type AgentRow = {
   agentPhone: string;
@@ -166,6 +167,8 @@ export function AgentDetailDrawer({
   open,
   onOpenChange,
   openDrill,
+  canDial,
+  dialBlockedReason,
 }: {
   agent: AgentRow | null;
   from: string;
@@ -177,6 +180,8 @@ export function AgentDetailDrawer({
     title: string,
     extra?: { agentPhone?: string; hour?: number; chartDate?: string },
   ) => void;
+  canDial?: boolean;
+  dialBlockedReason?: string | null;
 }) {
   const phone = agent?.agentPhone ?? "";
   const [callsFrom, setCallsFrom] = useState(from);
@@ -328,6 +333,7 @@ export function AgentDetailDrawer({
                         <th className="px-2 py-2">Customer</th>
                         <th className="px-2 py-2">Status</th>
                         <th className="px-2 py-2">Talk</th>
+                        <th className="px-2 py-2 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -342,6 +348,13 @@ export function AgentDetailDrawer({
                             <CallStatusChip status={r.status} />
                           </td>
                           <td className="px-2 py-1.5 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
+                          <td className="px-2 py-1.5 text-right">
+                            <HubCustomerDialIconButton
+                              customerPhone={r.customerPhone}
+                              dialBlockedReason={dialBlockedReason}
+                              disabled={!canDial}
+                            />
+                          </td>
                         </tr>
                       ))}
                     </tbody>

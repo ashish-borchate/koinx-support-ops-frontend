@@ -34,6 +34,7 @@ import {
 import { STALE } from "@/lib/query-client";
 import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
+import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
 import { CALL_ANALYTICS_GUIDE } from "@/lib/call-analytics-tooltips";
 
 type MetricTrend = {
@@ -954,30 +955,11 @@ export function CallAnalyticsPage() {
                             )}
                           </td>
                           <td className="px-3 py-2">
-                            {r.exotelId ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-7 gap-1"
-                                disabled={
-                                  !mappedPhoneQ.data?.canClickToCall ||
-                                  readOnly ||
-                                  dialCooldownIds.has(r.exotelId) ||
-                                  dialMutation.isPending
-                                }
-                                title={
-                                  dialCooldownIds.has(r.exotelId)
-                                    ? "Wait 60s before calling this item again"
-                                    : dialBlockedReason ?? undefined
-                                }
-                                onClick={() => startDial(r.exotelId)}
-                              >
-                                <Phone className="size-3" /> Call
-                              </Button>
-                            ) : (
-                              "—"
-                            )}
+                            <HubCustomerDialIconButton
+                              customerPhone={r.customerPhone}
+                              dialBlockedReason={dialBlockedReason}
+                              disabled={!mappedPhoneQ.data?.canClickToCall || readOnly}
+                            />
                           </td>
                         </tr>
                       ))}

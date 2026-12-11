@@ -6,6 +6,8 @@ import { ErrorBlock, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
 import { CallRecordingListen } from "@/components/call-recording-listen";
+import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
+import { formatCallAnalyticsDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -166,7 +168,7 @@ export function CallAnalyticsMyLogs({
                       )}
                     >
                       <td className="px-2 py-2 whitespace-nowrap tabular-nums text-xs">
-                        {new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                        {formatCallAnalyticsDateTime(r.startAt)}
                       </td>
                       <td className="px-2 py-2">
                         {onOpenCustomerTimeline ? (
@@ -186,7 +188,12 @@ export function CallAnalyticsMyLogs({
                         )}
                       </td>
                       <td className="px-2 py-2">
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap items-center gap-0.5">
+                          <HubCustomerDialIconButton
+                            customerPhone={r.customerPhone}
+                            dialBlockedReason={dialBlockedReason}
+                            disabled={!canDial}
+                          />
                           {r.canDial ? (
                             <Button
                               type="button"
@@ -199,7 +206,7 @@ export function CallAnalyticsMyLogs({
                                   ? "Wait 60s before calling again"
                                   : !canDial
                                     ? dialBlockedReason ?? undefined
-                                    : undefined
+                                    : "Call back (callback)"
                               }
                               onClick={() => onDial(r.exotelId)}
                             >

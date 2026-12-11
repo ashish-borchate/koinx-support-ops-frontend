@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCheck, Pause, Phone, Play } from "lucide-react";
+import { ClipboardCheck, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { formatCallRecordOutcomeLabel } from "@/lib/call-record-outcome";
 import type { PresenceAgent } from "@/components/call-analytics-exotel-presence";
+import { HubCustomerDialHeaderButton, HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
+import { formatCallAnalyticsDateTime } from "@/lib/format";
 
 type TimelinePayload = {
   customerPhone: string;
@@ -133,19 +135,6 @@ function fmtIst(iso: string | null) {
   return new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 }
 
-function fmtWhenTwoLines(iso: string) {
-  const d = new Date(iso);
-  return {
-    date: d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric" }),
-    time: d.toLocaleTimeString("en-IN", {
-      timeZone: "Asia/Kolkata",
-      hour: "numeric",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: true,
-    }),
-  };
-}
 
 function shortDir(direction: string) {
   const d = direction.toLowerCase();
@@ -181,7 +170,6 @@ function TimelineBody({
   onReview,
   onMapAgentPhone,
   canMapAgentPhones,
-  onDial,
   canDial,
   dialBlockedReason,
   exotelPresenceByPhone,
@@ -268,7 +256,7 @@ function TimelineBody({
           </thead>
           <tbody>
             {q.data.calls.map((c) => {
-              const when = fmtWhenTwoLines(c.startAt);
+              const whenLabel = formatCallAnalyticsDateTime(c.startAt);
               const presence =
                 c.agentPhone && exotelPresenceByPhone
                   ? exotelPresenceByPhone.get(c.agentPhone.replace(/\D/g, "").slice(-10))
@@ -278,9 +266,8 @@ function TimelineBody({
               return (
                 <Fragment key={c.exotelId}>
                   <tr className="border-b border-border/40 align-top">
-                    <td className="px-1.5 py-1.5 text-xs tabular-nums leading-snug">
-                      <span className="block">{when.date}</span>
-                      <span className="block text-muted-foreground">{when.time}</span>
+                    <td className="px-1.5 py-1.5 text-xs tabular-nums leading-snug text-foreground">
+                      {whenLabel}
                     </td>
                     <td className="px-1 py-1.5 text-xs">{shortDir(c.direction)}</td>
                     <td className="px-1.5 py-1.5 text-xs leading-snug break-words">
@@ -340,20 +327,12 @@ function TimelineBody({
                             <ClipboardCheck className="size-4" />
                           </Button>
                         ) : null}
-                        {c.canDial && onDial ? (
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            className="size-8 shrink-0"
-                            disabled={!canDial}
-                            title={!canDial ? dialBlockedReason ?? "Call back" : "Call back"}
-                            aria-label="Call back"
-                            onClick={() => onDial(c.exotelId)}
-                          >
-                            <Phone className="size-4" />
-                          </Button>
-                        ) : null}
+                        <HubCustomerDialIconButton
+                          customerPhone={phone}
+                          dialBlockedReason={dialBlockedReason}
+                          disabled={!canDial}
+                          title="Call customer"
+                        />
                       </div>
                     </td>
                   </tr>
@@ -408,9 +387,18 @@ export function CustomerTimelineSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className={cn(TIMELINE_SHEET_CLASS)}>
         <SheetHeader className="shrink-0 border-b p-4 pr-12">
-          <SheetTitle className="text-base leading-snug">
-            Customer timeline{digits.length >= 10 ? ` · ${phone}` : ""}
-          </SheetTitle>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <SheetTitle className="text-base leading-snug">
+              Customer timeline{digits.length >= 10 ? ` · ${phone}` : ""}
+            </SheetTitle>
+            {digits.length >= 10 && phone ? (
+              <HubCustomerDialHeaderButton
+                customerPhone={phone}
+                dialBlockedReason={dialBlockedReason}
+                disabled={!canDial}
+              />
+            ) : null}
+          </div>
         </SheetHeader>
         {digits.length >= 10 && phone ? (
           <TimelineBody

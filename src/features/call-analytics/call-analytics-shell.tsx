@@ -879,6 +879,8 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
         open={Boolean(drawerAgent)}
         onOpenChange={(o) => !o && setDrawerAgentPhone(null)}
         openDrill={openDrill}
+        canDial={canClickToCall && !readOnly}
+        dialBlockedReason={dialBlockedReason}
       />
     </div>
   );

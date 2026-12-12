@@ -100,6 +100,16 @@ export function CoachingGroupDrawer({ listId, open, onClose, onOpenRecord }: Pro
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const removeMember = useMutation({
+    mutationFn: (recordId: string) => api(`/api/coaching/${recordId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast.success("Agent removed from group");
+      invalidate();
+      void detail.refetch();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const removeGroup = useMutation({
     mutationFn: () => api(`/api/coaching/group/${groupSessionId}`, { method: "DELETE" }),
     onSuccess: () => {
@@ -216,6 +226,15 @@ export function CoachingGroupDrawer({ listId, open, onClose, onOpenRecord }: Pro
                       <MediaRow
                         member={member}
                         onOpen={() => onOpenRecord(member.recordId)}
+                        onRemove={
+                          manage && group.actions?.canEdit && !readOnly && group.members.length > 1
+                            ? () => {
+                                if (window.confirm(`Remove ${member.agentName} from this group?`)) {
+                                  removeMember.mutate(member.recordId);
+                                }
+                              }
+                            : undefined
+                        }
                       />
                       {member.agentPrivateNote ? (
                         <p className="mt-2 text-xs text-muted-foreground">
@@ -264,21 +283,36 @@ export function CoachingGroupDrawer({ listId, open, onClose, onOpenRecord }: Pro
   );
 }
 
-function MediaRow({ member, onOpen }: { member: CoachingGroupMember; onOpen: () => void }) {
+function MediaRow({
+  member,
+  onOpen,
+  onRemove,
+}: {
+  member: CoachingGroupMember;
+  onOpen: () => void;
+  onRemove?: () => void;
+}) {
   const pending = member.status !== "Completed" && !member.acknowledgedAt;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" className="text-left text-sm font-medium hover:underline" onClick={onOpen}>
         {member.agentName}
       </button>
-      <span
-        className={cn(
-          "text-xs",
-          pending ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground",
-        )}
-      >
-        {memberAckLabel(member)}
-      </span>
+      <div className="flex items-center gap-2">
+        <span
+          className={cn(
+            "text-xs",
+            pending ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground",
+          )}
+        >
+          {memberAckLabel(member)}
+        </span>
+        {onRemove ? (
+          <button type="button" className="text-[11px] text-destructive hover:underline" onClick={onRemove}>
+            Remove
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

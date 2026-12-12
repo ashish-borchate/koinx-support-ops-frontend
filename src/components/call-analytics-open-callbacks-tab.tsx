@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
+import { callbackDialButtonTitle, type CallbackDialRequest } from "@/lib/callback-dial";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
 import { CallAnalyticsCallbackAssignSettingsButton } from "@/components/call-analytics-callback-assign-settings";
@@ -25,6 +26,7 @@ export type OpenCallbackLeg = {
 
 export type OpenCallbackRow = {
   id: string;
+  dialVia?: { callerId: string; label: string } | null;
   exotelId?: string;
   exotelIds?: string[];
   outcome?: string;
@@ -172,6 +174,8 @@ function CallbackAssignSelect({
 
 function CallbackRowActions({
   exotelId,
+  customerPhone,
+  dialVia,
   canDial,
   dialBlockedReason,
   dialCooldownExotelIds,
@@ -186,10 +190,12 @@ function CallbackRowActions({
   onAssignDone,
 }: {
   exotelId?: string;
+  customerPhone?: string;
+  dialVia?: OpenCallbackRow["dialVia"];
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
-  onDial: (exotelId: string) => void;
+  onDial: (req: CallbackDialRequest | string) => void;
   contextExotelId: string | null;
   setContextExotelId: (id: string | null) => void;
   canAssign: boolean;
@@ -211,14 +217,13 @@ function CallbackRowActions({
           variant="outline"
           className="h-7 gap-1"
           disabled={callDisabled}
-          title={
-            onCooldown
-              ? "Wait 60s before calling again"
-              : !canDial
-                ? dialBlockedReason ?? undefined
-                : undefined
+          title={callbackDialButtonTitle(dialVia, {
+            onCooldown,
+            blocked: !canDial ? dialBlockedReason ?? undefined : undefined,
+          })}
+          onClick={() =>
+            onDial({ exotelId, customerPhone, dialVia })
           }
-          onClick={() => onDial(exotelId)}
         >
           <Phone className="size-3" /> Call
         </Button>
@@ -363,7 +368,7 @@ function MyCallbacksPanel({
   onShowTeamCallbacks,
 }: {
   search: string;
-  onDial: (exotelId: string) => void;
+  onDial: (req: CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
@@ -484,6 +489,8 @@ function MyCallbacksPanel({
                     <td className="px-2 py-2">
                       <CallbackRowActions
                         exotelId={r.exotelId}
+                        customerPhone={r.customerPhone}
+                        dialVia={r.dialVia}
                         canDial={canDial}
                         dialBlockedReason={dialBlockedReason}
                         dialCooldownExotelIds={dialCooldownExotelIds}
@@ -530,7 +537,7 @@ function TeamCallbacksPanel({
   readOnly,
 }: {
   search: string;
-  onDial: (exotelId: string) => void;
+  onDial: (req: CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
@@ -755,6 +762,8 @@ function TeamCallbacksPanel({
                     <td className="px-2 py-2">
                       <CallbackRowActions
                         exotelId={dialId}
+                        customerPhone={r.customerPhone}
+                        dialVia={r.dialVia}
                         canDial={canDial}
                         dialBlockedReason={dialBlockedReason}
                         dialCooldownExotelIds={dialCooldownExotelIds}
@@ -831,7 +840,7 @@ export function CallAnalyticsOpenCallbacksTab({
   showCallbackAssignSettings = false,
   readOnly = false,
 }: {
-  onDial: (exotelId: string) => void;
+  onDial: (req: CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;

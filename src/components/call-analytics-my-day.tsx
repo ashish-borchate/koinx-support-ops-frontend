@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { STALE } from "@/lib/query-client";
+import { callbackDialButtonTitle } from "@/lib/callback-dial";
 import type { MyDashboardAgentMetrics } from "@/components/call-analytics-my-agent-metrics";
 
 type OpenCallbackItem = {
@@ -102,7 +103,7 @@ export function CallAnalyticsMyDay({
   variant = "inline",
   liveAgentSummary,
 }: {
-  onDial: (exotelId: string) => void;
+  onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
@@ -284,14 +285,23 @@ export function CallAnalyticsMyDay({
                         variant="outline"
                         className="h-7 gap-1"
                         disabled={callDisabled}
-                        title={
-                          onCooldown
-                            ? "Wait 60s before calling this item again"
-                            : !canDial
+                        title={callbackDialButtonTitle(
+                          (r as { dialVia?: { callerId: string; label: string } | null }).dialVia,
+                          {
+                            onCooldown,
+                            blocked: !canDial
                               ? dialBlockedReason ?? "Map your Exotel number to enable click-to-call"
-                              : undefined
+                              : undefined,
+                          },
+                        )}
+                        onClick={() =>
+                          r.exotelId &&
+                          onDial({
+                            exotelId: r.exotelId,
+                            customerPhone: r.customerPhone,
+                            dialVia: (r as { dialVia?: { callerId: string; label: string } | null }).dialVia,
+                          })
                         }
-                        onClick={() => r.exotelId && onDial(r.exotelId)}
                       >
                         <Phone className="size-3" /> Call
                       </Button>

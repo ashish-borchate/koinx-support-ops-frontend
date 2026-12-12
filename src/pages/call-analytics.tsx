@@ -21,7 +21,13 @@ import { CallAnalyticsShell, type MainTab } from "@/features/call-analytics/call
 import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
 import { CallAnalyticsCallbackAssignSettingsDialog } from "@/components/call-analytics-callback-assign-settings";
 import { METRIC_TOOLTIP_BY_KEY } from "@/features/call-analytics/metric-tooltip-map";
-import { api } from "@/lib/api";
+import { CallAnalyticsMakeCallDialog } from "@/components/call-analytics-make-call-dialog";
+import { api, ApiError } from "@/lib/api";
+import {
+  callbackDialButtonTitle,
+  shouldOpenManualDialFallback,
+  type CallbackDialRequest,
+} from "@/lib/callback-dial";
 import { useAuth } from "@/lib/auth";
 import {
   addDays,
@@ -244,7 +250,9 @@ export function CallAnalyticsPage() {
   const [mappingsPhoneFilter, setMappingsPhoneFilter] = useState<string | null>(null);
   const [goOnlineBeforeCallOpen, setGoOnlineBeforeCallOpen] = useState(false);
   const [lastSyncedPulse, setLastSyncedPulse] = useState(false);
-  const pendingDialExotelIdRef = useRef<string | null>(null);
+  const pendingDialRef = useRef<CallbackDialRequest | null>(null);
+  const [fallbackManualDialOpen, setFallbackManualDialOpen] = useState(false);
+  const [fallbackManualDialTo, setFallbackManualDialTo] = useState<string | undefined>();
 
   const openCustomerTimeline = (phone: string) => {
     setTimelinePhone(phone);
@@ -391,17 +399,18 @@ export function CallAnalyticsPage() {
   });
 
   const dialMutation = useMutation({
-    mutationFn: (exotelId: string) =>
-      api<{ connectSid: string }>(`/api/call-analytics/calls/${encodeURIComponent(exotelId)}/dial`, {
+    mutationFn: (req: CallbackDialRequest) =>
+      api<{ connectSid: string }>(`/api/call-analytics/calls/${encodeURIComponent(req.exotelId)}/dial`, {
         method: "POST",
+        body: JSON.stringify(req.dialVia?.callerId ? { callerId: req.dialVia.callerId } : {}),
       }),
-    onSuccess: (_data, exotelId) => {
+    onSuccess: (_data, req) => {
       toast.success("Your phone will ring now, pick up to connect");
-      setDialCooldownIds((prev) => new Set(prev).add(exotelId));
+      setDialCooldownIds((prev) => new Set(prev).add(req.exotelId));
       window.setTimeout(() => {
         setDialCooldownIds((prev) => {
           const next = new Set(prev);
-          next.delete(exotelId);
+          next.delete(req.exotelId);
           return next;
         });
       }, 60_000);
@@ -411,7 +420,19 @@ export function CallAnalyticsPage() {
       void qc.invalidateQueries({ queryKey: ["call-analytics-drill"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-my-logs"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not start call"),
+    onError: (err, req) => {
+      if (shouldOpenManualDialFallback(err) && req.customerPhone) {
+        setFallbackManualDialTo(req.customerPhone);
+        setFallbackManualDialOpen(true);
+        return;
+      }
+      if (err instanceof ApiError && err.status === 409 && req.customerPhone) {
+        setFallbackManualDialTo(req.customerPhone);
+        setFallbackManualDialOpen(true);
+        return;
+      }
+      toast.error(err instanceof Error ? err.message : "Could not start call");
+    },
   });
 
   const dialBlockedReason = resolveManualDialBlockedReason({
@@ -427,15 +448,18 @@ export function CallAnalyticsPage() {
     hasMappedExotelPhone: Boolean(mappedPhoneQ.data?.phone ?? mappedPhoneQ.data?.agentPhone),
   });
 
-  const startDial = (exotelId: string | undefined) => {
+  const startDial = (req: CallbackDialRequest | string | undefined) => {
+    if (!req) return;
+    const dialReq: CallbackDialRequest = typeof req === "string" ? { exotelId: req } : req;
+    const { exotelId } = dialReq;
     if (!exotelId || !mappedPhoneQ.data?.canClickToCall || readOnly) return;
     if (dialCooldownIds.has(exotelId) || dialMutation.isPending) return;
     if (mappedPhoneQ.data?.exotelDeviceOn === false) {
-      pendingDialExotelIdRef.current = exotelId;
+      pendingDialRef.current = dialReq;
       setGoOnlineBeforeCallOpen(true);
       return;
     }
-    dialMutation.mutate(exotelId);
+    dialMutation.mutate(dialReq);
   };
 
   const presenceEnabled = Boolean(canViewCalls);
@@ -904,7 +928,24 @@ export function CallAnalyticsPage() {
                                   dialCooldownIds.has(r.exotelId) ||
                                   dialMutation.isPending
                                 }
-                                onClick={() => startDial(r.exotelId!)}
+                                title={callbackDialButtonTitle(
+                                  (r as { dialVia?: CallbackDialRequest["dialVia"] }).dialVia,
+                                  {
+                                    onCooldown: dialCooldownIds.has(r.exotelId!),
+                                    blocked: !mappedPhoneQ.data?.canClickToCall
+                                      ? dialBlockedReason ?? undefined
+                                      : readOnly
+                                        ? "Read only"
+                                        : undefined,
+                                  },
+                                )}
+                                onClick={() =>
+                                  startDial({
+                                    exotelId: r.exotelId!,
+                                    customerPhone: (r as { customerPhone?: string }).customerPhone,
+                                    dialVia: (r as { dialVia?: CallbackDialRequest["dialVia"] }).dialVia,
+                                  })
+                                }
                               >
                                 <Phone className="size-3" /> Call
                               </Button>
@@ -1004,15 +1045,22 @@ export function CallAnalyticsPage() {
         open={goOnlineBeforeCallOpen}
         onOpenChange={(open) => {
           setGoOnlineBeforeCallOpen(open);
-          if (!open) pendingDialExotelIdRef.current = null;
+          if (!open) pendingDialRef.current = null;
         }}
         onWentOnline={() => {
           void qc.invalidateQueries({ queryKey: ["call-analytics-mapped-phone"] }).then(() => {
-            const pending = pendingDialExotelIdRef.current;
-            pendingDialExotelIdRef.current = null;
+            const pending = pendingDialRef.current;
+            pendingDialRef.current = null;
             if (pending) dialMutation.mutate(pending);
           });
         }}
+      />
+
+      <CallAnalyticsMakeCallDialog
+        open={fallbackManualDialOpen}
+        onOpenChange={setFallbackManualDialOpen}
+        initialTo={fallbackManualDialTo}
+        dialBlockedReason={dialBlockedReason}
       />
     </>
   );

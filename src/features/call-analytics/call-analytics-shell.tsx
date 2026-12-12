@@ -139,7 +139,7 @@ export type CallAnalyticsShellProps = {
   canClickToCall: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
-  onDial: (exotelId: string) => void;
+  onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   onOpenTimeline: (phone: string) => void;
   canManageCallbackAssignments: boolean;
   metricDefinitions?: Record<string, { definition?: string; formula?: string }>;

@@ -17,6 +17,7 @@ import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
 import type { PresenceAgent } from "@/components/call-analytics-exotel-presence";
 import { filterSupportPoolPresence } from "@/features/call-analytics/support-pool";
+import { callbackDialButtonTitle, type CallbackDialRequest } from "@/lib/callback-dial";
 
 type AssignableCallbackAgent = {
   hubUserId: string;
@@ -177,7 +178,7 @@ function CallbackCard({
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
-  onDial: (exotelId: string) => void;
+  onDial: (req: CallbackDialRequest | string) => void;
   onOpenTimeline: (phone: string) => void;
   onAssignDone: () => void;
   draggable?: boolean;
@@ -249,8 +250,17 @@ function CallbackCard({
             variant="outline"
             className="h-7 gap-1"
             disabled={!canDial || onCooldown}
-            title={onCooldown ? "Wait 60s" : dialBlockedReason ?? undefined}
-            onClick={() => onDial(exotelId)}
+            title={callbackDialButtonTitle(row.dialVia, {
+              onCooldown,
+              blocked: dialBlockedReason ?? undefined,
+            })}
+            onClick={() =>
+              onDial({
+                exotelId,
+                customerPhone: row.customerPhone,
+                dialVia: row.dialVia,
+              })
+            }
           >
             <Phone className="size-3" /> Call
           </Button>
@@ -402,7 +412,7 @@ export function CallAnalyticsCallbacksBoard({
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
-  onDial: (exotelId: string) => void;
+  onDial: (req: CallbackDialRequest | string) => void;
   onOpenTimeline: (phone: string) => void;
   search?: string;
 }) {

@@ -7,6 +7,7 @@ import { CallbackContextPanel } from "@/components/call-analytics-callback-conte
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
 import { CallRecordingListen } from "@/components/call-recording-listen";
 import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
+import { callbackDialButtonTitle } from "@/lib/callback-dial";
 import { formatCallAnalyticsDateTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ type LogRow = {
   callbackResolvedAgentName?: string | null;
   callbackAt?: string | null;
   canDial: boolean;
+  dialVia?: { callerId: string; label: string } | null;
 };
 
 function fmtDuration(sec: number) {
@@ -54,7 +56,7 @@ export function CallAnalyticsMyLogs({
 }: {
   from: string;
   to: string;
-  onDial: (exotelId: string) => void;
+  onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;
@@ -201,14 +203,17 @@ export function CallAnalyticsMyLogs({
                               variant="outline"
                               className="h-7 gap-1"
                               disabled={!canDial || onCooldown}
-                              title={
-                                onCooldown
-                                  ? "Wait 60s before calling again"
-                                  : !canDial
-                                    ? dialBlockedReason ?? undefined
-                                    : "Call back (callback)"
+                              title={callbackDialButtonTitle(r.dialVia, {
+                                onCooldown,
+                                blocked: !canDial ? dialBlockedReason ?? undefined : undefined,
+                              })}
+                              onClick={() =>
+                                onDial({
+                                  exotelId: r.exotelId,
+                                  customerPhone: r.customerPhone,
+                                  dialVia: r.dialVia,
+                                })
                               }
-                              onClick={() => onDial(r.exotelId)}
                             >
                               <Phone className="size-3" /> Call
                             </Button>

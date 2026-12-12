@@ -47,7 +47,7 @@ export function CallAnalyticsMyDashboard({
   mappedPhone: string | null;
   myAgent: MyDashboardAgentMetrics | null;
   myAgentMetricsLoading: boolean;
-  onDial: (exotelId: string) => void;
+  onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
   dialCooldownExotelIds?: Set<string>;

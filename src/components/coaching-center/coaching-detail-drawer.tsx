@@ -86,7 +86,7 @@ export function CoachingDetailDrawer({ recordId, fallback, open, onClose }: Prop
   const detail = useQuery({
     queryKey: ["coaching", recordId],
     queryFn: () => api<{ record: CoachingRecord }>(`/api/coaching/${recordId!}`),
-    enabled: Boolean(recordId) && open,
+    enabled: Boolean(recordId && !recordId.startsWith("group:")) && open,
   });
   const item = detail.data?.record || fallback;
   const [notes, setNotes] = useState("");
@@ -287,6 +287,11 @@ function DrawerBody({
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle className="text-base">{item.agentName}</SheetTitle>
           <StatusBadge status={item.status} />
+          {item.isGroupSession ? (
+            <span className="rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 text-[11px] font-medium">
+              Group session
+            </span>
+          ) : null}
           <span className="rounded-full border border-border/60 px-2 py-0.5 text-[11px] font-medium">{item.category}</span>
           <SourceChip record={item} />
         </div>

@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CoachingDetailDrawer } from "./coaching-detail-drawer";
+import { CoachingGroupDrawer } from "./coaching-group-drawer";
 import { dueChip, formatCoachingDate, sourceKind } from "./format";
 import type { CoachingFlow, CoachingRecord, CoachingListResponse, FlowKey } from "./types";
 
@@ -180,7 +181,9 @@ export function CoachingCenterPage() {
   }, [filtered]);
 
   const insights = query.data?.insights;
-  const selected = query.data?.records.find((r) => r.id === drawerId) || null;
+  const isGroupDrawer = Boolean(drawerId?.startsWith("group:"));
+  const selected =
+    !isGroupDrawer ? query.data?.records.find((r) => r.id === drawerId) || null : null;
 
   const openRecord = (id: string) => {
     setDrawerId(id);
@@ -270,10 +273,20 @@ export function CoachingCenterPage() {
         </>
       ) : null}
 
+      <CoachingGroupDrawer
+        listId={isGroupDrawer ? drawerId : null}
+        open={Boolean(drawerId) && isGroupDrawer}
+        onClose={() => {
+          setDrawerId(null);
+          setParams({});
+        }}
+        onOpenRecord={openRecord}
+      />
+
       <CoachingDetailDrawer
-        recordId={drawerId}
+        recordId={!isGroupDrawer ? drawerId : null}
         fallback={selected}
-        open={Boolean(drawerId)}
+        open={Boolean(drawerId) && !isGroupDrawer}
         onClose={() => {
           setDrawerId(null);
           setParams({});
@@ -343,6 +356,7 @@ function CoachingCard({
   const dueIso = row.status === "Pending Acknowledgement" && row.ackDueAt ? String(row.ackDueAt) : String(row.dueAt);
   const chip = dueChip(dueIso, sla);
   const kind = sourceKind(row.sourceType);
+  const isGroup = row.listKind === "group";
 
   return (
     <button
@@ -351,9 +365,16 @@ function CoachingCard({
       className="w-full rounded-lg border border-border/60 bg-card p-3 text-left shadow-[var(--shadow-card)] transition-colors hover:bg-muted/20"
     >
       <div className="flex items-start gap-2">
-        {teamView ? <AgentBubble name={row.agentName} /> : null}
+        {teamView && !isGroup ? <AgentBubble name={row.agentName} /> : null}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{teamView ? row.agentName : row.category}</p>
+          <p className="truncate text-sm font-semibold">
+            {isGroup ? row.reason : teamView ? row.agentName : row.category}
+          </p>
+          {isGroup ? (
+            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+              {row.agentCount} agents · {row.acknowledgedCount}/{row.agentCount} acknowledged
+            </p>
+          ) : null}
           <span className="mt-1 inline-flex rounded-full border border-border/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
             {row.category}
           </span>
@@ -370,7 +391,14 @@ function CoachingCard({
         ) : null}
       </div>
       <p className="mt-2 text-[11px] text-muted-foreground">
-        Owner: {row.ownerName || "Unassigned"}
+        {isGroup ? (
+          <>
+            {row.sessionDate ? formatCoachingDate(row.sessionDate) : formatCoachingDate(row.dueAt)} · Coach:{" "}
+            {row.ownerName || "Unassigned"}
+          </>
+        ) : (
+          <>Owner: {row.ownerName || "Unassigned"}</>
+        )}
       </p>
       <TruncatedHoverField
         variant="inline"
@@ -515,14 +543,24 @@ function CoachingTable({
             const sla = row.status === "Pending Acknowledgement" ? row.ackSla : row.coachSla;
             const dueIso = row.status === "Pending Acknowledgement" && row.ackDueAt ? String(row.ackDueAt) : String(row.dueAt);
             const chip = dueChip(dueIso, sla);
+            const isGroup = row.listKind === "group";
             return (
               <tr key={row.id} className="cursor-pointer border-t hover:bg-muted/30" onClick={() => onOpen(row.id)}>
                 {teamView ? (
                   <td className="px-3 py-2 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-2">
-                      <AgentBubble name={row.agentName} />
-                      {row.agentName}
-                    </span>
+                    {isGroup ? (
+                      <span>
+                        {row.reason}{" "}
+                        <span className="text-muted-foreground tabular-nums">
+                          ({row.agentCount} · {row.acknowledgedCount}/{row.agentCount} ack)
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <AgentBubble name={row.agentName} />
+                        {row.agentName}
+                      </span>
+                    )}
                   </td>
                 ) : null}
                 <td className="px-3 py-2">{row.category}</td>
@@ -633,18 +671,42 @@ function CreateCoachingDialog({
     queryKey: ["users"],
     queryFn: () => api<{ users: { id: string; name: string; qaSubject?: boolean }[] }>("/api/users"),
   });
-  const [agentId, setAgentId] = useState("");
+  const [agentIds, setAgentIds] = useState<string[]>([]);
+  const [sessionType, setSessionType] = useState<"one_on_one" | "group_huddle" | "">("");
+  const [privateNotes, setPrivateNotes] = useState<Record<string, string>>({});
   const [ownerId, setOwnerId] = useState("");
   const [category, setCategory] = useState(categories[0] || "Other");
   const [reason, setReason] = useState("");
   const [context, setContext] = useState("");
 
+  const effectiveSessionType =
+    agentIds.length > 1 ? "group_huddle" : sessionType || "one_on_one";
+
+  const toggleAgent = (id: string) => {
+    setAgentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   const save = useMutation({
-    mutationFn: () =>
-      api("/api/coaching", {
-        method: "POST",
-        body: JSON.stringify({ agentId, ownerId, category, reason, context }),
-      }),
+    mutationFn: () => {
+      const body: Record<string, unknown> = {
+        ownerId,
+        category,
+        reason,
+        context,
+        sessionType: effectiveSessionType,
+      };
+      if (agentIds.length === 1) body.agentId = agentIds[0];
+      else body.agentIds = agentIds;
+      if (agentIds.length > 1 && Object.keys(privateNotes).length) {
+        const notes: Record<string, string> = {};
+        for (const id of agentIds) {
+          const note = privateNotes[id]?.trim();
+          if (note) notes[id] = note;
+        }
+        if (Object.keys(notes).length) body.agentPrivateNotes = notes;
+      }
+      return api("/api/coaching", { method: "POST", body: JSON.stringify(body) });
+    },
     onSuccess: () => {
       toast.success("Coaching created");
       onOpenChange(false);
@@ -663,20 +725,65 @@ function CreateCoachingDialog({
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label>Agent</Label>
-            <Select value={agentId} onValueChange={setAgentId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select agent" />
-              </SelectTrigger>
-              <SelectContent>
-                {agents.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
+            <Label>Agents</Label>
+            <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-border/60 p-2">
+              {agents.map((a) => {
+                const selected = agentIds.includes(a.id);
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={cn(
+                      "flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted/50",
+                      selected && "bg-primary/10 font-medium",
+                    )}
+                    onClick={() => toggleAgent(a.id)}
+                  >
                     {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                    {selected ? <span className="text-xs text-primary">Selected</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-muted-foreground">Select one agent for 1:1 coaching, or multiple for a group huddle.</p>
           </div>
+          {agentIds.length <= 1 ? (
+            <div className="space-y-1.5">
+              <Label>Session type (optional)</Label>
+              <Select
+                value={sessionType || "one_on_one"}
+                onValueChange={(v) => setSessionType(v as "one_on_one" | "group_huddle")}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="one_on_one">1:1</SelectItem>
+                  <SelectItem value="group_huddle">Group huddle</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">Session type: Group huddle (auto)</p>
+          )}
+          {agentIds.length > 1 ? (
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground">Optional private note per agent</Label>
+              {agentIds.map((id) => {
+                const name = agents.find((a) => a.id === id)?.name || "Agent";
+                return (
+                  <div key={id} className="space-y-1">
+                    <Label className="text-[11px] font-normal">{name}</Label>
+                    <Input
+                      value={privateNotes[id] || ""}
+                      onChange={(e) => setPrivateNotes((m) => ({ ...m, [id]: e.target.value }))}
+                      placeholder="Coach-only note"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
           <div className="space-y-1.5">
             <Label>Reason</Label>
             <Input value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -721,7 +828,7 @@ function CreateCoachingDialog({
             Cancel
           </Button>
           <Button
-            disabled={!agentId || !ownerId || reason.trim().length < 2 || save.isPending}
+            disabled={agentIds.length === 0 || !ownerId || reason.trim().length < 2 || save.isPending}
             onClick={() => save.mutate()}
           >
             Create

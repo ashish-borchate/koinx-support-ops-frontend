@@ -10,8 +10,17 @@ export type CoachingPeriod =
 
 export type FlowKey = "all" | "open" | "awaiting_ack" | "completed" | "overdue" | "due_soon";
 
+export type CoachingSessionType = "one_on_one" | "group_huddle";
+
 export type CoachingRecord = {
   id: string;
+  listKind?: "record" | "group";
+  groupSessionId?: string | null;
+  sessionType?: CoachingSessionType | null;
+  agentCount?: number;
+  acknowledgedCount?: number;
+  isGroupSession?: boolean;
+  agentPrivateNote?: string;
   agentId: string;
   agentName: string;
   sourceType: string;
@@ -76,6 +85,41 @@ export type CoachingInsights = {
     agentName: string;
     categories: { category: string; count: number }[];
   }[];
+};
+
+export type CoachingGroupMember = {
+  recordId: string;
+  agentId: string;
+  agentName: string;
+  status: string;
+  acknowledgedAt: string | null;
+  agentPrivateNote: string;
+};
+
+export type CoachingGroupDetail = {
+  id: string;
+  groupSessionId: string;
+  listKind: "group";
+  reason: string;
+  context: string;
+  category: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  coachName: string | null;
+  sessionDate: string;
+  coachingNotes: string;
+  improvementPlan: string;
+  dueAt: string;
+  status: string;
+  sessionType: CoachingSessionType;
+  agentCount: number;
+  acknowledgedCount: number;
+  members: CoachingGroupMember[];
+  actions?: {
+    canComplete: boolean;
+    canEdit: boolean;
+    canDelete: boolean;
+  };
 };
 
 export type CoachingListResponse = {

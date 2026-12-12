@@ -56,13 +56,17 @@ export function CoachingGroupDrawer({ listId, open, onClose, onOpenRecord }: Pro
   const [plan, setPlan] = useState("");
   const [sessionDate, setSessionDate] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editReason, setEditReason] = useState("");
+  const [editContext, setEditContext] = useState("");
 
   useEffect(() => {
     if (!group) return;
     setNotes(group.coachingNotes || "");
     setPlan(group.improvementPlan || "");
     setSessionDate(group.sessionDate || "");
-  }, [group?.id, group?.coachingNotes, group?.improvementPlan, group?.sessionDate]);
+    setEditReason(group.reason || "");
+    setEditContext(group.context || "");
+  }, [group?.id, group?.coachingNotes, group?.improvementPlan, group?.sessionDate, group?.reason, group?.context]);
 
   const invalidate = () => {
     void client.invalidateQueries({ queryKey: ["coaching"] });
@@ -79,6 +83,17 @@ export function CoachingGroupDrawer({ listId, open, onClose, onOpenRecord }: Pro
       }),
     onSuccess: () => {
       toast.success("Group session logged — awaiting acknowledgement from each agent");
+      invalidate();
+      void detail.refetch();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const patchGroup = useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api(`/api/coaching/group/${groupSessionId}`, { method: "PATCH", body: JSON.stringify(body) }),
+    onSuccess: () => {
+      toast.success("Group session updated");
       invalidate();
       void detail.refetch();
     },
@@ -139,7 +154,31 @@ export function CoachingGroupDrawer({ listId, open, onClose, onOpenRecord }: Pro
             </SheetHeader>
 
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-              {group.context ? (
+              {manage && group.actions?.canEdit && !readOnly ? (
+                <div className="space-y-2 rounded-lg border border-border/50 bg-muted/10 px-3 py-3">
+                  <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Edit (all agents)</p>
+                  <div className="space-y-1">
+                    <Label>Title / reason</Label>
+                    <Input value={editReason} onChange={(e) => setEditReason(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Context</Label>
+                    <Textarea value={editContext} onChange={(e) => setEditContext(e.target.value)} rows={3} />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      patchGroup.isPending ||
+                      editReason.trim().length < 2 ||
+                      (editReason === group.reason && editContext === group.context)
+                    }
+                    onClick={() => patchGroup.mutate({ reason: editReason.trim(), context: editContext })}
+                  >
+                    Save details
+                  </Button>
+                </div>
+              ) : group.context ? (
                 <div>
                   <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Context</p>
                   <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">{group.context}</p>

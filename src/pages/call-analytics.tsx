@@ -26,6 +26,7 @@ import { api, ApiError } from "@/lib/api";
 import {
   callbackDialButtonTitle,
   shouldOpenManualDialFallback,
+  DIAL_DOUBLE_CLICK_GUARD_MS,
   type CallbackDialRequest,
 } from "@/lib/callback-dial";
 import { useAuth } from "@/lib/auth";
@@ -239,7 +240,7 @@ export function CallAnalyticsPage() {
   const [drillStatus, setDrillStatus] = useState("all");
   const [drillAgent, setDrillAgent] = useState("all");
   const [drillDirection, setDrillDirection] = useState("all");
-  const [dialCooldownIds, setDialCooldownIds] = useState<Set<string>>(() => new Set());
+  const dialGuardRef = useRef<Map<string, number>>(new Map());
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [callsGuideOpen, setCallsGuideOpen] = useState(false);
   const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
@@ -404,16 +405,8 @@ export function CallAnalyticsPage() {
         method: "POST",
         body: JSON.stringify(req.dialVia?.callerId ? { callerId: req.dialVia.callerId } : {}),
       }),
-    onSuccess: (_data, req) => {
+    onSuccess: (_data) => {
       toast.success("Your phone will ring now, pick up to connect");
-      setDialCooldownIds((prev) => new Set(prev).add(req.exotelId));
-      window.setTimeout(() => {
-        setDialCooldownIds((prev) => {
-          const next = new Set(prev);
-          next.delete(req.exotelId);
-          return next;
-        });
-      }, 60_000);
       void qc.invalidateQueries({ queryKey: ["call-analytics-open-callbacks"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-my-day"] });
       void qc.invalidateQueries({ queryKey: ["call-analytics-supervisor-open"] });
@@ -421,6 +414,7 @@ export function CallAnalyticsPage() {
       void qc.invalidateQueries({ queryKey: ["call-analytics-my-logs"] });
     },
     onError: (err, req) => {
+      dialGuardRef.current.delete(req.exotelId);
       if (shouldOpenManualDialFallback(err) && req.customerPhone) {
         setFallbackManualDialTo(req.customerPhone);
         setFallbackManualDialOpen(true);
@@ -453,7 +447,11 @@ export function CallAnalyticsPage() {
     const dialReq: CallbackDialRequest = typeof req === "string" ? { exotelId: req } : req;
     const { exotelId } = dialReq;
     if (!exotelId || !mappedPhoneQ.data?.canClickToCall || readOnly) return;
-    if (dialCooldownIds.has(exotelId) || dialMutation.isPending) return;
+    if (dialMutation.isPending) return;
+    const now = Date.now();
+    const last = dialGuardRef.current.get(exotelId) ?? 0;
+    if (now - last < DIAL_DOUBLE_CLICK_GUARD_MS) return;
+    dialGuardRef.current.set(exotelId, now);
     if (mappedPhoneQ.data?.exotelDeviceOn === false) {
       pendingDialRef.current = dialReq;
       setGoOnlineBeforeCallOpen(true);
@@ -663,7 +661,7 @@ export function CallAnalyticsPage() {
         canManageCallbackAssignments={opsLeadRole && canViewTeam}
         drawerAgent={drawerAgent}
         setDrawerAgentPhone={setDrawerAgentPhone}
-        dialCooldownExotelIds={dialCooldownIds}
+        dialInFlight={dialMutation.isPending}
         canViewInsights={opsLeadRole && canViewTeam}
         insightsAgentFilter={insightsAgentFilter}
         setInsightsAgentFilter={setInsightsAgentFilter}
@@ -925,13 +923,11 @@ export function CallAnalyticsPage() {
                                 disabled={
                                   !mappedPhoneQ.data?.canClickToCall ||
                                   readOnly ||
-                                  dialCooldownIds.has(r.exotelId) ||
                                   dialMutation.isPending
                                 }
                                 title={callbackDialButtonTitle(
                                   (r as { dialVia?: CallbackDialRequest["dialVia"] }).dialVia,
                                   {
-                                    onCooldown: dialCooldownIds.has(r.exotelId!),
                                     blocked: !mappedPhoneQ.data?.canClickToCall
                                       ? dialBlockedReason ?? undefined
                                       : readOnly

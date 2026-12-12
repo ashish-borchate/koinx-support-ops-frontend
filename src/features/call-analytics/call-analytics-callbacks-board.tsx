@@ -163,7 +163,7 @@ function CallbackCard({
   readOnly,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onDial,
   onOpenTimeline,
   onAssignDone,
@@ -177,7 +177,7 @@ function CallbackCard({
   readOnly: boolean;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onDial: (req: CallbackDialRequest | string) => void;
   onOpenTimeline: (phone: string) => void;
   onAssignDone: () => void;
@@ -186,7 +186,6 @@ function CallbackCard({
 }) {
   const [contextOpen, setContextOpen] = useState(false);
   const exotelId = row.exotelId;
-  const onCooldown = Boolean(exotelId && dialCooldownExotelIds?.has(exotelId));
 
   return (
     <div
@@ -249,9 +248,8 @@ function CallbackCard({
             size="sm"
             variant="outline"
             className="h-7 gap-1"
-            disabled={!canDial || onCooldown}
+            disabled={!canDial || dialInFlight}
             title={callbackDialButtonTitle(row.dialVia, {
-              onCooldown,
               blocked: dialBlockedReason ?? undefined,
             })}
             onClick={() =>
@@ -400,7 +398,7 @@ export function CallAnalyticsCallbacksBoard({
   readOnly,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onDial,
   onOpenTimeline,
   search,
@@ -411,7 +409,7 @@ export function CallAnalyticsCallbacksBoard({
   readOnly: boolean;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onDial: (req: CallbackDialRequest | string) => void;
   onOpenTimeline: (phone: string) => void;
   search?: string;
@@ -542,7 +540,7 @@ export function CallAnalyticsCallbacksBoard({
                 readOnly={readOnly}
                 canDial={canDial}
                 dialBlockedReason={dialBlockedReason}
-                dialCooldownExotelIds={dialCooldownExotelIds}
+                dialInFlight={dialInFlight}
                 onDial={onDial}
                 onOpenTimeline={onOpenTimeline}
                 onAssignDone={() => void invalidate()}
@@ -562,7 +560,7 @@ export function CallAnalyticsCallbacksBoard({
                 readOnly={readOnly}
                 canDial={canDial}
                 dialBlockedReason={dialBlockedReason}
-                dialCooldownExotelIds={dialCooldownExotelIds}
+                dialInFlight={dialInFlight}
                 onDial={onDial}
                 onOpenTimeline={onOpenTimeline}
                 onAssignDone={() => void invalidate()}
@@ -582,7 +580,7 @@ export function CallAnalyticsCallbacksBoard({
                 readOnly={readOnly}
                 canDial={canDial}
                 dialBlockedReason={dialBlockedReason}
-                dialCooldownExotelIds={dialCooldownExotelIds}
+                dialInFlight={dialInFlight}
                 onDial={onDial}
                 onOpenTimeline={onOpenTimeline}
                 onAssignDone={() => void invalidate()}
@@ -617,7 +615,7 @@ export function CallAnalyticsCallbacksBoard({
                   readOnly
                   canDial={canDial}
                   dialBlockedReason={dialBlockedReason}
-                  dialCooldownExotelIds={dialCooldownExotelIds}
+                  dialInFlight={dialInFlight}
                   onDial={onDial}
                   onOpenTimeline={onOpenTimeline}
                   onAssignDone={() => void invalidate()}

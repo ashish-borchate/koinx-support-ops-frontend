@@ -178,7 +178,7 @@ function CallbackRowActions({
   dialVia,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onDial,
   contextExotelId,
   setContextExotelId,
@@ -194,7 +194,7 @@ function CallbackRowActions({
   dialVia?: OpenCallbackRow["dialVia"];
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onDial: (req: CallbackDialRequest | string) => void;
   contextExotelId: string | null;
   setContextExotelId: (id: string | null) => void;
@@ -205,8 +205,7 @@ function CallbackRowActions({
   currentAssigneeId?: string | null;
   onAssignDone: () => void;
 }) {
-  const onCooldown = Boolean(exotelId && dialCooldownExotelIds?.has(exotelId));
-  const callDisabled = !canDial || !exotelId || onCooldown;
+  const callDisabled = !canDial || !exotelId || dialInFlight;
 
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -218,7 +217,6 @@ function CallbackRowActions({
           className="h-7 gap-1"
           disabled={callDisabled}
           title={callbackDialButtonTitle(dialVia, {
-            onCooldown,
             blocked: !canDial ? dialBlockedReason ?? undefined : undefined,
           })}
           onClick={() =>
@@ -363,7 +361,7 @@ function MyCallbacksPanel({
   onDial,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onOpenCustomerTimeline,
   onShowTeamCallbacks,
 }: {
@@ -371,7 +369,7 @@ function MyCallbacksPanel({
   onDial: (req: CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onOpenCustomerTimeline: (phone: string) => void;
   onShowTeamCallbacks: () => void;
 }) {
@@ -493,7 +491,7 @@ function MyCallbacksPanel({
                         dialVia={r.dialVia}
                         canDial={canDial}
                         dialBlockedReason={dialBlockedReason}
-                        dialCooldownExotelIds={dialCooldownExotelIds}
+                        dialInFlight={dialInFlight}
                         onDial={onDial}
                         contextExotelId={contextExotelId}
                         setContextExotelId={setContextExotelId}
@@ -531,7 +529,7 @@ function TeamCallbacksPanel({
   onDial,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onOpenCustomerTimeline,
   canManageCallbackAssignments,
   readOnly,
@@ -540,7 +538,7 @@ function TeamCallbacksPanel({
   onDial: (req: CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onOpenCustomerTimeline: (phone: string) => void;
   canManageCallbackAssignments: boolean;
   readOnly: boolean;
@@ -766,7 +764,7 @@ function TeamCallbacksPanel({
                         dialVia={r.dialVia}
                         canDial={canDial}
                         dialBlockedReason={dialBlockedReason}
-                        dialCooldownExotelIds={dialCooldownExotelIds}
+                        dialInFlight={dialInFlight}
                         onDial={onDial}
                         contextExotelId={contextExotelId}
                         setContextExotelId={setContextExotelId}
@@ -833,7 +831,7 @@ export function CallAnalyticsOpenCallbacksTab({
   onDial,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onOpenCustomerTimeline,
   canViewTeamCallbacks = false,
   canManageCallbackAssignments = false,
@@ -843,7 +841,7 @@ export function CallAnalyticsOpenCallbacksTab({
   onDial: (req: CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onOpenCustomerTimeline: (phone: string) => void;
   canViewTeamCallbacks?: boolean;
   canManageCallbackAssignments?: boolean;
@@ -879,7 +877,7 @@ export function CallAnalyticsOpenCallbacksTab({
           onDial={onDial}
           canDial={canDial}
           dialBlockedReason={dialBlockedReason}
-          dialCooldownExotelIds={dialCooldownExotelIds}
+          dialInFlight={dialInFlight}
           onOpenCustomerTimeline={onOpenCustomerTimeline}
           onShowTeamCallbacks={() => {
             if (canViewTeamCallbacks) setScope("team");
@@ -891,7 +889,7 @@ export function CallAnalyticsOpenCallbacksTab({
           onDial={onDial}
           canDial={canDial}
           dialBlockedReason={dialBlockedReason}
-          dialCooldownExotelIds={dialCooldownExotelIds}
+          dialInFlight={dialInFlight}
           onOpenCustomerTimeline={onOpenCustomerTimeline}
           canManageCallbackAssignments={canManageCallbackAssignments}
           readOnly={readOnly}

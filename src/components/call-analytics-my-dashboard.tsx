@@ -36,7 +36,7 @@ export function CallAnalyticsMyDashboard({
   onDial,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onOpenCustomerTimeline,
   onDrill,
   showMakeCall,
@@ -50,7 +50,7 @@ export function CallAnalyticsMyDashboard({
   onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onOpenCustomerTimeline: (phone: string) => void;
   onDrill?: (key: string, title: string, extra?: { agentPhone?: string }) => void;
   showMakeCall?: boolean;
@@ -201,7 +201,7 @@ export function CallAnalyticsMyDashboard({
             onDial={onDial}
             canDial={canDial}
             dialBlockedReason={dialBlockedReason}
-            dialCooldownExotelIds={dialCooldownExotelIds}
+            dialInFlight={dialInFlight}
             onOpenCustomerTimeline={onOpenCustomerTimeline}
             canViewTeamCallbacks={canViewTeamCallbacks}
             canManageCallbackAssignments={canManageCallbackAssignments}
@@ -305,7 +305,7 @@ export function CallAnalyticsMyDashboard({
             onDial={onDial}
             canDial={canDial}
             dialBlockedReason={dialBlockedReason}
-            dialCooldownExotelIds={dialCooldownExotelIds}
+            dialInFlight={dialInFlight}
             onOpenCustomerTimeline={onOpenCustomerTimeline}
           />
         </>

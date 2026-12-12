@@ -138,7 +138,7 @@ export type CallAnalyticsShellProps = {
   mappedPhone: string | null;
   canClickToCall: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   onOpenTimeline: (phone: string) => void;
   canManageCallbackAssignments: boolean;
@@ -334,7 +334,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     mappedPhone,
     canClickToCall,
     dialBlockedReason,
-    dialCooldownExotelIds,
+    dialInFlight,
     onDial,
     onOpenTimeline,
     canManageCallbackAssignments,
@@ -755,7 +755,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
           readOnly={readOnly}
           canDial={canClickToCall}
           dialBlockedReason={dialBlockedReason}
-          dialCooldownExotelIds={dialCooldownExotelIds}
+          dialInFlight={dialInFlight}
           onDial={onDial}
           onOpenTimeline={onOpenTimeline}
           search={callSearch}
@@ -867,6 +867,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
             onDial={onDial}
             canDial={canClickToCall && !readOnly}
             dialBlockedReason={dialBlockedReason}
+            dialInFlight={dialInFlight}
             onOpenCustomerTimeline={onOpenTimeline}
           />
         </div>

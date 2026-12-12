@@ -19,15 +19,16 @@ export function shortenExoLineLabel(label: string) {
 
 export function callbackDialButtonTitle(
   dialVia: CallbackDialVia | null | undefined,
-  opts?: { onCooldown?: boolean; blocked?: string | null },
+  opts?: { blocked?: string | null },
 ) {
-  if (opts?.onCooldown) return "Wait 60s before calling again";
   if (opts?.blocked) return opts.blocked;
   if (dialVia?.callerId) {
     return `Call back via ${shortenExoLineLabel(dialVia.label)} · ${formatExoPhoneDisplay(dialVia.callerId)}`;
   }
   return "Call back (callback)";
 }
+
+export const DIAL_DOUBLE_CLICK_GUARD_MS = 5_000;
 
 export function shouldOpenManualDialFallback(error: unknown) {
   if (!(error instanceof Error)) return false;

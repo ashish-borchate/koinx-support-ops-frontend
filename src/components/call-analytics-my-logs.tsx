@@ -51,7 +51,7 @@ export function CallAnalyticsMyLogs({
   onDial,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onOpenCustomerTimeline,
 }: {
   from: string;
@@ -59,7 +59,7 @@ export function CallAnalyticsMyLogs({
   onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onOpenCustomerTimeline?: (phone: string) => void;
 }) {
   const [filter, setFilter] = useState<"all" | "missed" | "connected" | "failed">("all");
@@ -159,7 +159,6 @@ export function CallAnalyticsMyLogs({
             </thead>
             <tbody>
               {filtered.map((r) => {
-                const onCooldown = dialCooldownExotelIds?.has(r.exotelId);
                 const missedOpen = r.outcome === "missed_by_agent" && !r.teamCallback;
                 return (
                   <Fragment key={r.id}>
@@ -202,9 +201,8 @@ export function CallAnalyticsMyLogs({
                               size="sm"
                               variant="outline"
                               className="h-7 gap-1"
-                              disabled={!canDial || onCooldown}
+                              disabled={!canDial || dialInFlight}
                               title={callbackDialButtonTitle(r.dialVia, {
-                                onCooldown,
                                 blocked: !canDial ? dialBlockedReason ?? undefined : undefined,
                               })}
                               onClick={() =>

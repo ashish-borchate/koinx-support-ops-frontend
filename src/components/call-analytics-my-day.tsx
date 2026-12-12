@@ -98,7 +98,7 @@ export function CallAnalyticsMyDay({
   onDial,
   canDial,
   dialBlockedReason,
-  dialCooldownExotelIds,
+  dialInFlight,
   onOpenMyLogs,
   variant = "inline",
   liveAgentSummary,
@@ -106,7 +106,7 @@ export function CallAnalyticsMyDay({
   onDial: (req: import("@/lib/callback-dial").CallbackDialRequest | string) => void;
   canDial: boolean;
   dialBlockedReason?: string | null;
-  dialCooldownExotelIds?: Set<string>;
+  dialInFlight?: boolean;
   onOpenMyLogs?: () => void;
   variant?: "inline" | "dashboard";
   liveAgentSummary?: MyDashboardAgentMetrics | null;
@@ -263,8 +263,7 @@ export function CallAnalyticsMyDay({
           {d.openCallbacks.length ? (
             <ul className="space-y-0 text-sm">
               {d.openCallbacks.map((r) => {
-                const onCooldown = Boolean(r.exotelId && dialCooldownExotelIds?.has(r.exotelId));
-                const callDisabled = !canDial || !r.exotelId || onCooldown;
+                const callDisabled = !canDial || !r.exotelId || dialInFlight;
                 return (
                   <Fragment key={r.id}>
                     <li
@@ -288,7 +287,6 @@ export function CallAnalyticsMyDay({
                         title={callbackDialButtonTitle(
                           (r as { dialVia?: { callerId: string; label: string } | null }).dialVia,
                           {
-                            onCooldown,
                             blocked: !canDial
                               ? dialBlockedReason ?? "Map your Exotel number to enable click-to-call"
                               : undefined,

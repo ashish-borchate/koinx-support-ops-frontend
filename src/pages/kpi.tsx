@@ -592,6 +592,19 @@ function TeamArtControl({
     onError: (error) => toast.error(error.message),
   });
 
+  const clearOverride = useMutation({
+    mutationFn: () =>
+      api(`/api/kpi/weekly-team-art?week=${encodeURIComponent(targetPeriod)}`, { method: "DELETE" }),
+    onSuccess: () => {
+      toast.success(`Manual team ART removed for ${formatWeek(targetPeriod)}`);
+      setOpen(false);
+      void client.invalidateQueries({ queryKey: ["kpi"] });
+      void client.invalidateQueries({ queryKey: ["kpi-weekly-team-art"] });
+      void client.invalidateQueries({ queryKey: ["management-overview"] });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
   const parsedHours = Number(hours);
   const dirty =
     savedHoursForTarget === ""
@@ -628,13 +641,25 @@ function TeamArtControl({
             </span>
             <TeamArtSourceTag source={record!.source} />
             {canAdminOverride ? (
-              <button
-                type="button"
-                className="font-medium text-primary underline-offset-2 hover:underline"
-                onClick={() => setOpen(true)}
-              >
-                Edit
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="font-medium text-primary underline-offset-2 hover:underline"
+                  onClick={() => setOpen(true)}
+                >
+                  Edit
+                </button>
+                {record!.source === "manual" ? (
+                  <button
+                    type="button"
+                    className="font-medium text-destructive underline-offset-2 hover:underline"
+                    onClick={() => clearOverride.mutate()}
+                    disabled={clearOverride.isPending}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </>
             ) : null}
           </>
         ) : (
@@ -685,12 +710,26 @@ function TeamArtControl({
                 <p className="mt-2 text-xs text-muted-foreground">Loading saved value…</p>
               ) : null}
             </div>
-            <DialogFooter>
+            <DialogFooter className="flex flex-row flex-wrap justify-between gap-2 sm:justify-between">
+              {periodArtQuery.data?.source === "manual" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-destructive hover:text-destructive"
+                  disabled={clearOverride.isPending || save.isPending}
+                  onClick={() => clearOverride.mutate()}
+                >
+                  Remove manual override
+                </Button>
+              ) : (
+                <span />
+              )}
               <Button
                 type="button"
                 size="sm"
                 className="h-8"
-                disabled={save.isPending || !dirty || !Number.isFinite(parsedHours) || parsedHours <= 0}
+                disabled={save.isPending || clearOverride.isPending || !dirty || !Number.isFinite(parsedHours) || parsedHours <= 0}
                 onClick={() => save.mutate()}
               >
                 Save override

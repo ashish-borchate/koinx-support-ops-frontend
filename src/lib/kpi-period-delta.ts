@@ -1,7 +1,12 @@
 /** Week-over-week % change; null when either period lacks a comparable numeric value. */
-export function kpiWeekOverWeekPercentDelta(current: number | null, previous: number | null): number | null {
+export function kpiWeekOverWeekPercentDelta(
+  current: number | null,
+  previous: number | null,
+  options?: { requirePositiveActuals?: boolean },
+): number | null {
   if (current == null || previous == null) return null;
   if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
+  if (options?.requirePositiveActuals && (current <= 0 || previous <= 0)) return null;
   if (previous === 0) return null;
   return ((current - previous) / Math.abs(previous)) * 100;
 }

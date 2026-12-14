@@ -204,6 +204,7 @@ type WeeklyTeamArtRecord = {
   averageResponseHours: number;
   duration: { hours: number; minutes: number; seconds: number; milliseconds: number };
   source?: "pdf" | "manual";
+  pdfReferenceHours?: number | null;
 };
 
 type KpiPayload = {
@@ -672,7 +673,16 @@ function TeamArtControl({
             <span className="font-medium tabular-nums">
               Team ART · {formatDurationHours(record!.averageResponseHours)}
             </span>
-            <TeamArtSourceTag source={record!.source} />
+            {record!.source === "manual" ? (
+              <span className="font-medium text-violet-950 dark:text-violet-100">
+                Manual
+                {record!.pdfReferenceHours != null && record!.pdfReferenceHours > 0
+                  ? ` · PDF says ${formatDurationHours(record!.pdfReferenceHours)}`
+                  : ""}
+              </span>
+            ) : (
+              <TeamArtSourceTag source={record!.source} />
+            )}
             {canAdminOverride ? (
               <>
                 <button
@@ -1003,7 +1013,8 @@ export function KpiPage() {
       const prevRaw = series[series.length - 2]!;
       const cur = Number.isFinite(curRaw) ? curRaw : null;
       const prev = Number.isFinite(prevRaw) ? prevRaw : null;
-      delta[id] = kpiWeekOverWeekPercentDelta(cur, prev);
+      const requirePositive = id === "frt" || id === "avgResponse" || id === "resolution";
+      delta[id] = kpiWeekOverWeekPercentDelta(cur, prev, requirePositive ? { requirePositiveActuals: true } : undefined);
     }
     return delta;
   }, [sparkByMetric]);

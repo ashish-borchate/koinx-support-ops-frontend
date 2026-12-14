@@ -11,6 +11,7 @@ import { earnedPointsTone } from "@/lib/kpi-metric-tone";
 type Scorecard = {
   compositeScore: number | null;
   compositeDisplay: string;
+  statusMessage?: string | null;
   metrics: Array<{
     id: string;
     label: string;

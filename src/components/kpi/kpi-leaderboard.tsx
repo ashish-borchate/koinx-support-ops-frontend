@@ -183,7 +183,12 @@ export function KpiLeaderboard({
                           style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%` }}
                         />
                       </span>
-                      <span className="ml-2 tabular-nums">{score != null ? formatNumber(score, 1) : "—"}</span>
+                      <span
+                        className="ml-2 tabular-nums"
+                        title={row.scorecard?.statusMessage ?? undefined}
+                      >
+                        {score != null ? formatNumber(score, 1) : row.scorecard?.compositeDisplay === "—" ? "—" : row.scorecard?.compositeDisplay ?? "—"}
+                      </span>
                     </td>
                   ) : null}
                   <td className="px-3 py-2.5 text-right tabular-nums">

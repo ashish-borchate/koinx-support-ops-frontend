@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, MoreHorizontal, Plus, Settings } from "lucide-react";
@@ -40,8 +40,10 @@ import {
   addDays,
   formatDurationHours,
   formatNumber,
+  formatWeek,
   currentWeekStart,
   monthKey,
+  recentWeeks,
   type Metric,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -51,7 +53,11 @@ import { KpiFreshdeskImportDialog } from "@/components/kpi-freshdesk-import-dial
 import { KpiDurationField } from "@/components/kpi-duration-field";
 import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
 import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
-import { hoursToDurationComponents } from "@/lib/kpi-duration";
+import {
+  durationComponentsToHours,
+  type DurationComponents,
+  validateDurationComponents,
+} from "@/lib/kpi-duration";
 
 type KpiGoals = {
   firstResponseHours: number;
@@ -473,52 +479,97 @@ function WeeklyTeamArtPill({
   week,
   record,
   canEdit,
+  onNavigateWeek,
 }: {
   week: string;
   record: WeeklyTeamArtRecord | null | undefined;
   canEdit: boolean;
+  onNavigateWeek?: (weekStart: string) => void;
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [targetWeek, setTargetWeek] = useState(week);
   const [hours, setHours] = useState("");
+  const durationRef = useRef<DurationComponents | null>(null);
 
   const persisted = record != null;
-  const savedHours = record ? String(record.averageResponseHours) : "";
   const displayLabel = persisted
     ? formatDurationHours(record!.averageResponseHours)
     : "Not recorded";
 
+  const weekArtQuery = useQuery({
+    queryKey: ["kpi-weekly-team-art", targetWeek],
+    queryFn: () =>
+      api<{ record: WeeklyTeamArtRecord | null }>(
+        `/api/kpi/weekly-team-art?week=${encodeURIComponent(targetWeek)}`,
+      ).then((r) => r.record),
+    enabled: open,
+    staleTime: 0,
+  });
+
+  const savedHoursForTarget = weekArtQuery.data
+    ? String(weekArtQuery.data.averageResponseHours)
+    : "";
+
+  useEffect(() => {
+    if (!open) return;
+    setTargetWeek(week);
+  }, [open, week]);
+
+  useEffect(() => {
+    if (!open || weekArtQuery.isFetching) return;
+    if (weekArtQuery.data) {
+      setHours(String(weekArtQuery.data.averageResponseHours));
+      durationRef.current = weekArtQuery.data.duration;
+    } else {
+      setHours("");
+      durationRef.current = null;
+    }
+  }, [open, targetWeek, weekArtQuery.data, weekArtQuery.isFetching]);
+
   const save = useMutation({
     mutationFn: () => {
-      const numericHours = Number(hours);
-      if (hours.trim() === "" || Number.isNaN(numericHours) || numericHours <= 0) {
+      const duration = durationRef.current;
+      if (!duration) {
         throw new Error("Enter team average response time from Freshdesk.");
       }
-      const duration = hoursToDurationComponents(Number(hours));
+      const validation = validateDurationComponents(duration);
+      if (validation) throw new Error(validation);
+      const numericHours = durationComponentsToHours(duration);
+      if (!Number.isFinite(numericHours) || numericHours <= 0) {
+        throw new Error("Enter team average response time from Freshdesk.");
+      }
       return api("/api/kpi/weekly-team-art", {
         method: "PUT",
-        body: JSON.stringify({ weekStart: week, duration }),
+        body: JSON.stringify({ weekStart: targetWeek, duration }),
       });
     },
     onSuccess: () => {
-      toast.success(persisted ? "Team ART updated" : "Team ART saved");
+      toast.success(
+        weekArtQuery.data
+          ? `Team ART updated for ${formatWeek(targetWeek)}`
+          : `Team ART saved for ${formatWeek(targetWeek)}`,
+      );
       setOpen(false);
+      if (targetWeek !== week) onNavigateWeek?.(targetWeek);
       void client.invalidateQueries({ queryKey: ["kpi"] });
+      void client.invalidateQueries({ queryKey: ["kpi-weekly-team-art"] });
       void client.invalidateQueries({ queryKey: ["management-overview"] });
     },
     onError: (error) => toast.error(error.message),
   });
 
-  const dirty = hours.trim() !== savedHours.trim();
+  const parsedHours = Number(hours);
+  const dirty =
+    savedHoursForTarget === ""
+      ? Number.isFinite(parsedHours) && parsedHours > 0
+      : Number.isFinite(parsedHours) && Math.abs(parsedHours - Number(savedHoursForTarget)) > 1e-9;
 
   return (
   <>
       <button
         type="button"
-        onClick={() => {
-          setHours(savedHours);
-          setOpen(true);
-        }}
+        onClick={() => setOpen(true)}
         className={cn(
           "inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium shadow-sm transition-colors",
           persisted
@@ -537,18 +588,39 @@ function WeeklyTeamArtPill({
             Copy Average Response Time from Freshdesk Analytics → Helpdesk Performance → Response Time. Select the
             reporting week and relevant support group, and leave the Agent filter unselected.
           </p>
-          <input type="hidden" aria-hidden value={week} />
+          <div className="space-y-1.5">
+            <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Reporting week
+            </Label>
+            <Select value={targetWeek} onValueChange={setTargetWeek} disabled={!canEdit}>
+              <SelectTrigger className="h-9 w-full bg-card" aria-label="Reporting week for team ART">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[...recentWeeks(16)].reverse().map((item) => (
+                  <SelectItem key={item} value={item}>
+                    {formatWeek(item)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div>
             <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Team ART (h)</Label>
-            {open ? (
+            {open && !weekArtQuery.isFetching ? (
               <KpiDurationField
-                key={week}
+                key={targetWeek}
                 variant="inline"
                 label="Team average response time"
                 value={hours}
                 onChange={setHours}
+                onDurationChange={(parts) => {
+                  durationRef.current = parts;
+                }}
                 disabled={!canEdit}
               />
+            ) : weekArtQuery.isFetching ? (
+              <p className="mt-2 text-xs text-muted-foreground">Loading saved value…</p>
             ) : null}
           </div>
           {canEdit ? (
@@ -557,7 +629,9 @@ function WeeklyTeamArtPill({
                 type="button"
                 size="sm"
                 className="h-8"
-                disabled={save.isPending || hours.trim() === "" || (persisted && !dirty)}
+                disabled={
+                  save.isPending || !dirty || !Number.isFinite(parsedHours) || parsedHours <= 0
+                }
                 onClick={() => save.mutate()}
               >
                 Save team ART
@@ -676,7 +750,12 @@ export function KpiPage() {
       },
     );
     if (query.data.timingMetricsAvailable !== false) return all;
-    return all.filter((m) => !TIMING_SUMMARY_METRIC_IDS.has(m.id));
+    const hasRecordedTeamArt =
+      query.data.weeklyTeamArt != null && query.data.weeklyTeamArt.averageResponseHours > 0;
+    return all.filter((m) => {
+      if (m.id === "avgResponse" && hasRecordedTeamArt) return true;
+      return !TIMING_SUMMARY_METRIC_IDS.has(m.id);
+    });
   }, [activeScorecard, agentFilter, canViewTeamAggregate, periodSynced, query.data, selectedRecord]);
 
   const workloadLabel = useMemo(() => {
@@ -827,7 +906,12 @@ export function KpiPage() {
         </Select>
       ) : null}
       {periodType === "weekly" && canViewTeamAggregate && periodSynced && query.data ? (
-        <WeeklyTeamArtPill week={week} record={query.data.weeklyTeamArt} canEdit={canMutate("kpi.edit")} />
+        <WeeklyTeamArtPill
+          week={week}
+          record={query.data.weeklyTeamArt}
+          canEdit={canMutate("kpi.edit")}
+          onNavigateWeek={setWeek}
+        />
       ) : null}
       {query.data?.partial ? (
         <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:text-sky-200">Live</span>

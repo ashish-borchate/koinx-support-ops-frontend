@@ -33,6 +33,8 @@ type Props = {
   compact?: boolean;
   /** Inline editor (no nested dialog). Use inside popovers or small panels. */
   variant?: "modal" | "inline";
+  /** Fires whenever inline draft is a valid duration (used when saving components directly). */
+  onDurationChange?: (parts: DurationComponents) => void;
 };
 
 function parseFieldInt(raw: string, fallback = 0) {
@@ -154,6 +156,7 @@ export function KpiDurationField({
   nestedInDialog = false,
   compact = false,
   variant = "modal",
+  onDurationChange,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<keyof DurationComponents, string>>(() =>
@@ -239,11 +242,12 @@ export function KpiDurationField({
     const parsed = componentsFromFields(draft);
     if ("error" in parsed) return;
     const hours = durationComponentsToHours(parsed);
+    onDurationChange?.(parsed);
     if (hours === 0 && value.trim() === "") return;
     const next = String(hours);
     if (next === value.trim()) return;
     onChange(next);
-  }, [draft, variant, disabled, onChange, value]);
+  }, [draft, variant, disabled, onChange, onDurationChange, value]);
 
   const editor = (
     <DurationEditorBody

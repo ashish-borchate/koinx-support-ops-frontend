@@ -53,6 +53,9 @@ export function KpiAgentDrawer({
   timingApprox = false,
   timingApproxUpdatedAt,
   timingExportDelayed = false,
+  overallApproxTooltip,
+  slaApproxFromWeeklyPdfs = false,
+  weeklySlaApproxTooltip,
   periodType = "weekly",
   open,
   onOpenChange,
@@ -65,6 +68,9 @@ export function KpiAgentDrawer({
   timingApprox?: boolean;
   timingApproxUpdatedAt?: string | null;
   timingExportDelayed?: boolean;
+  overallApproxTooltip?: string | null;
+  slaApproxFromWeeklyPdfs?: boolean;
+  weeklySlaApproxTooltip?: string | null;
   periodType?: "weekly" | "monthly";
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -82,9 +88,18 @@ export function KpiAgentDrawer({
           : isPercent
             ? `${formatNumber(m.target, 0)}%`
             : `≤ ${formatKpiDuration(m.target)}`;
+      const label =
+        m.id === "sla" && slaApproxFromWeeklyPdfs ? (
+          <span className="inline-flex flex-wrap items-center gap-1">
+            {m.label}
+            <KpiTimingApproxBadge periodType={periodType} tooltipOverride={weeklySlaApproxTooltip} size="sm" />
+          </span>
+        ) : (
+          m.label
+        );
       return {
         id: m.id,
-        label: m.label,
+        label,
         value: m.actualLabel,
         targetLabel,
         weight: m.weight,
@@ -124,6 +139,7 @@ export function KpiAgentDrawer({
                     periodType={periodType}
                     timingApproxUpdatedAt={timingApproxUpdatedAt}
                     timingExportDelayed={timingExportDelayed}
+                    tooltipOverride={overallApproxTooltip}
                     size="sm"
                   />
                 ) : null}

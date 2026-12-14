@@ -29,9 +29,16 @@ function storedOrMetric(
   return fromStored != null && Number.isFinite(fromStored) ? fromStored : null;
 }
 
-function metricCell(tone: KpiMetricTone, children: ReactNode) {
+function metricCell(tone: KpiMetricTone, children: ReactNode, options?: { muted?: boolean }) {
+  const showTint = !options?.muted && tone !== "neutral";
   return (
-    <td className={cn("px-3 py-2.5 text-right tabular-nums", kpiToneBorder[tone], "border border-transparent")}>
+    <td
+      className={cn(
+        "px-3 py-2.5 text-right tabular-nums",
+        showTint && kpiToneBorder[tone],
+        showTint && "border border-transparent",
+      )}
+    >
       {children}
     </td>
   );
@@ -46,6 +53,7 @@ export function KpiLeaderboard({
   timingApprox = false,
   timingApproxUpdatedAt,
   timingExportDelayed = false,
+  overallApproxTooltip,
   periodType = "weekly",
   onRowClick,
 }: {
@@ -57,6 +65,7 @@ export function KpiLeaderboard({
   timingApprox?: boolean;
   timingApproxUpdatedAt?: string | null;
   timingExportDelayed?: boolean;
+  overallApproxTooltip?: string | null;
   periodType?: "weekly" | "monthly";
   onRowClick: (row: KpiLeaderboardRow) => void;
 }) {
@@ -141,24 +150,25 @@ export function KpiLeaderboard({
                   className="cursor-pointer px-3 py-3 text-right font-medium hover:text-foreground"
                   onClick={() => toggleSort("score")}
                 >
-                  <span className="inline-flex items-center justify-end gap-1">
+                  <span className="inline-flex w-full items-center justify-end gap-1">
                     Overall KPI
                     {timingApprox ? (
                       <KpiTimingApproxBadge
                         periodType={periodType}
                         timingApproxUpdatedAt={timingApproxUpdatedAt}
                         timingExportDelayed={timingExportDelayed}
+                        tooltipOverride={overallApproxTooltip}
                         size="sm"
                       />
                     ) : null}
                   </span>
                 </th>
               ) : null}
-              {th("chats", "Chats")}
+              {th("chats", "Chats", "right")}
               {showTiming ? th("frt", "FRT") : null}
               {showTiming ? th("art", "ART") : null}
               {showTiming ? th("resolution", "Resolution") : null}
-              {th("sla", "SLA")}
+              {th("sla", "SLA", "right")}
               {th("csat", "CSAT")}
               {th("qa", "QA")}
             </tr>
@@ -183,6 +193,11 @@ export function KpiLeaderboard({
               const slaTone = compareKpiTone(slaVal, goal("slaPercent"), "gte");
               const csatTone = compareKpiTone(Number.isFinite(csatVal!) ? csatVal : null, goal("csatPercent"), "gte");
               const qaTone = compareKpiTone(qa ?? null, goal("qaPercent"), "gte");
+              const csatMuted =
+                !csatMetric ||
+                csatMetric.actualLabel === "No surveys" ||
+                csatMetric.actualLabel === "No data";
+              const qaMuted = qa == null;
               return (
                 <tr
                   key={row.id}
@@ -212,12 +227,16 @@ export function KpiLeaderboard({
                   <td className="px-3 py-2.5 text-right tabular-nums">
                     {row.hasKpiData || chatsVal != null ? formatNumber(chatsVal, 0) : "—"}
                   </td>
-                  {showTiming ? metricCell(frtTone, formatKpiDuration(frtVal)) : null}
-                  {showTiming ? metricCell(artTone, formatKpiDuration(artVal)) : null}
-                  {showTiming ? metricCell(resTone, formatKpiDuration(resVal)) : null}
-                  {metricCell(slaTone, formatKpiPercent(slaVal))}
-                  {metricCell(csatTone, csatCell(row))}
-                  {metricCell(qaTone, qa != null ? `${formatNumber(qa, 1)}/100` : "No QA")}
+                  {showTiming ? metricCell(frtTone, formatKpiDuration(frtVal), { muted: frtVal == null }) : null}
+                  {showTiming ? metricCell(artTone, formatKpiDuration(artVal), { muted: artVal == null }) : null}
+                  {showTiming ? metricCell(resTone, formatKpiDuration(resVal), { muted: resVal == null }) : null}
+                  {metricCell(slaTone, formatKpiPercent(slaVal), { muted: slaVal == null })}
+                  {metricCell(csatTone, csatCell(row), { muted: csatMuted })}
+                  {metricCell(
+                    qaTone,
+                    qa != null ? `${formatNumber(qa, 1)}/100` : "No QA",
+                    { muted: qaMuted },
+                  )}
                 </tr>
               );
             })}

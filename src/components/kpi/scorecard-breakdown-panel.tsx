@@ -23,7 +23,7 @@ export type ScorecardPanelData = {
 
 export type MetricBreakdownCardItem = {
   id: string;
-  label: string;
+  label: ReactNode;
   value: string;
   targetLabel: string;
   weight?: number;

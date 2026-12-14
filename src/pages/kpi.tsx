@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, MoreHorizontal, Plus, Settings } from "lucide-react";
-import { StatTile, type StatTileTone } from "@/components/design/stat-tile";
+import type { StatTileTone } from "@/components/design/stat-tile";
+import { KpiSummaryTile, type KpiSummaryTilePill } from "@/components/kpi/kpi-summary-tile";
 import { KpiPeriodControl } from "@/components/kpi/kpi-period-control";
 import { KpiDataGridDialog } from "@/components/kpi/kpi-data-grid-dialog";
 import { KpiLeaderboard } from "@/components/kpi/kpi-leaderboard";
@@ -65,9 +66,11 @@ import { KpiDurationField } from "@/components/kpi-duration-field";
 import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
 import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
 import {
-  isKpiTimingApprox,
+  isKpiOverallApprox,
   KpiTimingApproxBadge,
-  KPI_TIMING_APPROX_METRIC_IDS,
+  kpiMetricApproxTooltipText,
+  kpiMetricShowsApproxBadge,
+  type KpiTimingDisplayContext,
 } from "@/components/kpi/kpi-timing-approx-badge";
 import {
   durationComponentsToHours,
@@ -235,7 +238,20 @@ type KpiPayload = {
   timingApproxUpdatedAt?: string | null;
   timingExportDelayed?: boolean;
   kpiPdfApplied?: boolean;
+  slaApproxFromWeeklyPdfs?: boolean;
+  weeklySlaApproxTooltip?: string | null;
 };
+
+function kpiApproxContext(data: KpiPayload): KpiTimingDisplayContext {
+  return {
+    timingSource: data.timingSource,
+    timingApproxUpdatedAt: data.timingApproxUpdatedAt,
+    timingExportDelayed: data.timingExportDelayed,
+    periodType: data.periodType ?? "weekly",
+    slaApproxFromWeeklyPdfs: data.slaApproxFromWeeklyPdfs,
+    weeklySlaApproxTooltip: data.weeklySlaApproxTooltip,
+  };
+}
 
 const TIMING_SUMMARY_METRIC_IDS = new Set(["frt", "avgResponse", "resolution"]);
 
@@ -255,10 +271,11 @@ type KpiDisplayRow = RecordRow & { hasKpiData: boolean };
 
 type SummaryMetric = {
   id: string;
-  label: string;
+  shortLabel: string;
   value: string;
   target: string;
-  weightLine: string;
+  weightPercentLabel: string;
+  footerNote: string | null;
   tone: "success" | "warning" | "critical" | "neutral";
 };
 
@@ -380,15 +397,14 @@ function buildSummaryMetrics(
   const metrics = [
     {
       id: "frt",
-      label: "First Response Time",
+      shortLabel: "First response",
       value: formatKpiDuration(frt),
       target: summaryTargetLabel(scoringConfig, "frt"),
       tone: toneFor("frt", frt, "lte"),
-      weightLine: "",
     },
     {
       id: "avgResponse",
-      label: "Average Response Time",
+      shortLabel: "Avg response",
       value:
         teamOverview && art == null
           ? options?.timingSource === "export_approx" || !options?.kpiPdfApplied
@@ -397,35 +413,31 @@ function buildSummaryMetrics(
           : formatKpiDuration(art),
       target: summaryTargetLabel(scoringConfig, "avgResponse"),
       tone: teamOverview && art == null ? "neutral" : toneFor("avgResponse", art, "lte"),
-      weightLine: "",
     },
     {
       id: "resolution",
-      label: "Resolution Time",
+      shortLabel: "Resolution",
       value: formatKpiDuration(res),
       target: summaryTargetLabel(scoringConfig, "resolution"),
       tone: toneFor("resolution", res, "lte"),
-      weightLine: "",
     },
     {
       id: "sla",
-      label: "SLA",
+      shortLabel: "SLA",
       value: sla == null ? "N/A" : `${formatNumber(sla, 1)}%`,
       target: summaryTargetLabel(scoringConfig, "sla"),
       tone: toneFor("sla", sla, "gte"),
-      weightLine: "",
     },
     {
       id: "csat",
-      label: "CSAT",
+      shortLabel: "CSAT",
       value: csatDisplayLabel(record, team, csat),
       target: summaryTargetLabel(scoringConfig, "csat"),
       tone: toneFor("csat", csat, "gte"),
-      weightLine: "",
     },
     {
       id: "qa",
-      label: "QA",
+      shortLabel: "QA",
       value:
         qaCount === 0 && (record != null || options?.agentId != null || teamOverview)
           ? "No QA"
@@ -434,31 +446,23 @@ function buildSummaryMetrics(
             : `${formatNumber(qa, 1)}/100`,
       target: summaryTargetLabel(scoringConfig, "qa"),
       tone: toneFor("qa", qa, "gte"),
-      weightLine: "",
     },
-  ] satisfies SummaryMetric[];
+  ] satisfies Omit<SummaryMetric, "weightPercentLabel" | "footerNote">[];
 
   return metrics.map((item) => {
     const scoreId = SUMMARY_TO_SCORECARD[item.id as (typeof SUMMARY_SCORECARD_IDS)[number]];
     const scored = scorecard?.metrics.find((m) => m.id === scoreId);
     const weight = summaryMetricWeight(scoringConfig, item.id as (typeof SUMMARY_SCORECARD_IDS)[number]);
-    let weightLine: string;
-    if (!scoringConfig.scoringConfigured) {
-      weightLine = "Weights not configured";
-    } else if (teamOverview && item.id === "qa" && qaTeamAgentCount > 0) {
-      weightLine = `${qaTeamAgentCount} evaluated agents · ${qaCount} reviews`;
-    } else if (teamOverview) {
-      weightLine = `Weight ${weight}`;
-    } else if (item.id === "qa" && qaCount > 0) {
-      weightLine = `${qaCount} review${qaCount === 1 ? "" : "s"}`;
-    } else if (scored?.points != null) {
-      weightLine = `Weight ${scored.weight} · Earned ${scored.pointsDisplay}`;
-    } else if (scored) {
-      weightLine = `Weight ${scored.weight}`;
-    } else {
-      weightLine = `Weight ${weight}`;
+    const weightPercentLabel = scoringConfig.scoringConfigured ? `${weight}%` : "—";
+    let footerNote: string | null = null;
+    if (teamOverview && item.id === "qa" && qaTeamAgentCount > 0) {
+      footerNote = `${qaTeamAgentCount} evaluated agents · ${qaCount} reviews`;
+    } else if (!teamOverview && item.id === "qa" && qaCount > 0) {
+      footerNote = `${qaCount} review${qaCount === 1 ? "" : "s"}`;
+    } else if (!teamOverview && scored?.points != null) {
+      footerNote = `Earned ${scored.pointsDisplay} of ${scored.weight}`;
     }
-    return { ...item, weightLine };
+    return { ...item, weightPercentLabel, footerNote };
   });
 }
 
@@ -466,11 +470,82 @@ function emptyKpiMetric(): Metric {
   return { value: null, freshdeskValue: null, source: "manual", provenance: "user" };
 }
 
+const TIMING_SUMMARY_IDS = TIMING_SUMMARY_METRIC_IDS;
+
+function summaryMetricField(
+  metricId: string,
+  team: TeamSummary | null,
+  record: RecordRow | null,
+): Metric | null | undefined {
+  if (record) {
+    switch (metricId) {
+      case "frt":
+        return record.firstResponseHours;
+      case "avgResponse":
+        return record.averageResponseHours;
+      case "resolution":
+        return record.resolutionHours;
+      case "sla":
+        return record.slaPercent;
+      case "csat":
+        return record.csatPercent;
+      default:
+        return null;
+    }
+  }
+  if (!team) return null;
+  switch (metricId) {
+    case "frt":
+      return team.firstResponseHours;
+    case "avgResponse":
+      return team.averageResponseHours;
+    case "resolution":
+      return team.resolutionHours;
+    case "sla":
+      return team.slaPercent;
+    case "csat":
+      return team.csatPercent;
+    default:
+      return null;
+  }
+}
+
+function resolveSummaryTilePill(
+  metricId: string,
+  ctx: KpiTimingDisplayContext,
+  options: {
+    kpiPdfApplied?: boolean;
+    teamArtSource?: "pdf" | "manual";
+    metric?: Metric | null | undefined;
+  },
+): KpiSummaryTilePill | null {
+  if (kpiMetricShowsApproxBadge(metricId, ctx)) {
+    return {
+      kind: "approx",
+      tooltip: kpiMetricApproxTooltipText(metricId, ctx),
+      periodType: ctx.periodType,
+      timingApproxUpdatedAt: ctx.timingApproxUpdatedAt,
+      timingExportDelayed: ctx.timingExportDelayed,
+    };
+  }
+  if (metricId === "avgResponse" && options.teamArtSource === "manual") {
+    return { kind: "manual" };
+  }
+  if (
+    options.kpiPdfApplied &&
+    options.metric?.source === "admin" &&
+    (TIMING_SUMMARY_IDS.has(metricId) || metricId === "sla")
+  ) {
+    return { kind: "pdf" };
+  }
+  return null;
+}
+
 function buildKpiDisplayRows(agents: AgentDirectoryEntry[], records: RecordRow[]): KpiDisplayRow[] {
   const byAgent = new Map(records.map((row) => [row.agentId, row]));
   return agents.map((agent) => {
     const rec = byAgent.get(agent.id);
-    if (rec) return { ...rec, hasKpiData: true };
+    if (rec) return { ...rec, agentName: agent.name, hasKpiData: true };
     return {
       id: `missing-kpi-${agent.id}`,
       agentId: agent.id,
@@ -1029,7 +1104,7 @@ export function KpiPage() {
     (query.data.qaByAgentCounts?.[agentFilter] ?? 0) === 0;
 
   const filterRow = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
       <KpiPeriodControl
         periodType={periodType}
         onPeriodTypeChange={setPeriodType}
@@ -1138,10 +1213,20 @@ export function KpiPage() {
             <KpiTimingPendingCard message={query.data.timingPendingMessage} />
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid auto-rows-fr grid-cols-2 items-stretch gap-2.5 md:grid-cols-3 xl:grid-cols-6">
             {summaryMetrics.map((metric) => {
-              const showApproxBadge =
-                isKpiTimingApprox(query.data) && KPI_TIMING_APPROX_METRIC_IDS.has(metric.id);
+              const approxCtx = kpiApproxContext(query.data);
+              const useTeam = canViewTeamAggregate && agentFilter === "all";
+              const metricField = summaryMetricField(
+                metric.id,
+                useTeam ? query.data.teamSummary : null,
+                useTeam ? null : selectedRecord,
+              );
+              const pill = resolveSummaryTilePill(metric.id, approxCtx, {
+                kpiPdfApplied: query.data.kpiPdfApplied,
+                teamArtSource: metric.id === "avgResponse" ? query.data.weeklyTeamArt?.source : undefined,
+                metric: metricField,
+              });
               const delta = sparkDeltaByMetric[metric.id];
               const deltaLabel = periodType === "weekly" ? formatKpiWeekDeltaPill(delta) : null;
               const deltaPill =
@@ -1158,42 +1243,25 @@ export function KpiPage() {
                   >
                     {deltaLabel}
                   </span>
-                ) : periodType === "weekly" ? (
+                ) : (
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                     —
                   </span>
-                ) : null;
-              const series = sparkByMetric[metric.id];
+                );
               const progress =
-                metric.tone === "success" ? 1 : metric.tone === "warning" ? 0.65 : metric.tone === "critical" ? 0.35 : null;
+                metric.tone === "success" ? 1 : metric.tone === "warning" ? 0.65 : metric.tone === "critical" ? 0.35 : 0;
               return (
-                <StatTile
+                <KpiSummaryTile
                   key={metric.id}
-                  label={
-                    showApproxBadge ? (
-                      <span className="inline-flex flex-wrap items-center gap-1">
-                        {metric.label}
-                        <KpiTimingApproxBadge
-                          periodType={periodType}
-                          timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}
-                          timingExportDelayed={query.data.timingExportDelayed}
-                          size="sm"
-                        />
-                      </span>
-                    ) : (
-                      metric.label
-                    )
-                  }
+                  shortLabel={metric.shortLabel}
+                  weightLabel={metric.weightPercentLabel}
                   value={metric.value}
                   target={metric.target}
-                  weightChip={metric.weightLine.replace(/^Weight\s/, "Wt ")}
                   tone={summaryToneToStat(metric.tone)}
                   progress={progress}
+                  pill={pill}
                   deltaPill={deltaPill}
-                  sparkline={(() => {
-                    const pts = series?.filter((n) => Number.isFinite(n)) ?? [];
-                    return pts.length > 1 ? pts : undefined;
-                  })()}
+                  footerNote={metric.footerNote}
                   onClick={() => openMetricBreakdown(metric.id)}
                 />
               );
@@ -1201,7 +1269,7 @@ export function KpiPage() {
           </div>
 
           {canViewTeamAggregate && agentFilter === "all" ? (
-            <p className="rounded-md border border-dashed border-border/60 px-3 py-2 text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Select an agent to view an individual overall KPI score. Team composite scores are not shown.
             </p>
           ) : query.data.scoringConfig && !query.data.scoringConfig.scoringConfigured ? (
@@ -1233,9 +1301,10 @@ export function KpiPage() {
                   scoringConfig={query.data.scoringConfig}
                   workloadLabel={workloadLabel}
                   timingMetricsAvailable={query.data.timingMetricsAvailable}
-                  timingApprox={isKpiTimingApprox(query.data)}
+                  timingApprox={isKpiOverallApprox(kpiApproxContext(query.data))}
                   timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}
                   timingExportDelayed={query.data.timingExportDelayed}
+                  overallApproxTooltip={kpiMetricApproxTooltipText("overall", kpiApproxContext(query.data))}
                   periodType={periodType}
                   onRowClick={(row) => setDrawerRow(row)}
                 />
@@ -1265,6 +1334,8 @@ export function KpiPage() {
                 timingSource={query.data.timingSource}
                 timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}
                 timingExportDelayed={query.data.timingExportDelayed}
+                slaApproxFromWeeklyPdfs={query.data.slaApproxFromWeeklyPdfs}
+                weeklySlaApproxTooltip={query.data.weeklySlaApproxTooltip}
                 periodType={periodType}
                 title={
                   agentFilter === effective?.id
@@ -1293,9 +1364,14 @@ export function KpiPage() {
         qaScore={drawerRow ? query.data?.qaByAgent[drawerRow.agentId] ?? null : null}
         timingMetricsAvailable={query.data?.timingMetricsAvailable}
         timingPendingMessage={query.data?.timingPendingMessage}
-        timingApprox={query.data ? isKpiTimingApprox(query.data) : false}
+        timingApprox={query.data ? isKpiOverallApprox(kpiApproxContext(query.data)) : false}
         timingApproxUpdatedAt={query.data?.timingApproxUpdatedAt}
         timingExportDelayed={query.data?.timingExportDelayed}
+        overallApproxTooltip={
+          query.data ? kpiMetricApproxTooltipText("overall", kpiApproxContext(query.data)) : null
+        }
+        slaApproxFromWeeklyPdfs={query.data?.slaApproxFromWeeklyPdfs}
+        weeklySlaApproxTooltip={query.data?.weeklySlaApproxTooltip}
         periodType={periodType}
         open={Boolean(drawerRow)}
         onOpenChange={(o) => !o && setDrawerRow(null)}
@@ -1326,6 +1402,8 @@ function OwnPerformanceSection({
   timingSource,
   timingApproxUpdatedAt,
   timingExportDelayed,
+  slaApproxFromWeeklyPdfs,
+  weeklySlaApproxTooltip,
   periodType,
 }: {
   row?: KpiDisplayRow;
@@ -1337,6 +1415,8 @@ function OwnPerformanceSection({
   timingSource?: KpiPayload["timingSource"];
   timingApproxUpdatedAt?: string | null;
   timingExportDelayed?: boolean;
+  slaApproxFromWeeklyPdfs?: boolean;
+  weeklySlaApproxTooltip?: string | null;
   periodType: "weekly" | "monthly";
 }) {
   if (!row) {
@@ -1351,9 +1431,36 @@ function OwnPerformanceSection({
         scoringConfig={scoringConfig}
         qaScore={qa ?? null}
         timingMetricsAvailable={timingMetricsAvailable}
-        timingApprox={timingSource === "export_approx"}
+        timingApprox={isKpiOverallApprox({
+          timingSource,
+          timingApproxUpdatedAt,
+          timingExportDelayed,
+          periodType,
+          slaApproxFromWeeklyPdfs,
+          weeklySlaApproxTooltip,
+        })}
         timingApproxUpdatedAt={timingApproxUpdatedAt}
         timingExportDelayed={timingExportDelayed}
+        overallApproxTooltip={kpiMetricApproxTooltipText("overall", {
+          timingSource,
+          timingApproxUpdatedAt,
+          timingExportDelayed,
+          periodType,
+          slaApproxFromWeeklyPdfs,
+          weeklySlaApproxTooltip,
+        })}
+        slaApprox={kpiMetricShowsApproxBadge("sla", {
+          timingSource,
+          slaApproxFromWeeklyPdfs,
+          weeklySlaApproxTooltip,
+          periodType,
+        })}
+        slaApproxTooltip={kpiMetricApproxTooltipText("sla", {
+          timingSource,
+          slaApproxFromWeeklyPdfs,
+          weeklySlaApproxTooltip,
+          periodType,
+        })}
         periodType={periodType}
         className="rounded-lg border border-border/60 bg-card px-3 py-3 shadow-[var(--shadow-card)]"
       />
@@ -1369,6 +1476,9 @@ function AgentBreakdown({
   timingApprox = false,
   timingApproxUpdatedAt,
   timingExportDelayed = false,
+  overallApproxTooltip,
+  slaApprox = false,
+  slaApproxTooltip,
   periodType = "weekly",
   canAddKpi,
   onAddKpi,
@@ -1381,6 +1491,9 @@ function AgentBreakdown({
   timingApprox?: boolean;
   timingApproxUpdatedAt?: string | null;
   timingExportDelayed?: boolean;
+  overallApproxTooltip?: string | null;
+  slaApprox?: boolean;
+  slaApproxTooltip?: string | null;
   periodType?: "weekly" | "monthly";
   canAddKpi?: boolean;
   onAddKpi?: () => void;
@@ -1439,9 +1552,18 @@ function AgentBreakdown({
 
   const cards: MetricBreakdownCardItem[] = metrics.map((item) => {
     const scored = scoreById.get(item.id);
+    const labelNode =
+      item.id === "sla" && slaApprox ? (
+        <span className="inline-flex flex-wrap items-center gap-1">
+          {item.label}
+          <KpiTimingApproxBadge periodType={periodType} tooltipOverride={slaApproxTooltip} size="sm" />
+        </span>
+      ) : (
+        item.label
+      );
     return {
       id: item.id,
-      label: item.label,
+      label: labelNode,
       value: item.value,
       targetLabel: item.target,
       weight: scored?.weight ?? (scoringConfig.scoringConfigured ? summaryMetricWeight(scoringConfig, SCORECARD_TO_SUMMARY[item.id] ?? "frt") : undefined),
@@ -1463,6 +1585,7 @@ function AgentBreakdown({
               periodType={periodType}
               timingApproxUpdatedAt={timingApproxUpdatedAt}
               timingExportDelayed={timingExportDelayed}
+              tooltipOverride={overallApproxTooltip}
               size="sm"
             />
           ) : null}

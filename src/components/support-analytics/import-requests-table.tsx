@@ -115,7 +115,7 @@ export function ImportRequestsTable({
                       className="ml-1 h-7 text-xs"
                       onClick={() => onRetryFailed(job.id)}
                     >
-                      Retry
+                      Recover
                     </Button>
                   ) : null}
                 </td>

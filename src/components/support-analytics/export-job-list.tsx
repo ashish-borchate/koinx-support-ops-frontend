@@ -174,3 +174,7 @@ export async function advanceExportJob(id: string) {
 export async function retryFailedExportJob(id: string) {
   return api<SaExportJob>(`/api/support-analytics/exports/${id}/retry`, { method: "POST" });
 }
+
+export async function recoverFailedExportJob(id: string) {
+  return api<SaExportJob>(`/api/support-analytics/exports/${id}/recover`, { method: "POST" });
+}

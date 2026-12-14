@@ -41,7 +41,7 @@ import { KpiReportingHistoricalPanel } from "@/components/kpi/kpi-reporting-hist
 import { ImportRequestsTable } from "@/components/support-analytics/import-requests-table";
 import {
   isExportJobActive,
-  retryFailedExportJob,
+  recoverFailedExportJob,
   type SaExportJob,
 } from "@/components/support-analytics/export-job-list";
 import {
@@ -1613,6 +1613,21 @@ function KpiExportHealthPanel() {
       return rows.some(isExportJobActive) ? 12_000 : false;
     },
   });
+  const recoverAll = useMutation({
+    mutationFn: () =>
+      api<{ results: Array<{ id: string; freshdeskJobId: string; outcome: string }> }>(
+        "/api/kpi/export-health/recover-all",
+        { method: "POST" },
+      ),
+    onSuccess: (res) => {
+      const ok = res.results.filter((r) => r.outcome === "recovered").length;
+      toast.success(`Recovered ${ok} export(s) from Freshdesk.`);
+      void client.invalidateQueries({ queryKey: ["kpi-export-health"] });
+      void client.invalidateQueries({ queryKey: ["support-analytics", "exports"] });
+      void client.invalidateQueries({ queryKey: ["kpi"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
   const rerun = useMutation({
     mutationFn: () =>
       api<{ skipped?: boolean; job?: SaExportJob; reason?: string }>("/api/kpi/export-health/rerun", {
@@ -1636,9 +1651,20 @@ function KpiExportHealthPanel() {
     <div className="space-y-2 border-t border-border/60 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-foreground">Export health</p>
-        <Button type="button" size="sm" variant="outline" disabled={rerun.isPending} onClick={() => rerun.mutate()}>
-          Re-run export now
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={recoverAll.isPending || rerun.isPending}
+            onClick={() => recoverAll.mutate()}
+          >
+            Recover all eligible
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={rerun.isPending} onClick={() => rerun.mutate()}>
+            Re-run export now
+          </Button>
+        </div>
       </div>
       <p className="text-[11px] text-muted-foreground">
         Daily Freshdesk account export (≈06:00 IST). Last success:{" "}
@@ -1651,8 +1677,8 @@ function KpiExportHealthPanel() {
         canManage={canManage}
         onRetryFailed={async (id) => {
           try {
-            await retryFailedExportJob(id);
-            toast.success("Export retry started.");
+            await recoverFailedExportJob(id);
+            toast.success("Export recover started.");
             void client.invalidateQueries({ queryKey: ["kpi-export-health"] });
             void client.invalidateQueries({ queryKey: ["support-analytics", "exports"] });
           } catch (e) {

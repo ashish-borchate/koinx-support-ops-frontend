@@ -6,7 +6,7 @@ import { STALE } from "@/lib/query-client";
 import {
   advanceExportJob,
   isExportJobActive,
-  retryFailedExportJob,
+  recoverFailedExportJob,
   type SaExportJob,
 } from "@/components/support-analytics/export-job-list";
 
@@ -113,8 +113,8 @@ export function useManageHistoricalData(options?: { importFrom?: string; importT
 
   async function onRetryFailed(id: string) {
     try {
-      await retryFailedExportJob(id);
-      toast.success("Import retry started.");
+      await recoverFailedExportJob(id);
+      toast.success("Import recover started.");
       await exportsQuery.refetch();
       void qc.invalidateQueries({ queryKey: ["support-analytics"] });
       void qc.invalidateQueries({ queryKey: ["kpi"] });

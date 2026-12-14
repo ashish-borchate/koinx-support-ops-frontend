@@ -36,6 +36,14 @@ import { api, download } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
 import { compareKpiTone, earnedPointsTone } from "@/lib/kpi-metric-tone";
+import { formatKpiWeekDeltaPill, kpiWeekOverWeekPercentDelta } from "@/lib/kpi-period-delta";
+import { KpiReportingHistoricalPanel } from "@/components/kpi/kpi-reporting-historical-panel";
+import { ImportRequestsTable } from "@/components/support-analytics/import-requests-table";
+import {
+  isExportJobActive,
+  retryFailedExportJob,
+  type SaExportJob,
+} from "@/components/support-analytics/export-job-list";
 import {
   addDays,
   formatDurationHours,
@@ -966,8 +974,7 @@ export function KpiPage() {
       }
       const cur = series[series.length - 1]!;
       const prev = series[series.length - 2]!;
-      if (prev === 0) delta[id] = cur === 0 ? 0 : 100;
-      else delta[id] = ((cur - prev) / Math.abs(prev)) * 100;
+      delta[id] = kpiWeekOverWeekPercentDelta(cur, prev);
     }
     return delta;
   }, [sparkByMetric]);
@@ -1093,16 +1100,24 @@ export function KpiPage() {
               const showApproxBadge =
                 isKpiTimingApprox(query.data) && KPI_TIMING_APPROX_METRIC_IDS.has(metric.id);
               const delta = sparkDeltaByMetric[metric.id];
+              const deltaLabel = periodType === "weekly" ? formatKpiWeekDeltaPill(delta) : null;
               const deltaPill =
-                periodType === "weekly" && delta != null && Number.isFinite(delta) ? (
+                deltaLabel != null ? (
                   <span
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums",
-                      delta >= 0 ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200" : "bg-rose-500/15 text-rose-800 dark:text-rose-200",
+                      delta != null && delta >= 0
+                        ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
+                        : delta != null
+                          ? "bg-rose-500/15 text-rose-800 dark:text-rose-200"
+                          : "bg-muted text-muted-foreground",
                     )}
                   >
-                    {delta >= 0 ? "+" : ""}
-                    {formatNumber(delta, 0)}% vs last wk
+                    {deltaLabel}
+                  </span>
+                ) : periodType === "weekly" ? (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    —
                   </span>
                 ) : null;
               const series = sparkByMetric[metric.id];
@@ -1562,37 +1577,39 @@ type KpiTimingParityEntry = {
 
 function KpiExportHealthPanel() {
   const client = useQueryClient();
+  const { can, readOnly } = useAuth();
+  const canManage = can("support_analytics.import") && !readOnly;
   const healthQuery = useQuery({
     queryKey: ["kpi-export-health"],
     queryFn: () =>
       api<{
-        runs: Array<{
-          id: string;
-          startedAt: string | null;
-          finishedAt: string | null;
-          status: string;
-          attempt: string;
-          ticketsImported: number;
-          partsDownloaded: number;
-          partsExpected: number;
-          errorMessage: string;
-        }>;
+        exports: SaExportJob[];
         lastSuccessfulFinishedAt: string | null;
         exportDelayed: boolean;
       }>("/api/kpi/export-health"),
+    refetchInterval: (query) => {
+      const rows = (query.state.data as { exports?: SaExportJob[] } | undefined)?.exports ?? [];
+      return rows.some(isExportJobActive) ? 12_000 : false;
+    },
   });
   const rerun = useMutation({
-    mutationFn: () => api("/api/kpi/export-health/rerun", { method: "POST" }),
-    onSuccess: () => {
-      toast.success("Export re-run started");
+    mutationFn: () =>
+      api<{ skipped?: boolean; job?: SaExportJob; reason?: string }>("/api/kpi/export-health/rerun", {
+        method: "POST",
+      }),
+    onSuccess: (res) => {
+      if (res.skipped) toast.message("Export already in progress — live sync will finish the import.");
+      else toast.success("Export job created (finishes on Freshdesk + live sync poll).");
       void client.invalidateQueries({ queryKey: ["kpi-export-health"] });
+      void client.invalidateQueries({ queryKey: ["support-analytics", "exports"] });
       void client.invalidateQueries({ queryKey: ["kpi"] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
 
   if (healthQuery.isLoading) return <LoadingBlock />;
-  const runs = healthQuery.data?.runs ?? [];
+  const jobs = healthQuery.data?.exports ?? [];
+  const activeJob = jobs.find(isExportJobActive) ?? null;
 
   return (
     <div className="space-y-2 border-t border-border/60 pt-4">
@@ -1607,37 +1624,22 @@ function KpiExportHealthPanel() {
         {healthQuery.data?.lastSuccessfulFinishedAt ? formatWhen(healthQuery.data.lastSuccessfulFinishedAt) : "never"}
         {healthQuery.data?.exportDelayed ? " · delayed" : ""}
       </p>
-      <div className="max-h-52 overflow-auto rounded-md border border-border/60">
-        <table className="w-full text-[11px]">
-          <thead className="sticky top-0 bg-muted/80 text-left text-muted-foreground">
-            <tr>
-              <th className="px-2 py-1.5 font-medium">Started</th>
-              <th className="px-2 py-1.5 font-medium">Status</th>
-              <th className="px-2 py-1.5 font-medium text-right">Tickets</th>
-              <th className="px-2 py-1.5 font-medium text-right">Parts</th>
-              <th className="px-2 py-1.5 font-medium">Error</th>
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((r) => (
-              <tr key={r.id} className="border-t border-border/40">
-                <td className="px-2 py-1 whitespace-nowrap">{r.startedAt ? formatWhen(r.startedAt) : "—"}</td>
-                <td className="px-2 py-1 capitalize">
-                  {r.status}
-                  {r.attempt !== "primary" ? ` (${r.attempt.replace("retry_", "")})` : ""}
-                </td>
-                <td className="px-2 py-1 text-right tabular-nums">{formatNumber(r.ticketsImported, 0)}</td>
-                <td className="px-2 py-1 text-right tabular-nums">
-                  {r.partsDownloaded}/{r.partsExpected || "—"}
-                </td>
-                <td className="max-w-[12rem] truncate px-2 py-1 text-muted-foreground" title={r.errorMessage}>
-                  {r.errorMessage || "—"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ImportRequestsTable
+        jobs={jobs.slice(0, 14)}
+        activeJob={activeJob}
+        canManage={canManage}
+        onRetryFailed={async (id) => {
+          try {
+            await retryFailedExportJob(id);
+            toast.success("Export retry started.");
+            void client.invalidateQueries({ queryKey: ["kpi-export-health"] });
+            void client.invalidateQueries({ queryKey: ["support-analytics", "exports"] });
+          } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Retry failed");
+          }
+        }}
+        showEmpty
+      />
     </div>
   );
 }
@@ -2194,6 +2196,7 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
                   </div>
                 </div>
                 <KpiExportHealthPanel />
+                <KpiReportingHistoricalPanel />
                 <KpiTimingParityPanel />
               </TabsContent>
               <TabsContent value="scoring" className="mt-0 space-y-3">

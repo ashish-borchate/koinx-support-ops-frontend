@@ -131,7 +131,8 @@ type OverviewPayload = {
 };
 
 function deltaText(value: number | null, suffix = " pts") {
-  if (value == null || value === 0) return null;
+  if (value == null) return "—";
+  if (value === 0) return "—";
   const sign = value > 0 ? "+" : "";
   return `${sign}${formatNumber(value, 1)}${suffix}`;
 }

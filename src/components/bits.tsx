@@ -39,7 +39,8 @@ export function SourceBadge({ metric }: { metric?: Metric | null }) {
 }
 
 export function Delta({ value, good }: { value: number | null; good: "up" | "down" }) {
-  if (value == null || Math.abs(value) < 0.05) return <span className="text-xs text-muted-foreground">No change</span>;
+  if (value == null) return <span className="text-xs text-muted-foreground">—</span>;
+  if (Math.abs(value) < 0.05) return <span className="text-xs text-muted-foreground">—</span>;
   const favorable = good === "up" ? value > 0 : value < 0;
   const arrow = value > 0 ? "↑" : "↓";
   return (

@@ -41,6 +41,7 @@ import {
   formatDurationHours,
   formatNumber,
   formatWeek,
+  formatMonth,
   currentWeekStart,
   monthKey,
   recentWeeks,
@@ -188,6 +189,7 @@ type WeeklyTeamArtRecord = {
   weekStart: string;
   averageResponseHours: number;
   duration: { hours: number; minutes: number; seconds: number; milliseconds: number };
+  source?: "pdf" | "manual";
 };
 
 type KpiPayload = {
@@ -475,57 +477,79 @@ function totalChats(records: RecordRow[]) {
   return records.reduce((sum, row) => sum + (row.ticketsHandled.value ?? 0), 0);
 }
 
-function WeeklyTeamArtPill({
-  week,
+function TeamArtSourceTag({ source }: { source?: "pdf" | "manual" }) {
+  if (source === "manual") {
+    return (
+      <span className="rounded-full border border-violet-500/35 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-950 dark:text-violet-100">
+        Manual
+      </span>
+    );
+  }
+  if (source === "pdf") {
+    return (
+      <span className="rounded-full border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-950 dark:text-sky-100">
+        PDF
+      </span>
+    );
+  }
+  return null;
+}
+
+function TeamArtControl({
+  periodType,
+  periodKey,
+  periodLabel,
   record,
-  canEdit,
-  onNavigateWeek,
+  timingMetricsAvailable,
+  canAdminOverride,
+  onNavigatePeriod,
 }: {
-  week: string;
+  periodType: "weekly" | "monthly";
+  periodKey: string;
+  periodLabel: string;
   record: WeeklyTeamArtRecord | null | undefined;
-  canEdit: boolean;
-  onNavigateWeek?: (weekStart: string) => void;
+  timingMetricsAvailable: boolean;
+  canAdminOverride: boolean;
+  onNavigatePeriod?: (key: string) => void;
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [targetWeek, setTargetWeek] = useState(week);
+  const [targetPeriod, setTargetPeriod] = useState(periodKey);
   const [hours, setHours] = useState("");
   const durationRef = useRef<DurationComponents | null>(null);
 
-  const persisted = record != null;
-  const displayLabel = persisted
-    ? formatDurationHours(record!.averageResponseHours)
-    : "Not recorded";
+  const hasTeamArt = record != null && record.averageResponseHours > 0;
+  const showMissingFromPdf = timingMetricsAvailable && !hasTeamArt;
 
-  const weekArtQuery = useQuery({
-    queryKey: ["kpi-weekly-team-art", targetWeek],
+  const periodArtQuery = useQuery({
+    queryKey: ["kpi-weekly-team-art", targetPeriod],
     queryFn: () =>
       api<{ record: WeeklyTeamArtRecord | null }>(
-        `/api/kpi/weekly-team-art?week=${encodeURIComponent(targetWeek)}`,
+        `/api/kpi/weekly-team-art?week=${encodeURIComponent(targetPeriod)}`,
       ).then((r) => r.record),
     enabled: open,
     staleTime: 0,
   });
 
-  const savedHoursForTarget = weekArtQuery.data
-    ? String(weekArtQuery.data.averageResponseHours)
+  const savedHoursForTarget = periodArtQuery.data
+    ? String(periodArtQuery.data.averageResponseHours)
     : "";
 
   useEffect(() => {
     if (!open) return;
-    setTargetWeek(week);
-  }, [open, week]);
+    setTargetPeriod(periodKey);
+  }, [open, periodKey]);
 
   useEffect(() => {
-    if (!open || weekArtQuery.isFetching) return;
-    if (weekArtQuery.data) {
-      setHours(String(weekArtQuery.data.averageResponseHours));
-      durationRef.current = weekArtQuery.data.duration;
+    if (!open || periodArtQuery.isFetching) return;
+    if (periodArtQuery.data) {
+      setHours(String(periodArtQuery.data.averageResponseHours));
+      durationRef.current = periodArtQuery.data.duration;
     } else {
       setHours("");
       durationRef.current = null;
     }
-  }, [open, targetWeek, weekArtQuery.data, weekArtQuery.isFetching]);
+  }, [open, targetPeriod, periodArtQuery.data, periodArtQuery.isFetching]);
 
   const save = useMutation({
     mutationFn: () => {
@@ -541,17 +565,17 @@ function WeeklyTeamArtPill({
       }
       return api("/api/kpi/weekly-team-art", {
         method: "PUT",
-        body: JSON.stringify({ weekStart: targetWeek, duration }),
+        body: JSON.stringify({ weekStart: targetPeriod, duration }),
       });
     },
     onSuccess: () => {
+      const savedLabel =
+        periodType === "weekly" ? formatWeek(targetPeriod) : formatMonth(targetPeriod.slice(0, 7));
       toast.success(
-        weekArtQuery.data
-          ? `Team ART updated for ${formatWeek(targetWeek)}`
-          : `Team ART saved for ${formatWeek(targetWeek)}`,
+        periodArtQuery.data ? `Team ART updated for ${savedLabel}` : `Team ART saved for ${savedLabel}`,
       );
       setOpen(false);
-      if (targetWeek !== week) onNavigateWeek?.(targetWeek);
+      if (targetPeriod !== periodKey) onNavigatePeriod?.(targetPeriod);
       void client.invalidateQueries({ queryKey: ["kpi"] });
       void client.invalidateQueries({ queryKey: ["kpi-weekly-team-art"] });
       void client.invalidateQueries({ queryKey: ["management-overview"] });
@@ -565,81 +589,107 @@ function WeeklyTeamArtPill({
       ? Number.isFinite(parsedHours) && parsedHours > 0
       : Number.isFinite(parsedHours) && Math.abs(parsedHours - Number(savedHoursForTarget)) > 1e-9;
 
+  if (!hasTeamArt && !showMissingFromPdf) return null;
+
+  const periodSelect =
+    periodType === "weekly" ? (
+      <Select value={targetPeriod} onValueChange={setTargetPeriod} disabled={!canAdminOverride}>
+        <SelectTrigger className="h-9 w-full bg-card" aria-label="Reporting week for team ART">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {[...recentWeeks(16)].reverse().map((item) => (
+            <SelectItem key={item} value={item}>
+              {formatWeek(item)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    ) : (
+      <Input className="h-9 bg-card" value={periodLabel} readOnly disabled aria-readonly />
+    );
+
   return (
-  <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={cn(
-          "inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium shadow-sm transition-colors",
-          persisted
-            ? "border-border/60 bg-card text-foreground hover:bg-muted/40"
-            : "border-amber-500/40 bg-amber-500/10 text-amber-950 hover:bg-amber-500/15",
-        )}
-      >
-        Weekly ART · {displayLabel}
-      </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={cn("sm:max-w-md", HUB_MODAL_CLASS)}>
-          <DialogHeader>
-            <DialogTitle>Weekly team ART</DialogTitle>
-          </DialogHeader>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Copy Average Response Time from Freshdesk Analytics → Helpdesk Performance → Response Time. Select the
-            reporting week and relevant support group, and leave the Agent filter unselected.
-          </p>
-          <div className="space-y-1.5">
-            <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Reporting week
-            </Label>
-            <Select value={targetWeek} onValueChange={setTargetWeek} disabled={!canEdit}>
-              <SelectTrigger className="h-9 w-full bg-card" aria-label="Reporting week for team ART">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[...recentWeeks(16)].reverse().map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {formatWeek(item)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Team ART (h)</Label>
-            {open && !weekArtQuery.isFetching ? (
-              <KpiDurationField
-                key={targetWeek}
-                variant="inline"
-                label="Team average response time"
-                value={hours}
-                onChange={setHours}
-                onDurationChange={(parts) => {
-                  durationRef.current = parts;
-                }}
-                disabled={!canEdit}
-              />
-            ) : weekArtQuery.isFetching ? (
-              <p className="mt-2 text-xs text-muted-foreground">Loading saved value…</p>
+    <>
+      <span className="inline-flex h-9 max-w-full flex-wrap items-center gap-2 rounded-full border border-border/60 bg-card px-3 text-xs shadow-sm">
+        {hasTeamArt ? (
+          <>
+            <span className="font-medium tabular-nums">
+              Team ART · {formatDurationHours(record!.averageResponseHours)}
+            </span>
+            <TeamArtSourceTag source={record!.source} />
+            {canAdminOverride ? (
+              <button
+                type="button"
+                className="font-medium text-primary underline-offset-2 hover:underline"
+                onClick={() => setOpen(true)}
+              >
+                Edit
+              </button>
             ) : null}
-          </div>
-          {canEdit ? (
+          </>
+        ) : (
+          <>
+            <span className="font-medium text-amber-950 dark:text-amber-100">Team ART missing from PDF</span>
+            {canAdminOverride ? (
+              <button
+                type="button"
+                className="font-medium text-primary underline-offset-2 hover:underline"
+                onClick={() => setOpen(true)}
+              >
+                Enter manually
+              </button>
+            ) : null}
+          </>
+        )}
+      </span>
+      {canAdminOverride ? (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent className={cn("sm:max-w-md", HUB_MODAL_CLASS)}>
+            <DialogHeader>
+              <DialogTitle>Override team ART</DialogTitle>
+            </DialogHeader>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Admin override replaces PDF team ART for this period. Use the Team ART tile from Freshdesk when the PDF did
+              not parse correctly.
+            </p>
+            <div className="space-y-1.5">
+              <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {periodType === "weekly" ? "Reporting week" : "Reporting month"}
+              </Label>
+              {periodSelect}
+            </div>
+            <div>
+              <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Team ART</Label>
+              {open && !periodArtQuery.isFetching ? (
+                <KpiDurationField
+                  key={targetPeriod}
+                  variant="inline"
+                  label="Team average response time"
+                  value={hours}
+                  onChange={setHours}
+                  onDurationChange={(parts) => {
+                    durationRef.current = parts;
+                  }}
+                />
+              ) : periodArtQuery.isFetching ? (
+                <p className="mt-2 text-xs text-muted-foreground">Loading saved value…</p>
+              ) : null}
+            </div>
             <DialogFooter>
               <Button
                 type="button"
                 size="sm"
                 className="h-8"
-                disabled={
-                  save.isPending || !dirty || !Number.isFinite(parsedHours) || parsedHours <= 0
-                }
+                disabled={save.isPending || !dirty || !Number.isFinite(parsedHours) || parsedHours <= 0}
                 onClick={() => save.mutate()}
               >
-                Save team ART
+                Save override
               </Button>
             </DialogFooter>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </>
   );
 }
@@ -905,12 +955,15 @@ export function KpiPage() {
           </SelectContent>
         </Select>
       ) : null}
-      {periodType === "weekly" && canViewTeamAggregate && periodSynced && query.data ? (
-        <WeeklyTeamArtPill
-          week={week}
+      {canViewTeamAggregate && periodSynced && query.data ? (
+        <TeamArtControl
+          periodType={periodType}
+          periodKey={periodType === "weekly" ? week : query.data.periodStart ?? `${month}-01`}
+          periodLabel={periodType === "weekly" ? formatWeek(week) : formatMonth(month)}
           record={query.data.weeklyTeamArt}
-          canEdit={canMutate("kpi.edit")}
-          onNavigateWeek={setWeek}
+          timingMetricsAvailable={query.data.timingMetricsAvailable !== false}
+          canAdminOverride={effective?.roleKey === "admin"}
+          onNavigatePeriod={periodType === "weekly" ? setWeek : undefined}
         />
       ) : null}
       {query.data?.partial ? (

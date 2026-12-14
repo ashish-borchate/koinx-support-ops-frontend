@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,12 +31,27 @@ type Props = {
   /** When true, duration dialog stacks above a parent modal (Agent KPI entry). */
   nestedInDialog?: boolean;
   compact?: boolean;
+  /** Inline editor (no nested dialog). Use inside popovers or small panels. */
+  variant?: "modal" | "inline";
 };
 
 function parseFieldInt(raw: string, fallback = 0) {
   if (raw.trim() === "") return fallback;
   const n = Number(raw);
   return Number.isInteger(n) ? n : NaN;
+}
+
+function draftFieldsFromHoursValue(value: string): Record<keyof DurationComponents, string> {
+  const base =
+    value.trim() !== "" && !Number.isNaN(Number(value))
+      ? hoursToDurationComponents(Number(value))
+      : emptyDurationComponents();
+  return {
+    hours: String(base.hours),
+    minutes: String(base.minutes),
+    seconds: String(base.seconds),
+    milliseconds: String(base.milliseconds),
+  };
 }
 
 function componentsFromFields(fields: Record<keyof DurationComponents, string>): DurationComponents | { error: string } {
@@ -54,6 +69,82 @@ function componentsFromFields(fields: Record<keyof DurationComponents, string>):
   return parts;
 }
 
+function DurationEditorBody({
+  pasteId,
+  draft,
+  setDraft,
+  paste,
+  setPaste,
+  pasteError,
+  setPasteError,
+  modalError,
+  setModalError,
+  previewHours,
+  applyPaste,
+}: {
+  pasteId: string;
+  draft: Record<keyof DurationComponents, string>;
+  setDraft: Dispatch<SetStateAction<Record<keyof DurationComponents, string>>>;
+  paste: string;
+  setPaste: Dispatch<SetStateAction<string>>;
+  pasteError: string;
+  setPasteError: Dispatch<SetStateAction<string>>;
+  modalError: string;
+  setModalError: Dispatch<SetStateAction<string>>;
+  previewHours: number | null;
+  applyPaste: () => void;
+}) {
+  return (
+  <>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {(["hours", "minutes", "seconds", "milliseconds"] as const).map((key) => (
+          <div key={key} className="space-y-1">
+            <Label htmlFor={`${pasteId}-${key}`} className="text-xs capitalize">
+              {key === "milliseconds" ? "Ms" : key}
+            </Label>
+            <Input
+              id={`${pasteId}-${key}`}
+              inputMode="numeric"
+              className="h-9"
+              value={draft[key]}
+              onChange={(e) => {
+                setDraft((prev) => ({ ...prev, [key]: e.target.value.replace(/[^\d]/g, "") }));
+                setModalError("");
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Preview:{" "}
+        <span className="font-medium tabular-nums text-foreground">
+          {previewHours == null ? "—" : `${formatStoredHoursDisplay(previewHours)} h`}
+        </span>
+      </p>
+      <div className="space-y-1.5 rounded-md border border-border/60 bg-muted/20 p-3">
+        <Label htmlFor={`${pasteId}-paste`} className="text-xs">Paste from Freshdesk (optional)</Label>
+        <div className="flex gap-2">
+          <Input
+            id={`${pasteId}-paste`}
+            className="h-9 flex-1"
+            placeholder="1h 43m 22s 130ms"
+            value={paste}
+            onChange={(e) => {
+              setPaste(e.target.value);
+              setPasteError("");
+            }}
+          />
+          <Button type="button" size="sm" variant="secondary" className="h-9 shrink-0" onClick={applyPaste}>
+            Parse
+          </Button>
+        </div>
+        {pasteError ? <p className="text-xs text-destructive">{pasteError}</p> : null}
+      </div>
+      {modalError ? <p className="text-sm text-destructive">{modalError}</p> : null}
+  </>
+  );
+}
+
 export function KpiDurationField({
   label,
   value,
@@ -62,14 +153,12 @@ export function KpiDurationField({
   disabled,
   nestedInDialog = false,
   compact = false,
+  variant = "modal",
 }: Props) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Record<keyof DurationComponents, string>>({
-    hours: "0",
-    minutes: "0",
-    seconds: "0",
-    milliseconds: "0",
-  });
+  const [draft, setDraft] = useState<Record<keyof DurationComponents, string>>(() =>
+    variant === "inline" ? draftFieldsFromHoursValue(value) : draftFieldsFromHoursValue(""),
+  );
   const [paste, setPaste] = useState("");
   const [pasteError, setPasteError] = useState("");
   const [modalError, setModalError] = useState("");
@@ -139,10 +228,46 @@ export function KpiDurationField({
   }
 
   useEffect(() => {
+    if (variant === "inline") return;
     if (!open) return;
     const first = document.getElementById(`${pasteId}-hours`);
     first?.focus();
-  }, [open, pasteId]);
+  }, [open, pasteId, variant]);
+
+  useEffect(() => {
+    if (variant !== "inline" || disabled) return;
+    const parsed = componentsFromFields(draft);
+    if ("error" in parsed) return;
+    const hours = durationComponentsToHours(parsed);
+    if (hours === 0 && value.trim() === "") return;
+    const next = String(hours);
+    if (next === value.trim()) return;
+    onChange(next);
+  }, [draft, variant, disabled, onChange, value]);
+
+  const editor = (
+    <DurationEditorBody
+      pasteId={pasteId}
+      draft={draft}
+      setDraft={setDraft}
+      paste={paste}
+      setPaste={setPaste}
+      pasteError={pasteError}
+      setPasteError={setPasteError}
+      modalError={modalError}
+      setModalError={setModalError}
+      previewHours={previewHours}
+      applyPaste={applyPaste}
+    />
+  );
+
+  if (variant === "inline") {
+    return (
+      <div className={cn("space-y-3", className)} role="group" aria-label={label}>
+        {editor}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -171,51 +296,7 @@ export function KpiDurationField({
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(["hours", "minutes", "seconds", "milliseconds"] as const).map((key) => (
-              <div key={key} className="space-y-1">
-                <Label htmlFor={`${pasteId}-${key}`} className="text-xs capitalize">
-                  {key === "milliseconds" ? "Ms" : key}
-                </Label>
-                <Input
-                  id={`${pasteId}-${key}`}
-                  inputMode="numeric"
-                  className="h-9"
-                  value={draft[key]}
-                  onChange={(e) => {
-                    setDraft((prev) => ({ ...prev, [key]: e.target.value.replace(/[^\d]/g, "") }));
-                    setModalError("");
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Preview:{" "}
-            <span className="font-medium tabular-nums text-foreground">
-              {previewHours == null ? "—" : `${formatStoredHoursDisplay(previewHours)} h`}
-            </span>
-          </p>
-          <div className="space-y-1.5 rounded-md border border-border/60 bg-muted/20 p-3">
-            <Label htmlFor={`${pasteId}-paste`} className="text-xs">Paste from Freshdesk (optional)</Label>
-            <div className="flex gap-2">
-              <Input
-                id={`${pasteId}-paste`}
-                className="h-9 flex-1"
-                placeholder="1h 43m 22s 130ms"
-                value={paste}
-                onChange={(e) => {
-                  setPaste(e.target.value);
-                  setPasteError("");
-                }}
-              />
-              <Button type="button" size="sm" variant="secondary" className="h-9 shrink-0" onClick={applyPaste}>
-                Parse
-              </Button>
-            </div>
-            {pasteError ? <p className="text-xs text-destructive">{pasteError}</p> : null}
-          </div>
-          {modalError ? <p className="text-sm text-destructive">{modalError}</p> : null}
+          {editor}
           <DialogFooter className="gap-2 sm:gap-0">
             <Button type="button" variant="outline" onClick={cancel}>Cancel</Button>
             <Button type="button" onClick={save}>Save</Button>

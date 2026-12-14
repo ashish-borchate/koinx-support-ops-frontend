@@ -21,7 +21,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { IstDatePicker } from "@/components/ui/ist-date-picker";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -489,14 +488,11 @@ function WeeklyTeamArtPill({
     ? formatDurationHours(record!.averageResponseHours)
     : "Not recorded";
 
-  useEffect(() => {
-    if (open) setHours(savedHours);
-  }, [open, savedHours, week]);
-
   const save = useMutation({
     mutationFn: () => {
-      if (hours.trim() === "" || Number.isNaN(Number(hours))) {
-        throw new Error("Enter team average response time.");
+      const numericHours = Number(hours);
+      if (hours.trim() === "" || Number.isNaN(numericHours) || numericHours <= 0) {
+        throw new Error("Enter team average response time from Freshdesk.");
       }
       const duration = hoursToDurationComponents(Number(hours));
       return api("/api/kpi/weekly-team-art", {
@@ -516,51 +512,61 @@ function WeeklyTeamArtPill({
   const dirty = hours.trim() !== savedHours.trim();
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            "inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium shadow-sm transition-colors",
-            persisted
-              ? "border-border/60 bg-card text-foreground hover:bg-muted/40"
-              : "border-amber-500/40 bg-amber-500/10 text-amber-950 hover:bg-amber-500/15",
-          )}
-        >
-          Weekly ART · {displayLabel}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-80 space-y-3 p-4" align="start">
-        <div className="space-y-1">
-          <p className="text-sm font-semibold">Weekly team ART</p>
+  <>
+      <button
+        type="button"
+        onClick={() => {
+          setHours(savedHours);
+          setOpen(true);
+        }}
+        className={cn(
+          "inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium shadow-sm transition-colors",
+          persisted
+            ? "border-border/60 bg-card text-foreground hover:bg-muted/40"
+            : "border-amber-500/40 bg-amber-500/10 text-amber-950 hover:bg-amber-500/15",
+        )}
+      >
+        Weekly ART · {displayLabel}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className={cn("sm:max-w-md", HUB_MODAL_CLASS)}>
+          <DialogHeader>
+            <DialogTitle>Weekly team ART</DialogTitle>
+          </DialogHeader>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Copy Average Response Time from Freshdesk Analytics → Helpdesk Performance → Response Time. Select the
             reporting week and relevant support group, and leave the Agent filter unselected.
           </p>
-        </div>
-        <input type="hidden" aria-hidden value={week} />
-        <div>
-          <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Team ART (h)</Label>
-          <KpiDurationField
-            label="Team average response time"
-            value={hours}
-            onChange={setHours}
-            disabled={!canEdit}
-          />
-        </div>
-        {canEdit ? (
-          <Button
-            type="button"
-            size="sm"
-            className="h-8 w-full"
-            disabled={save.isPending || hours.trim() === "" || (persisted && !dirty)}
-            onClick={() => save.mutate()}
-          >
-            Save
-          </Button>
-        ) : null}
-      </PopoverContent>
-    </Popover>
+          <input type="hidden" aria-hidden value={week} />
+          <div>
+            <Label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Team ART (h)</Label>
+            {open ? (
+              <KpiDurationField
+                key={week}
+                variant="inline"
+                label="Team average response time"
+                value={hours}
+                onChange={setHours}
+                disabled={!canEdit}
+              />
+            ) : null}
+          </div>
+          {canEdit ? (
+            <DialogFooter>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8"
+                disabled={save.isPending || hours.trim() === "" || (persisted && !dirty)}
+                onClick={() => save.mutate()}
+              >
+                Save team ART
+              </Button>
+            </DialogFooter>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

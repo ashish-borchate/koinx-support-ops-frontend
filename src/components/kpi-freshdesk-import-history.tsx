@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -106,11 +106,39 @@ export function KpiFreshdeskImportHistoryList({
   imports,
   isLoading,
   onView,
+  canEdit,
 }: {
   imports: ImportHistoryEntry[];
   isLoading: boolean;
   onView: (importId: string) => void;
+  canEdit?: boolean;
 }) {
+  const client = useQueryClient();
+  const reapplyMutation = useMutation({
+    mutationFn: (importId: string) =>
+      api<{
+        success?: boolean;
+        partial?: boolean;
+        failed?: boolean;
+        summary?: { successCount?: number };
+        failures?: unknown[];
+      }>(`/api/kpi/import/${importId}/reapply`, { method: "POST", body: JSON.stringify({}) }),
+    onSuccess: (data) => {
+      const n = data.summary?.successCount ?? 0;
+      if (data.failed) {
+        toast.error("Re-apply failed — no agent rows were updated.");
+      } else if (data.partial) {
+        toast.warning(`Re-apply partial — ${n} agent(s) updated. Check mappings and retry.`);
+      } else {
+        toast.success(`Re-applied — ${n} agent row(s) updated.`);
+      }
+      void client.invalidateQueries({ queryKey: ["kpi-imports"] });
+      void client.invalidateQueries({ queryKey: ["kpi"] });
+      void client.invalidateQueries({ queryKey: ["kpi-import-detail"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Re-apply failed."),
+  });
+
   async function handleDownload(entry: ImportHistoryEntry) {
     try {
       await download(`/api/kpi/import/${entry.id}/file`, entry.originalFilename);
@@ -163,6 +191,11 @@ export function KpiFreshdeskImportHistoryList({
           {item.wasReplaced ? (
             <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Superseded by a newer import for this period.</p>
           ) : null}
+          {item.needsReapply ? (
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+              Import marked complete but 0 agent rows were saved. Re-apply to push PDF metrics.
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => onView(item.id)}>
               View report
@@ -170,6 +203,18 @@ export function KpiFreshdeskImportHistoryList({
             <Button type="button" variant="secondary" size="sm" className="h-8" onClick={() => void handleDownload(item)}>
               Download PDF
             </Button>
+            {canEdit && item.canReapply && !item.wasReplaced ? (
+              <Button
+                type="button"
+                variant={item.needsReapply ? "default" : "outline"}
+                size="sm"
+                className="h-8"
+                disabled={reapplyMutation.isPending}
+                onClick={() => reapplyMutation.mutate(item.id)}
+              >
+                Re-apply
+              </Button>
+            ) : null}
           </div>
         </li>
       ))}

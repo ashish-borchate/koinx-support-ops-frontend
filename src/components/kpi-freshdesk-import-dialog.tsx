@@ -48,6 +48,7 @@ type ParseResponse = {
   };
   duplicate?: boolean;
   exactDuplicate?: boolean;
+  reapplyRecommended?: boolean;
   previousAppliedImport?: ImportSummary | null;
 };
 
@@ -112,8 +113,13 @@ export function KpiFreshdeskImportDialog({
       setStep("preview");
       setConfirmReplace(false);
       syncPreviewState(data);
-      if (data.exactDuplicate) toast.message("This exact PDF was already uploaded.");
-      else toast.success("PDF parsed — review before applying.");
+      if (data.reapplyRecommended) {
+        toast.warning("This PDF was applied before but saved 0 agent rows. Review mappings and Apply, or use Re-apply in History.");
+      } else if (data.exactDuplicate) {
+        toast.message("This exact PDF was already uploaded.");
+      } else {
+        toast.success("PDF parsed — review before applying.");
+      }
     },
     onError: (e) => toast.error(e.message),
   });
@@ -168,6 +174,7 @@ export function KpiFreshdeskImportDialog({
         body: JSON.stringify({
           previewToken: mappingResult.import.previewToken,
           confirmReplace,
+          forceReapply: parseResult.import.status === "applied",
         }),
       });
     },
@@ -390,6 +397,7 @@ export function KpiFreshdeskImportDialog({
               imports={historyQuery.data?.imports ?? []}
               isLoading={historyQuery.isLoading}
               onView={(id) => setHistoryViewId(id)}
+              canEdit
             />
           </TabsContent>
         </Tabs>

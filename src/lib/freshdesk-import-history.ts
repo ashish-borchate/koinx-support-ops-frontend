@@ -17,6 +17,8 @@ export type ImportHistoryEntry = {
   selectedAgentCount: number;
   appliedByName: string | null;
   wasReplaced: boolean;
+  canReapply?: boolean;
+  needsReapply?: boolean;
 };
 
 export function formatImportHistoryStatus(status: ImportHistoryStatus): string {

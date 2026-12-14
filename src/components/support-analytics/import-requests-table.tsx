@@ -24,6 +24,7 @@ const STAGE_LABELS: Record<string, string> = {
   failed: "Failed",
   unauthorized: "Unauthorized",
   timed_out: "Timed out",
+  superseded: "Superseded",
 };
 
 function statusLabel(job: SaExportJob): string {
@@ -39,6 +40,9 @@ function ticketsImported(job: SaExportJob): string {
 
 function rowTone(job: SaExportJob): string {
   if (isExportJobActive(job)) return "bg-amber-500/10";
+  if (job.hubStatus === "superseded" || job.lifecycle?.processingStage === "superseded") {
+    return "bg-muted/30";
+  }
   if (job.retryable || job.hubStatus === "failed" || job.lifecycle?.processingStage === "failed") {
     return "bg-destructive/5";
   }
@@ -107,7 +111,7 @@ export function ImportRequestsTable({
                   <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setDetail(job)}>
                     Details
                   </Button>
-                  {canManage && job.retryable ? (
+                  {canManage && job.retryable && job.hubStatus !== "superseded" ? (
                     <Button
                       type="button"
                       variant="outline"

@@ -232,6 +232,7 @@ type KpiPayload = {
   timingSource?: "pdf" | "export_approx" | "none";
   timingApproxUpdatedAt?: string | null;
   timingExportDelayed?: boolean;
+  kpiPdfApplied?: boolean;
 };
 
 const TIMING_SUMMARY_METRIC_IDS = new Set(["frt", "avgResponse", "resolution"]);
@@ -351,6 +352,8 @@ function buildSummaryMetrics(
     teamOverview: boolean;
     qaTeamReviewCount: number;
     qaTeamAgentCount: number;
+    timingSource?: KpiPayload["timingSource"];
+    kpiPdfApplied?: boolean;
   },
 ): SummaryMetric[] {
   const frt = record ? metricValue(record.firstResponseHours) : metricValue(team?.firstResponseHours);
@@ -386,10 +389,10 @@ function buildSummaryMetrics(
       label: "Average Response Time",
       value:
         teamOverview && art == null
-          ? "Not recorded"
-          : teamOverview && art != null
-            ? formatKpiDuration(art)
-            : formatKpiDuration(art),
+          ? options?.timingSource === "export_approx" || !options?.kpiPdfApplied
+            ? "No data"
+            : "Not recorded"
+          : formatKpiDuration(art),
       target: summaryTargetLabel(scoringConfig, "avgResponse"),
       tone: teamOverview && art == null ? "neutral" : toneFor("avgResponse", art, "lte"),
       weightLine: "",
@@ -518,6 +521,7 @@ function TeamArtControl({
   periodLabel,
   record,
   timingMetricsAvailable,
+  kpiPdfApplied,
   canAdminOverride,
   onNavigatePeriod,
   kpiQueryKey,
@@ -527,6 +531,7 @@ function TeamArtControl({
   periodLabel: string;
   record: WeeklyTeamArtRecord | null | undefined;
   timingMetricsAvailable: boolean;
+  kpiPdfApplied?: boolean;
   canAdminOverride: boolean;
   onNavigatePeriod?: (key: string) => void;
   kpiQueryKey: readonly ["kpi", "weekly" | "monthly", string, string];
@@ -538,7 +543,7 @@ function TeamArtControl({
   const durationRef = useRef<DurationComponents | null>(null);
 
   const hasTeamArt = record != null && record.averageResponseHours > 0;
-  const showMissingFromPdf = timingMetricsAvailable && !hasTeamArt;
+  const showMissingFromPdf = Boolean(kpiPdfApplied) && timingMetricsAvailable && !hasTeamArt;
 
   const periodArtQuery = useQuery({
     queryKey: ["kpi-weekly-team-art", targetPeriod],
@@ -873,6 +878,8 @@ export function KpiPage() {
         teamOverview: useTeam,
         qaTeamReviewCount: query.data.qaReviewCount ?? 0,
         qaTeamAgentCount: query.data.qaTeamAgentCount ?? 0,
+        timingSource: query.data.timingSource,
+        kpiPdfApplied: query.data.kpiPdfApplied,
       },
     );
     if (query.data.timingMetricsAvailable !== false) return all;
@@ -959,7 +966,7 @@ export function KpiPage() {
       const record = agentFilter !== "all" ? data.records.find((r) => r.agentId === agentFilter) : null;
       const team = data.teamSummary;
       const push = (id: (typeof ids)[number], value: number | null) => {
-        out[id]!.push(value != null && Number.isFinite(value) ? value : 0);
+        out[id]!.push(value != null && Number.isFinite(value) ? value : Number.NaN);
       };
       if (agentFilter === "all") {
         push("frt", team?.firstResponseHours?.value ?? null);
@@ -992,8 +999,10 @@ export function KpiPage() {
         delta[id] = null;
         continue;
       }
-      const cur = series[series.length - 1]!;
-      const prev = series[series.length - 2]!;
+      const curRaw = series[series.length - 1]!;
+      const prevRaw = series[series.length - 2]!;
+      const cur = Number.isFinite(curRaw) ? curRaw : null;
+      const prev = Number.isFinite(prevRaw) ? prevRaw : null;
       delta[id] = kpiWeekOverWeekPercentDelta(cur, prev);
     }
     return delta;
@@ -1037,6 +1046,7 @@ export function KpiPage() {
           periodLabel={periodType === "weekly" ? formatWeek(week) : formatMonth(month)}
           record={query.data.weeklyTeamArt}
           timingMetricsAvailable={query.data.timingMetricsAvailable !== false}
+          kpiPdfApplied={query.data.kpiPdfApplied}
           canAdminOverride={effective?.roleKey === "admin"}
           onNavigatePeriod={periodType === "weekly" ? setWeek : undefined}
           kpiQueryKey={["kpi", periodType, week, month]}
@@ -1168,7 +1178,10 @@ export function KpiPage() {
                   tone={summaryToneToStat(metric.tone)}
                   progress={progress}
                   deltaPill={deltaPill}
-                  sparkline={series && series.length > 1 ? series : undefined}
+                  sparkline={(() => {
+                    const pts = series?.filter((n) => Number.isFinite(n)) ?? [];
+                    return pts.length > 1 ? pts : undefined;
+                  })()}
                   onClick={() => openMetricBreakdown(metric.id)}
                 />
               );

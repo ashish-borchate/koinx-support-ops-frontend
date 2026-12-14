@@ -41,6 +41,7 @@ import {
   formatDurationHours,
   formatNumber,
   formatWeek,
+  formatWhen,
   formatMonth,
   currentWeekStart,
   monthKey,
@@ -54,6 +55,11 @@ import { KpiFreshdeskImportDialog } from "@/components/kpi-freshdesk-import-dial
 import { KpiDurationField } from "@/components/kpi-duration-field";
 import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
 import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
+import {
+  isKpiTimingApprox,
+  KpiTimingApproxBadge,
+  KPI_TIMING_APPROX_METRIC_IDS,
+} from "@/components/kpi/kpi-timing-approx-badge";
 import {
   durationComponentsToHours,
   type DurationComponents,
@@ -215,6 +221,9 @@ type KpiPayload = {
   kpiTimingNote?: string;
   timingMetricsAvailable?: boolean;
   timingPendingMessage?: string | null;
+  timingSource?: "pdf" | "export_approx" | "none";
+  timingApproxUpdatedAt?: string | null;
+  timingExportDelayed?: boolean;
 };
 
 const TIMING_SUMMARY_METRIC_IDS = new Set(["frt", "avgResponse", "resolution"]);
@@ -1042,6 +1051,8 @@ export function KpiPage() {
 
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
             {summaryMetrics.map((metric) => {
+              const showApproxBadge =
+                isKpiTimingApprox(query.data) && KPI_TIMING_APPROX_METRIC_IDS.has(metric.id);
               const delta = sparkDeltaByMetric[metric.id];
               const deltaPill =
                 periodType === "weekly" && delta != null && Number.isFinite(delta) ? (
@@ -1061,7 +1072,21 @@ export function KpiPage() {
               return (
                 <StatTile
                   key={metric.id}
-                  label={metric.label}
+                  label={
+                    showApproxBadge ? (
+                      <span className="inline-flex flex-wrap items-center gap-1">
+                        {metric.label}
+                        <KpiTimingApproxBadge
+                          periodType={periodType}
+                          timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}
+                          timingExportDelayed={query.data.timingExportDelayed}
+                          size="sm"
+                        />
+                      </span>
+                    ) : (
+                      metric.label
+                    )
+                  }
                   value={metric.value}
                   target={metric.target}
                   weightChip={metric.weightLine.replace(/^Weight\s/, "Wt ")}
@@ -1108,6 +1133,10 @@ export function KpiPage() {
                   scoringConfig={query.data.scoringConfig}
                   workloadLabel={workloadLabel}
                   timingMetricsAvailable={query.data.timingMetricsAvailable}
+                  timingApprox={isKpiTimingApprox(query.data)}
+                  timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}
+                  timingExportDelayed={query.data.timingExportDelayed}
+                  periodType={periodType}
                   onRowClick={(row) => setDrawerRow(row)}
                 />
               )}
@@ -1133,6 +1162,10 @@ export function KpiPage() {
                 qa={query.data.qaByAgent[agentFilter]}
                 timingMetricsAvailable={query.data.timingMetricsAvailable}
                 timingPendingMessage={query.data.timingPendingMessage}
+                timingSource={query.data.timingSource}
+                timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}
+                timingExportDelayed={query.data.timingExportDelayed}
+                periodType={periodType}
                 title={
                   agentFilter === effective?.id
                     ? "Your performance"
@@ -1160,6 +1193,10 @@ export function KpiPage() {
         qaScore={drawerRow ? query.data?.qaByAgent[drawerRow.agentId] ?? null : null}
         timingMetricsAvailable={query.data?.timingMetricsAvailable}
         timingPendingMessage={query.data?.timingPendingMessage}
+        timingApprox={query.data ? isKpiTimingApprox(query.data) : false}
+        timingApproxUpdatedAt={query.data?.timingApproxUpdatedAt}
+        timingExportDelayed={query.data?.timingExportDelayed}
+        periodType={periodType}
         open={Boolean(drawerRow)}
         onOpenChange={(o) => !o && setDrawerRow(null)}
       />
@@ -1184,6 +1221,10 @@ function OwnPerformanceSection({
   title,
   timingMetricsAvailable,
   timingPendingMessage,
+  timingSource,
+  timingApproxUpdatedAt,
+  timingExportDelayed,
+  periodType,
 }: {
   row?: KpiDisplayRow;
   scoringConfig: KpiScoringConfig;
@@ -1191,6 +1232,10 @@ function OwnPerformanceSection({
   title: string;
   timingMetricsAvailable?: boolean;
   timingPendingMessage?: string | null;
+  timingSource?: KpiPayload["timingSource"];
+  timingApproxUpdatedAt?: string | null;
+  timingExportDelayed?: boolean;
+  periodType: "weekly" | "monthly";
 }) {
   if (!row) {
     return <p className="text-sm text-muted-foreground">No KPI data for this period yet.</p>;
@@ -1204,6 +1249,10 @@ function OwnPerformanceSection({
         scoringConfig={scoringConfig}
         qaScore={qa ?? null}
         timingMetricsAvailable={timingMetricsAvailable}
+        timingApprox={timingSource === "export_approx"}
+        timingApproxUpdatedAt={timingApproxUpdatedAt}
+        timingExportDelayed={timingExportDelayed}
+        periodType={periodType}
         className="rounded-lg border border-border/60 bg-card px-3 py-3 shadow-[var(--shadow-card)]"
       />
     </section>
@@ -1215,6 +1264,10 @@ function AgentBreakdown({
   scoringConfig,
   qaScore,
   timingMetricsAvailable = true,
+  timingApprox = false,
+  timingApproxUpdatedAt,
+  timingExportDelayed = false,
+  periodType = "weekly",
   canAddKpi,
   onAddKpi,
   className,
@@ -1223,6 +1276,10 @@ function AgentBreakdown({
   scoringConfig: KpiScoringConfig;
   qaScore: number | null;
   timingMetricsAvailable?: boolean;
+  timingApprox?: boolean;
+  timingApproxUpdatedAt?: string | null;
+  timingExportDelayed?: boolean;
+  periodType?: "weekly" | "monthly";
   canAddKpi?: boolean;
   onAddKpi?: () => void;
   className?: string;
@@ -1297,8 +1354,16 @@ function AgentBreakdown({
       {surveyLine ? <p className="mt-1 text-[11px] text-muted-foreground">{surveyLine}</p> : null}
       <MetricBreakdownCardGrid items={cards} className="mt-2" />
       {showTiming && row.scorecard?.compositeScore != null ? (
-        <p className="mt-3 text-xs text-muted-foreground">
+        <p className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           Overall KPI: <span className="font-medium text-foreground">{row.scorecard.compositeDisplay}</span>
+          {timingApprox ? (
+            <KpiTimingApproxBadge
+              periodType={periodType}
+              timingApproxUpdatedAt={timingApproxUpdatedAt}
+              timingExportDelayed={timingExportDelayed}
+              size="sm"
+            />
+          ) : null}
         </p>
       ) : null}
     </div>
@@ -1441,6 +1506,171 @@ function KpiDurationTargetField({
       {unit === "minutes" && hoursValue !== "" && Number.isFinite(hoursNum) ? (
         <p className="text-[10px] tabular-nums text-muted-foreground">Stored as {hoursNum} h for scoring</p>
       ) : null}
+    </div>
+  );
+}
+
+type KpiTimingParityEntry = {
+  agentId: string | null;
+  agentName: string;
+  approxFrtHours: number | null;
+  pdfFrtHours: number | null;
+  approxResolutionHours: number | null;
+  pdfResolutionHours: number | null;
+  approxArtHours: number | null;
+  pdfArtHours: number | null;
+};
+
+function KpiExportHealthPanel() {
+  const client = useQueryClient();
+  const healthQuery = useQuery({
+    queryKey: ["kpi-export-health"],
+    queryFn: () =>
+      api<{
+        runs: Array<{
+          id: string;
+          startedAt: string | null;
+          finishedAt: string | null;
+          status: string;
+          attempt: string;
+          ticketsImported: number;
+          partsDownloaded: number;
+          partsExpected: number;
+          errorMessage: string;
+        }>;
+        lastSuccessfulFinishedAt: string | null;
+        exportDelayed: boolean;
+      }>("/api/kpi/export-health"),
+  });
+  const rerun = useMutation({
+    mutationFn: () => api("/api/kpi/export-health/rerun", { method: "POST" }),
+    onSuccess: () => {
+      toast.success("Export re-run started");
+      void client.invalidateQueries({ queryKey: ["kpi-export-health"] });
+      void client.invalidateQueries({ queryKey: ["kpi"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  if (healthQuery.isLoading) return <LoadingBlock />;
+  const runs = healthQuery.data?.runs ?? [];
+
+  return (
+    <div className="space-y-2 border-t border-border/60 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-foreground">Export health</p>
+        <Button type="button" size="sm" variant="outline" disabled={rerun.isPending} onClick={() => rerun.mutate()}>
+          Re-run export now
+        </Button>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Daily Freshdesk account export (≈06:00 IST). Last success:{" "}
+        {healthQuery.data?.lastSuccessfulFinishedAt ? formatWhen(healthQuery.data.lastSuccessfulFinishedAt) : "never"}
+        {healthQuery.data?.exportDelayed ? " · delayed" : ""}
+      </p>
+      <div className="max-h-52 overflow-auto rounded-md border border-border/60">
+        <table className="w-full text-[11px]">
+          <thead className="sticky top-0 bg-muted/80 text-left text-muted-foreground">
+            <tr>
+              <th className="px-2 py-1.5 font-medium">Started</th>
+              <th className="px-2 py-1.5 font-medium">Status</th>
+              <th className="px-2 py-1.5 font-medium text-right">Tickets</th>
+              <th className="px-2 py-1.5 font-medium text-right">Parts</th>
+              <th className="px-2 py-1.5 font-medium">Error</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((r) => (
+              <tr key={r.id} className="border-t border-border/40">
+                <td className="px-2 py-1 whitespace-nowrap">{r.startedAt ? formatWhen(r.startedAt) : "—"}</td>
+                <td className="px-2 py-1 capitalize">
+                  {r.status}
+                  {r.attempt !== "primary" ? ` (${r.attempt.replace("retry_", "")})` : ""}
+                </td>
+                <td className="px-2 py-1 text-right tabular-nums">{formatNumber(r.ticketsImported, 0)}</td>
+                <td className="px-2 py-1 text-right tabular-nums">
+                  {r.partsDownloaded}/{r.partsExpected || "—"}
+                </td>
+                <td className="max-w-[12rem] truncate px-2 py-1 text-muted-foreground" title={r.errorMessage}>
+                  {r.errorMessage || "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function KpiTimingParityPanel() {
+  const parityQuery = useQuery({
+    queryKey: ["kpi-timing-parity"],
+    queryFn: () =>
+      api<{
+        logs: Array<{
+          weekStart: string;
+          periodStart: string;
+          periodEnd: string;
+          entries: KpiTimingParityEntry[];
+          teamGapFlagged?: boolean;
+        }>;
+      }>("/api/kpi/timing-parity?limit=8"),
+  });
+  const log = parityQuery.data?.logs[0];
+  if (parityQuery.isLoading) return <LoadingBlock />;
+  if (parityQuery.isError) {
+    return <p className="text-xs text-muted-foreground">Timing parity log unavailable.</p>;
+  }
+  if (!log?.entries?.length) {
+    return (
+      <div className="rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
+        No closed-week parity snapshots yet. A row is stored when an official weekly KPI PDF is applied.
+      </div>
+    );
+  }
+  const fmt = (h: number | null) => (h == null ? "—" : formatDurationHours(h));
+  const delta = (a: number | null, b: number | null) =>
+    a != null && b != null ? `${(a - b >= 0 ? "+" : "")}${formatDurationHours(a - b)}` : "—";
+  return (
+    <div className="space-y-2 border-t border-border/60 pt-4">
+      <p className="text-xs font-semibold text-foreground">Export vs PDF timing parity</p>
+      <p className="text-[11px] text-muted-foreground">
+        Latest closed week with PDF: {formatWeek(log.weekStart)}. Δ = approx − PDF (hours).
+        {log.teamGapFlagged ? (
+          <span className="ml-1 font-medium text-amber-800 dark:text-amber-200">
+            Team timing gap &gt;10% on at least one metric.
+          </span>
+        ) : null}
+      </p>
+      <div className="max-h-48 overflow-auto rounded-md border border-border/60">
+        <table className="w-full text-[11px]">
+          <thead className="sticky top-0 bg-muted/80 text-left text-muted-foreground">
+            <tr>
+              <th className="px-2 py-1.5 font-medium">Agent</th>
+              <th className="px-2 py-1.5 font-medium text-right">FRT Δ</th>
+              <th className="px-2 py-1.5 font-medium text-right">ART Δ</th>
+              <th className="px-2 py-1.5 font-medium text-right">Res. Δ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {log.entries.map((e) => (
+              <tr key={e.agentId ?? "team"} className="border-t border-border/40">
+                <td className="px-2 py-1 font-medium">{e.agentName}</td>
+                <td className="px-2 py-1 text-right tabular-nums" title={`${fmt(e.approxFrtHours)} vs ${fmt(e.pdfFrtHours)}`}>
+                  {delta(e.approxFrtHours, e.pdfFrtHours)}
+                </td>
+                <td className="px-2 py-1 text-right tabular-nums" title={`${fmt(e.approxArtHours)} vs ${fmt(e.pdfArtHours)}`}>
+                  {delta(e.approxArtHours, e.pdfArtHours)}
+                </td>
+                <td className="px-2 py-1 text-right tabular-nums" title={`${fmt(e.approxResolutionHours)} vs ${fmt(e.pdfResolutionHours)}`}>
+                  {delta(e.approxResolutionHours, e.pdfResolutionHours)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -1924,6 +2154,8 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
                     <IstDatePicker value={reportingLaunchDate} onChange={setReportingLaunchDate} aria-label="Reporting launch date" />
                   </div>
                 </div>
+                <KpiExportHealthPanel />
+                <KpiTimingParityPanel />
               </TabsContent>
               <TabsContent value="scoring" className="mt-0 space-y-3">
                 <p className="text-xs text-muted-foreground">

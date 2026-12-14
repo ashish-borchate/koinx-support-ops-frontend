@@ -5,6 +5,7 @@ import { formatNumber } from "@/lib/format";
 import { compareKpiTone, kpiToneBorder, type KpiMetricTone } from "@/lib/kpi-metric-tone";
 import { cn } from "@/lib/utils";
 import type { KpiLeaderboardRow } from "@/components/kpi/kpi-agent-drawer";
+import { KpiTimingApproxBadge } from "@/components/kpi/kpi-timing-approx-badge";
 
 type KpiScoringConfig = {
   scoringConfigured: boolean;
@@ -28,6 +29,10 @@ export function KpiLeaderboard({
   scoringConfig,
   workloadLabel,
   timingMetricsAvailable = true,
+  timingApprox = false,
+  timingApproxUpdatedAt,
+  timingExportDelayed = false,
+  periodType = "weekly",
   onRowClick,
 }: {
   rows: KpiLeaderboardRow[];
@@ -35,6 +40,10 @@ export function KpiLeaderboard({
   scoringConfig: KpiScoringConfig;
   workloadLabel: string | null;
   timingMetricsAvailable?: boolean;
+  timingApprox?: boolean;
+  timingApproxUpdatedAt?: string | null;
+  timingExportDelayed?: boolean;
+  periodType?: "weekly" | "monthly";
   onRowClick: (row: KpiLeaderboardRow) => void;
 }) {
   const showTiming = timingMetricsAvailable !== false;
@@ -113,7 +122,24 @@ export function KpiLeaderboard({
           <thead className="border-b bg-muted/20 text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-3 text-left font-medium">Agent</th>
-              {showTiming ? th("score", "Overall KPI") : null}
+              {showTiming ? (
+                <th
+                  className="cursor-pointer px-3 py-3 text-right font-medium hover:text-foreground"
+                  onClick={() => toggleSort("score")}
+                >
+                  <span className="inline-flex items-center justify-end gap-1">
+                    Overall KPI
+                    {timingApprox ? (
+                      <KpiTimingApproxBadge
+                        periodType={periodType}
+                        timingApproxUpdatedAt={timingApproxUpdatedAt}
+                        timingExportDelayed={timingExportDelayed}
+                        size="sm"
+                      />
+                    ) : null}
+                  </span>
+                </th>
+              ) : null}
               {th("chats", "Chats")}
               {showTiming ? th("frt", "FRT") : null}
               {showTiming ? th("art", "ART") : null}

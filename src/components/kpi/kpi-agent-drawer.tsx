@@ -5,6 +5,7 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
 import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
+import { KpiTimingApproxBadge } from "@/components/kpi/kpi-timing-approx-badge";
 import { earnedPointsTone } from "@/lib/kpi-metric-tone";
 
 type Scorecard = {
@@ -41,6 +42,10 @@ export function KpiAgentDrawer({
   qaScore,
   timingMetricsAvailable = true,
   timingPendingMessage,
+  timingApprox = false,
+  timingApproxUpdatedAt,
+  timingExportDelayed = false,
+  periodType = "weekly",
   open,
   onOpenChange,
 }: {
@@ -49,6 +54,10 @@ export function KpiAgentDrawer({
   qaScore: number | null;
   timingMetricsAvailable?: boolean;
   timingPendingMessage?: string | null;
+  timingApprox?: boolean;
+  timingApproxUpdatedAt?: string | null;
+  timingExportDelayed?: boolean;
+  periodType?: "weekly" | "monthly";
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
@@ -95,11 +104,21 @@ export function KpiAgentDrawer({
           {!showTiming ? <KpiTimingPendingCard message={timingPendingMessage} /> : null}
           {showTiming ? (
             <div className="flex items-center gap-4">
-              <div
-                className="flex size-20 items-center justify-center rounded-full border-4 border-primary/30 text-xl font-semibold tabular-nums"
-                aria-label="Overall KPI"
-              >
-                {sc?.compositeScore != null ? formatNumber(sc.compositeScore, 1) : sc?.compositeDisplay ?? "—"}
+              <div className="flex flex-col items-center gap-1">
+                <div
+                  className="flex size-20 items-center justify-center rounded-full border-4 border-primary/30 text-xl font-semibold tabular-nums"
+                  aria-label="Overall KPI"
+                >
+                  {sc?.compositeScore != null ? formatNumber(sc.compositeScore, 1) : sc?.compositeDisplay ?? "—"}
+                </div>
+                {timingApprox ? (
+                  <KpiTimingApproxBadge
+                    periodType={periodType}
+                    timingApproxUpdatedAt={timingApproxUpdatedAt}
+                    timingExportDelayed={timingExportDelayed}
+                    size="sm"
+                  />
+                ) : null}
               </div>
               <div className="min-w-0 flex-1">
                 {row.reportingStatus?.chips ? <KpiStatusChips chips={row.reportingStatus.chips} /> : null}

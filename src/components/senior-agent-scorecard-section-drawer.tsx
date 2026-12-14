@@ -18,6 +18,7 @@ import { formatWeekPickerLabel, formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SECTION_DISPLAY_LABELS } from "@/lib/senior-agent-scorecard-format";
 import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
+import { KpiTimingApproxBadge } from "@/components/kpi/kpi-timing-approx-badge";
 import type { Review } from "@/pages/qa-types";
 
 const DRAWER_CLASS =
@@ -122,7 +123,17 @@ export function SeniorAgentScorecardSectionDrawer({
                 d.timingMetricsAvailable === false ? (
                   <KpiTimingPendingCard message={d.timingPendingMessage as string | undefined} />
                 ) : (
-                  <BandedSection detail={d} valueKey="composite" unit="%" />
+                  <>
+                    {d.timingSource === "export_approx" ? (
+                      <div className="mb-2">
+                        <KpiTimingApproxBadge
+                          periodType="weekly"
+                          timingApproxUpdatedAt={d.timingApproxUpdatedAt as string | undefined}
+                        />
+                      </div>
+                    ) : null}
+                    <BandedSection detail={d} valueKey="composite" unit="%" />
+                  </>
                 )
               ) : null}
               {sectionKey === "calls" ? <CallsSection detail={d} /> : null}

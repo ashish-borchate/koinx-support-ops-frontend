@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Info } from "lucide-react";
@@ -18,6 +18,11 @@ import {
   ScorecardBreakdownPanel,
 } from "@/components/kpi/scorecard-breakdown-panel";
 import { KpiBreakdownDialog, type KpiBreakdownRequest } from "@/components/kpi-breakdown-dialog";
+import {
+  isKpiTimingApprox,
+  KpiTimingApproxBadge,
+  KPI_TIMING_APPROX_METRIC_IDS,
+} from "@/components/kpi/kpi-timing-approx-badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -118,6 +123,11 @@ type OverviewPayload = {
   }[];
   completed: Record<string, Record<string, number | string | undefined>>;
   live: Record<string, { categoryKey: string; label: string; count: number; href?: string; tone?: string }[]>;
+  kpiTiming?: {
+    timingSource?: "pdf" | "export_approx" | "none";
+    timingApproxUpdatedAt?: string | null;
+    timingExportDelayed?: boolean;
+  };
 };
 
 function deltaText(value: number | null, suffix = " pts") {
@@ -128,6 +138,7 @@ function deltaText(value: number | null, suffix = " pts") {
 
 function MetricCard({
   title,
+  titleAdornment,
   value,
   target,
   targetBadge,
@@ -139,7 +150,8 @@ function MetricCard({
   onClick,
 }: {
   title: string;
-  value: string;
+  titleAdornment?: ReactNode;
+  value: ReactNode;
   target: string;
   targetBadge?: string | null;
   earned?: string;
@@ -167,6 +179,7 @@ function MetricCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{title}</p>
+            {titleAdornment}
             {styles.label ? (
               <span
                 className={cn(
@@ -378,6 +391,9 @@ export function ManagementOverviewPage() {
     staleTime: STALE.operational,
   });
 
+  const timingApproxCtx = query.data?.kpiTiming;
+  const showKpiApprox = isKpiTimingApprox(timingApproxCtx);
+
   const teamMetrics = useMemo(() => {
     const card = query.data?.team.scorecard;
     if (!card) return [];
@@ -392,10 +408,20 @@ export function ManagementOverviewPage() {
     };
     return order.map((id) => {
       const m = card.metrics.find((x) => x.id === id);
+      const rawValue = m?.actualLabel ?? "N/A";
+      const approxMetric = showKpiApprox && KPI_TIMING_APPROX_METRIC_IDS.has(id);
       return {
         id,
         title: labels[id],
-        value: m?.actualLabel ?? "N/A",
+        titleAdornment: approxMetric ? (
+          <KpiTimingApproxBadge
+            periodType={periodType}
+            timingApproxUpdatedAt={timingApproxCtx?.timingApproxUpdatedAt}
+            timingExportDelayed={timingApproxCtx?.timingExportDelayed}
+            size="sm"
+          />
+        ) : null,
+        value: rawValue,
         target: m?.target != null ? `Target ${id === "qa" ? `≥ ${m.target}/100` : id === "sla" || id === "csat" ? `≥ ${m.target}%` : `≤ ${m.target}h`}` : "Target not configured",
         targetBadge:
           m?.target != null
@@ -411,7 +437,7 @@ export function ManagementOverviewPage() {
         tone: metricTargetTone(id, m),
       };
     });
-  }, [query.data]);
+  }, [periodType, query.data, showKpiApprox, timingApproxCtx?.timingApproxUpdatedAt]);
 
   const openTeamMetricBreakdown = (metric: string) => {
     setBreakdownRequest({
@@ -556,6 +582,16 @@ export function ManagementOverviewPage() {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           <MetricCard
             title="Overall KPI Score"
+            titleAdornment={
+              showKpiApprox ?
+                <KpiTimingApproxBadge
+                  periodType={periodType}
+                  timingApproxUpdatedAt={timingApproxCtx?.timingApproxUpdatedAt}
+                  timingExportDelayed={timingApproxCtx?.timingExportDelayed}
+                  size="sm"
+                />
+              : null
+            }
             value={data.team.scorecard?.compositeDisplay ?? "N/A"}
             target="Weighted composite (same rules as KPI Performance)"
             footnote="Weighted composite (same rules as KPI Performance)"
@@ -568,6 +604,7 @@ export function ManagementOverviewPage() {
             <MetricCard
               key={m.id}
               {...m}
+              titleAdornment={"titleAdornment" in m ? m.titleAdornment : undefined}
               targetBadge={m.targetBadge}
               onClick={() => openTeamMetricBreakdown(m.id === "art" ? "avgResponse" : m.id)}
             />

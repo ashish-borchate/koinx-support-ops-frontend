@@ -15,6 +15,20 @@ type KpiScoringConfig = {
 
 type SortKey = "score" | "chats" | "frt" | "art" | "resolution" | "sla" | "csat" | "qa";
 
+type StoredEntry = KpiLeaderboardRow["storedEntry"];
+
+function storedOrMetric(
+  row: KpiLeaderboardRow,
+  key: "ticketsHandled" | "firstResponseHours" | "averageResponseHours" | "resolutionHours" | "slaPercent",
+): number | null {
+  const fromMetric = row[key]?.value;
+  if (fromMetric != null && Number.isFinite(fromMetric)) return fromMetric;
+  const stored = row.storedEntry as StoredEntry | undefined;
+  if (!stored) return null;
+  const fromStored = stored[key];
+  return fromStored != null && Number.isFinite(fromStored) ? fromStored : null;
+}
+
 function metricCell(tone: KpiMetricTone, children: ReactNode) {
   return (
     <td className={cn("px-3 py-2.5 text-right tabular-nums", kpiToneBorder[tone], "border border-transparent")}>
@@ -57,15 +71,15 @@ export function KpiLeaderboard({
         case "score":
           return row.scorecard?.compositeScore ?? null;
         case "chats":
-          return row.ticketsHandled.value;
+          return storedOrMetric(row, "ticketsHandled");
         case "frt":
-          return row.firstResponseHours.value;
+          return storedOrMetric(row, "firstResponseHours");
         case "art":
-          return row.averageResponseHours?.value ?? null;
+          return storedOrMetric(row, "averageResponseHours");
         case "resolution":
-          return row.resolutionHours.value;
+          return storedOrMetric(row, "resolutionHours");
         case "sla":
-          return row.slaPercent.value;
+          return storedOrMetric(row, "slaPercent");
         case "csat": {
           const label = row.scorecard?.metrics.find((m) => m.id === "csat")?.actualLabel;
           if (!label || label === "No surveys" || label === "No data") return null;
@@ -159,10 +173,15 @@ export function KpiLeaderboard({
                 csatMetric && csatMetric.actualLabel !== "No surveys" && csatMetric.actualLabel !== "No data"
                   ? Number.parseFloat(csatMetric.actualLabel.replace("%", ""))
                   : null;
-              const frtTone = compareKpiTone(row.firstResponseHours.value, goal("firstResponseHours"), "lte");
-              const artTone = compareKpiTone(row.averageResponseHours?.value ?? null, goal("averageResponseHours"), "lte");
-              const resTone = compareKpiTone(row.resolutionHours.value, goal("resolutionHours"), "lte");
-              const slaTone = compareKpiTone(row.slaPercent.value, goal("slaPercent"), "gte");
+              const frtVal = storedOrMetric(row, "firstResponseHours");
+              const artVal = storedOrMetric(row, "averageResponseHours");
+              const resVal = storedOrMetric(row, "resolutionHours");
+              const slaVal = storedOrMetric(row, "slaPercent");
+              const chatsVal = storedOrMetric(row, "ticketsHandled");
+              const frtTone = compareKpiTone(frtVal, goal("firstResponseHours"), "lte");
+              const artTone = compareKpiTone(artVal, goal("averageResponseHours"), "lte");
+              const resTone = compareKpiTone(resVal, goal("resolutionHours"), "lte");
+              const slaTone = compareKpiTone(slaVal, goal("slaPercent"), "gte");
               const csatTone = compareKpiTone(Number.isFinite(csatVal!) ? csatVal : null, goal("csatPercent"), "gte");
               const qaTone = compareKpiTone(qa ?? null, goal("qaPercent"), "gte");
               return (
@@ -192,12 +211,12 @@ export function KpiLeaderboard({
                     </td>
                   ) : null}
                   <td className="px-3 py-2.5 text-right tabular-nums">
-                    {row.hasKpiData ? formatNumber(row.ticketsHandled.value, 0) : "—"}
+                    {row.hasKpiData || chatsVal != null ? formatNumber(chatsVal, 0) : "—"}
                   </td>
-                  {showTiming ? metricCell(frtTone, formatKpiDuration(row.firstResponseHours.value)) : null}
-                  {showTiming ? metricCell(artTone, formatKpiDuration(row.averageResponseHours?.value)) : null}
-                  {showTiming ? metricCell(resTone, formatKpiDuration(row.resolutionHours.value)) : null}
-                  {metricCell(slaTone, formatKpiPercent(row.slaPercent.value))}
+                  {showTiming ? metricCell(frtTone, formatKpiDuration(frtVal)) : null}
+                  {showTiming ? metricCell(artTone, formatKpiDuration(artVal)) : null}
+                  {showTiming ? metricCell(resTone, formatKpiDuration(resVal)) : null}
+                  {metricCell(slaTone, formatKpiPercent(slaVal))}
                   {metricCell(csatTone, csatCell(row))}
                   {metricCell(qaTone, qa != null ? `${formatNumber(qa, 1)}/100` : "No QA")}
                   <td className="px-3 py-2.5">

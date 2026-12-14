@@ -28,6 +28,13 @@ export type KpiLeaderboardRow = {
   agentId: string;
   agentName: string;
   hasKpiData: boolean;
+  storedEntry?: {
+    ticketsHandled: number | null;
+    firstResponseHours: number | null;
+    averageResponseHours: number | null;
+    resolutionHours: number | null;
+    slaPercent: number | null;
+  };
   ticketsHandled: { value: number | null };
   firstResponseHours: { value: number | null };
   averageResponseHours: { value: number | null };

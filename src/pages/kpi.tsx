@@ -38,6 +38,7 @@ import { useAuth } from "@/lib/auth";
 import { compareKpiTone, earnedPointsTone } from "@/lib/kpi-metric-tone";
 import { formatKpiWeekDeltaPill, kpiWeekOverWeekPercentDelta } from "@/lib/kpi-period-delta";
 import { KpiReportingHistoricalPanel } from "@/components/kpi/kpi-reporting-historical-panel";
+import { KpiWeekDebugPanel } from "@/components/kpi/kpi-week-debug-panel";
 import { ImportRequestsTable } from "@/components/support-analytics/import-requests-table";
 import {
   isExportJobActive,
@@ -1299,7 +1300,9 @@ export function KpiPage() {
         open={Boolean(drawerRow)}
         onOpenChange={(o) => !o && setDrawerRow(null)}
       />
-      {settingsOpen ? <KpiSettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
+      {settingsOpen ? (
+        <KpiSettingsDialog onClose={() => setSettingsOpen(false)} debugWeekStart={periodType === "weekly" ? week : undefined} />
+      ) : null}
       <KpiBreakdownDialog
         request={breakdownRequest}
         open={breakdownOpen}
@@ -1796,7 +1799,13 @@ const KPI_TARGET_LABELS: Record<string, string> = {
   qaPercent: "QA (%)",
 };
 
-function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
+function KpiSettingsDialog({
+  onClose,
+  debugWeekStart,
+}: {
+  onClose: () => void;
+  debugWeekStart?: string;
+}) {
   const client = useQueryClient();
   const goalsQuery = useQuery({
     queryKey: ["kpi-goals"],
@@ -2268,6 +2277,7 @@ function KpiSettingsDialog({ onClose }: { onClose: () => void }) {
                 </div>
                 <KpiExportHealthPanel />
                 <KpiReportingHistoricalPanel />
+                {debugWeekStart ? <KpiWeekDebugPanel weekStart={debugWeekStart} /> : null}
                 <KpiTimingParityPanel />
               </TabsContent>
               <TabsContent value="scoring" className="mt-0 space-y-3">

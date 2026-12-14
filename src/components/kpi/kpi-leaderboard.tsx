@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { DataTableShell, SectionHeader } from "@/components/bits";
-import { formatKpiDuration, formatKpiPercent, KpiStatusChips } from "@/lib/kpi-display";
+import { formatKpiDuration, formatKpiPercent } from "@/lib/kpi-display";
 import { formatNumber } from "@/lib/format";
 import { compareKpiTone, kpiToneBorder, type KpiMetricTone } from "@/lib/kpi-metric-tone";
 import { cn } from "@/lib/utils";
@@ -161,7 +161,6 @@ export function KpiLeaderboard({
               {th("sla", "SLA")}
               {th("csat", "CSAT")}
               {th("qa", "QA")}
-              <th className="px-3 py-3 text-left font-medium">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -219,9 +218,6 @@ export function KpiLeaderboard({
                   {metricCell(slaTone, formatKpiPercent(slaVal))}
                   {metricCell(csatTone, csatCell(row))}
                   {metricCell(qaTone, qa != null ? `${formatNumber(qa, 1)}/100` : "No QA")}
-                  <td className="px-3 py-2.5">
-                    {row.reportingStatus?.chips ? <KpiStatusChips chips={row.reportingStatus.chips} /> : "—"}
-                  </td>
                 </tr>
               );
             })}

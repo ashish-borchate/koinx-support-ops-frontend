@@ -520,6 +520,7 @@ function TeamArtControl({
   timingMetricsAvailable,
   canAdminOverride,
   onNavigatePeriod,
+  kpiQueryKey,
 }: {
   periodType: "weekly" | "monthly";
   periodKey: string;
@@ -528,6 +529,7 @@ function TeamArtControl({
   timingMetricsAvailable: boolean;
   canAdminOverride: boolean;
   onNavigatePeriod?: (key: string) => void;
+  kpiQueryKey: readonly ["kpi", "weekly" | "monthly", string, string];
 }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -553,7 +555,6 @@ function TeamArtControl({
     : "";
 
   useEffect(() => {
-    if (!open) return;
     setTargetPeriod(periodKey);
   }, [open, periodKey]);
 
@@ -601,12 +602,31 @@ function TeamArtControl({
   });
 
   const clearOverride = useMutation({
-    mutationFn: () =>
-      api(`/api/kpi/weekly-team-art?week=${encodeURIComponent(targetPeriod)}`, { method: "DELETE" }),
-    onSuccess: () => {
-      toast.success(`Manual team ART removed for ${formatWeek(targetPeriod)}`);
+    mutationFn: (weekStart: string) =>
+      api<{ ok: boolean; record: WeeklyTeamArtRecord }>(
+        `/api/kpi/weekly-team-art?week=${encodeURIComponent(weekStart)}`,
+        { method: "DELETE" },
+      ),
+    onSuccess: async (_data, weekStart) => {
+      toast.success(
+        periodType === "weekly"
+          ? `Manual team ART removed for ${formatWeek(weekStart)}`
+          : `Manual team ART removed for ${formatMonth(weekStart.slice(0, 7))}`,
+      );
       setOpen(false);
-      void client.invalidateQueries({ queryKey: ["kpi"] });
+      client.setQueryData<KpiPayload>([...kpiQueryKey], (prev) => {
+        if (!prev) return prev;
+        const teamSummary = prev.teamSummary
+          ? {
+              ...prev.teamSummary,
+              averageResponseHours: prev.teamSummary.averageResponseHours
+                ? { ...prev.teamSummary.averageResponseHours, value: null }
+                : prev.teamSummary.averageResponseHours,
+            }
+          : prev.teamSummary;
+        return { ...prev, weeklyTeamArt: null, teamSummary };
+      });
+      await client.refetchQueries({ queryKey: [...kpiQueryKey] });
       void client.invalidateQueries({ queryKey: ["kpi-weekly-team-art"] });
       void client.invalidateQueries({ queryKey: ["management-overview"] });
     },
@@ -661,7 +681,7 @@ function TeamArtControl({
                   <button
                     type="button"
                     className="font-medium text-destructive underline-offset-2 hover:underline"
-                    onClick={() => clearOverride.mutate()}
+                    onClick={() => clearOverride.mutate(periodKey)}
                     disabled={clearOverride.isPending}
                   >
                     Clear
@@ -726,7 +746,7 @@ function TeamArtControl({
                   variant="outline"
                   className="h-8 text-destructive hover:text-destructive"
                   disabled={clearOverride.isPending || save.isPending}
-                  onClick={() => clearOverride.mutate()}
+                  onClick={() => clearOverride.mutate(targetPeriod)}
                 >
                   Remove manual override
                 </Button>
@@ -1019,6 +1039,7 @@ export function KpiPage() {
           timingMetricsAvailable={query.data.timingMetricsAvailable !== false}
           canAdminOverride={effective?.roleKey === "admin"}
           onNavigatePeriod={periodType === "weekly" ? setWeek : undefined}
+          kpiQueryKey={["kpi", periodType, week, month]}
         />
       ) : null}
       {query.data?.partial ? (

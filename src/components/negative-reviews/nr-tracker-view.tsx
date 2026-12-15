@@ -166,7 +166,7 @@ export function NrTrackerView() {
           className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/50"
           onClick={() => setFilter("status", "pending")}
         >
-          Pending {summary?.pending ?? "…"}
+          Pending review {summary?.pending ?? "…"}
         </button>
         <button
           type="button"

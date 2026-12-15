@@ -10,6 +10,7 @@ import { TrainingQuizBuilderPage } from "@/pages/training-quiz-builder";
 import { TrainingManageListPage, TrainingManagePage } from "@/pages/training-manage";
 import { TrainingReportsPage } from "@/pages/training-reports";
 import { TrainingCertificatePage } from "@/pages/training-certificate";
+import { TrainingImportPage } from "@/pages/training-import";
 
 function TrainingSandboxRoute() {
   const { can } = useAuth();
@@ -68,6 +69,14 @@ export function TrainingRoutes() {
           element={
             <TrainingManageRoute>
               <TrainingReportsPage />
+            </TrainingManageRoute>
+          }
+        />
+        <Route
+          path="import"
+          element={
+            <TrainingManageRoute>
+              <TrainingImportPage />
             </TrainingManageRoute>
           }
         />

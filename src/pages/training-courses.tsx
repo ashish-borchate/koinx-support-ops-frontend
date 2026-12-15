@@ -26,7 +26,7 @@ type CatalogCourse = {
 };
 
 export function TrainingCoursesPage() {
-  const { can } = useAuth();
+  const { can, readOnly } = useAuth();
   const my = useQuery({
     queryKey: ["training", "my"],
     queryFn: () => api<{ items: MyItem[] }>("/api/training/my"),
@@ -45,10 +45,15 @@ export function TrainingCoursesPage() {
         title="My Training"
         description="Assigned courses, progress, and the course library."
         action={
-          can("training.manage") ? (
-            <Button asChild variant="secondary">
-              <Link to="/training/reports">Reports & grading</Link>
-            </Button>
+          can("training.manage") && !readOnly ? (
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm">
+                <Link to="/training/import">Import package</Link>
+              </Button>
+              <Button asChild variant="secondary" size="sm">
+                <Link to="/training/reports">Reports & grading</Link>
+              </Button>
+            </div>
           ) : null
         }
       />

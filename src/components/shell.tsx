@@ -19,7 +19,7 @@ import { HubGroupTabStrip } from "@/components/hub-group-tab-strip";
 import { TrainingHubSidebarProvider, useTrainingHubSidebar } from "@/components/training/training-hub-sidebar-context";
 import { useAuth } from "@/lib/auth";
 import { firstTabPath, isHubNavGroupActive, visibleHubNavGroups } from "@/lib/hub-nav-groups";
-import { isTrainingCourseFocusPath } from "@/lib/training-focus-mode";
+import { isTrainingFocusPath } from "@/lib/training-focus-mode";
 import { prefetchRoute } from "@/lib/route-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -176,7 +176,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   const { viewAs, exitViewAs } = useAuth();
   const location = useLocation();
   const [open, setOpen] = useState(false);
-  const trainingFocus = isTrainingCourseFocusPath(location.pathname, location.search);
+  const trainingFocus = isTrainingFocusPath(location.pathname);
   const hubSidebar = useTrainingHubSidebar();
   const pinned = hubSidebar?.pinned ?? false;
   const [overlayOpen, setOverlayOpen] = useState(false);
@@ -271,8 +271,9 @@ function ShellInner({ children }: { children: ReactNode }) {
         ) : null}
         <header
           className={cn(
-            "sticky top-0 z-20 flex shrink-0 items-center gap-3 border-b border-border bg-background px-4 shadow-[0_1px_0_0_rgb(0_0_0/0.04)] md:px-6",
-            trainingFocus ? "h-12" : "border-border/70 bg-card/80 py-2.5 shadow-[0_1px_0_0_rgb(0_0_0/0.03)] backdrop-blur-md supports-[backdrop-filter]:bg-card/75 dark:shadow-none",
+            "sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background pl-4 pr-4 md:pl-6",
+            !trainingFocus &&
+              "border-border/70 bg-card/80 py-2.5 shadow-[0_1px_0_0_rgb(0_0_0/0.03)] backdrop-blur-md supports-[backdrop-filter]:bg-card/75 dark:shadow-none",
           )}
         >
           <Button variant="outline" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">

@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRight, Check, Flag } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Flag, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { TrainingEditor } from "@/training/training-editor";
 import { useAuth } from "@/lib/auth";
-import { TrainingPlayerShell } from "@/components/training/training-player-shell";
+import { TrainingPlayerShell, useTrainingPlayer } from "@/components/training/training-player-shell";
 import { TrainingKeyIdeaCard, TrainingLessonSections } from "@/training/training-lesson-sections";
 import { prepareLearnerContent } from "@/training/prepare-learner-content";
-import { useMemo } from "react";
 import { ReportIssueDialog, type ReportIssueSource } from "@/components/report-issue-dialog";
+import { LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
+import { extractLessonHeadings } from "@/lib/training-content-utils";
+import { adjacentLessonTitles } from "@/lib/training-course-utils";
 
 type LessonPayload = {
   lesson: {
@@ -45,8 +47,11 @@ export function TrainingLessonViewPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { can } = useAuth();
+  const canEdit = can("training.edit");
+  const [editMode, setEditMode] = useState(false);
   const [draftContent, setDraftContent] = useState<unknown | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const player = useTrainingPlayer(courseId);
 
   const lesson = useQuery({
     queryKey: ["training", "lesson", lessonId],
@@ -56,10 +61,7 @@ export function TrainingLessonViewPage() {
 
   const complete = useMutation({
     mutationFn: () => api(`/api/training/lessons/${lessonId}/complete`, { method: "POST", body: JSON.stringify({}) }),
-    onSuccess: () => {
-      toast.success("Lesson complete");
-      void qc.invalidateQueries({ queryKey: ["training"] });
-    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["training"] }),
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -69,15 +71,24 @@ export function TrainingLessonViewPage() {
         method: "PUT",
         body: JSON.stringify({ content }),
       }),
-    onSuccess: () => toast.success("Lesson saved"),
+    onSuccess: () => {
+      toast.success("Lesson saved");
+      setEditMode(false);
+    },
   });
 
-  const onEditorChange = useCallback((json: unknown) => setDraftContent(json), []);
+  const L = lesson.data?.lesson;
+  const learnerContent = useMemo(
+    () => (L?.page?.content ? prepareLearnerContent(L.page.content, L.summary60s || "", editMode) : []),
+    [L?.page?.content, L?.summary60s, editMode],
+  );
+  const headings = useMemo(() => extractLessonHeadings(learnerContent), [learnerContent]);
+
+  const adjacent = player.data && lessonId ? adjacentLessonTitles(player.data, lessonId) : { prev: null, next: null };
 
   const goPrev = useCallback(() => {
-    const prev = lesson.data?.context?.prevLessonId;
-    if (prev && courseId) navigate(`/training/courses/${courseId}/lessons/${prev}`);
-  }, [lesson.data?.context?.prevLessonId, courseId, navigate]);
+    if (adjacent.prev && courseId) navigate(`/training/courses/${courseId}/lessons/${adjacent.prev.id}`);
+  }, [adjacent.prev, courseId, navigate]);
 
   const goNext = useCallback(() => {
     const payload = lesson.data;
@@ -87,36 +98,49 @@ export function TrainingLessonViewPage() {
       navigate(`/training/quizzes/${payload.quickCheckQuizId}?course=${courseId}`);
       return;
     }
-    if (ctx?.nextLessonId) navigate(`/training/courses/${courseId}/lessons/${ctx.nextLessonId}`);
-  }, [lesson.data, courseId, navigate]);
+    if (adjacent.next) navigate(`/training/courses/${courseId}/lessons/${adjacent.next.id}`);
+  }, [lesson.data, courseId, navigate, adjacent.next]);
+
+  const continueAfterComplete = useCallback(async () => {
+    const payload = lesson.data;
+    if (!payload || !courseId) return;
+    if (!payload.lesson.completed) {
+      await complete.mutateAsync();
+    }
+    goNext();
+  }, [lesson.data, courseId, complete, goNext]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (editMode) return;
       if (e.key === "ArrowLeft") goPrev();
       if (e.key === "ArrowRight") goNext();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goPrev, goNext]);
-
-  const L = lesson.data?.lesson;
-  const learnerContent = useMemo(
-    () => (L?.page?.content ? prepareLearnerContent(L.page.content, L.summary60s || "", false) : []),
-    [L?.page?.content, L?.summary60s],
-  );
+  }, [goPrev, goNext, editMode]);
 
   if (!courseId || !lessonId) return null;
 
   if (lesson.isLoading || !lesson.data || !L) {
     return (
-      <TrainingPlayerShell courseId={courseId} topBar={<span />} footer={<span />}>
-        <div className="h-48 animate-pulse rounded-2xl bg-muted" />
+      <TrainingPlayerShell
+        courseId={courseId}
+        breadcrumb={<span className="text-[13px] text-muted-foreground">Loading…</span>}
+      >
+        <div className="h-40 animate-pulse rounded-xl bg-muted" />
       </TrainingPlayerShell>
     );
   }
 
   const ctx = lesson.data.context;
+  const breadcrumbText = ctx
+    ? `Module ${ctx.moduleOrder} › ${ctx.sectionTitle} › Lesson ${ctx.lessonIndexInSection} of ${ctx.lessonCountInSection}`
+    : L.title;
+  const isLastInSection = ctx ? ctx.lessonIndexInSection >= ctx.lessonCountInSection : false;
+  const hasNext = Boolean(adjacent.next) || (isLastInSection && lesson.data.quickCheckQuizId);
+
   const reportSource: ReportIssueSource = {
     sourceType: "training",
     sourceId: L.page?.id || L.id,
@@ -125,85 +149,91 @@ export function TrainingLessonViewPage() {
     sourceHref: `/training/courses/${courseId}/lessons/${lessonId}`,
   };
 
-  const breadcrumb = ctx
-    ? `Module ${ctx.moduleOrder} › ${ctx.sectionTitle} › Lesson ${ctx.lessonIndexInSection} of ${ctx.lessonCountInSection}`
-    : L.title;
-
-  const isLastInSection = ctx ? ctx.lessonIndexInSection >= ctx.lessonCountInSection : false;
-  const nextLabel =
-    isLastInSection && lesson.data.quickCheckQuizId ? "Take quick check" : "Next";
+  const breadcrumbRow = (
+    <div className="flex w-full items-center justify-between gap-2 text-[13px] text-muted-foreground">
+      <p className="min-w-0 truncate">{breadcrumbText}</p>
+      <div className="flex shrink-0 items-center gap-1">
+        <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!adjacent.prev} onClick={goPrev} aria-label="Previous lesson">
+          <ChevronLeft className="size-4" />
+        </Button>
+        <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!hasNext} onClick={goNext} aria-label="Next lesson">
+          <ChevronRight className="size-4" />
+        </Button>
+        <span className="hidden whitespace-nowrap px-1 sm:inline">~{L.estMinutes} min</span>
+        {canEdit && !editMode ? (
+          <Button type="button" variant="outline" size="sm" className="ml-1 h-8 gap-1 px-2 text-xs" onClick={() => setEditMode(true)}>
+            <Pencil className="size-3" />
+            Edit lesson
+          </Button>
+        ) : null}
+        {canEdit && editMode ? (
+          <Button
+            type="button"
+            size="sm"
+            className="ml-1 h-8 px-3 text-xs"
+            disabled={savePage.isPending || draftContent == null}
+            onClick={() => draftContent && savePage.mutate(draftContent)}
+          >
+            Save
+          </Button>
+        ) : null}
+        {can("reported_issues.create") ? (
+          <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" title="Report issue" aria-label="Report issue" onClick={() => setReportOpen(true)}>
+            <Flag className="size-3.5" />
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
 
   return (
     <TrainingPlayerShell
       courseId={courseId}
-      topBar={
-        <div className="flex w-full items-center justify-between gap-2 text-[13px] leading-[18px] text-muted-foreground">
-          <p className="min-w-0 truncate">{breadcrumb}</p>
-          <div className="flex shrink-0 items-center gap-1">
-            <span className="hidden whitespace-nowrap sm:inline">~{L.estMinutes} min</span>
-            {can("reported_issues.create") ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 px-0"
-                title="Report issue"
-                aria-label="Report issue"
-                onClick={() => setReportOpen(true)}
-              >
-                <Flag className="size-3.5" />
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      }
-      footer={
-        <>
-          <Button type="button" variant="ghost" className="h-9 px-2 text-sm" disabled={!ctx?.prevLessonId} onClick={goPrev}>
-            <ArrowLeft className="mr-1 size-3.5" />
-            Previous
-          </Button>
-          <Button
-            type="button"
-            className="h-9 px-4 text-sm"
-            disabled={L.completed || complete.isPending}
-            onClick={() => complete.mutate()}
-          >
-            <Check className="mr-1 size-3.5" />
-            {L.completed ? "Completed" : "Mark complete"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-9 px-2 text-sm"
-            onClick={goNext}
-            disabled={!ctx?.nextLessonId && !(isLastInSection && lesson.data.quickCheckQuizId)}
-          >
-            {nextLabel}
-            <ArrowRight className="ml-1 size-3.5" />
-          </Button>
-        </>
-      }
+      breadcrumb={breadcrumbRow}
+      rightRail={<LessonOnPageToc headings={headings} />}
     >
       <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>
-      <TrainingKeyIdeaCard summary={L.summary60s} />
-      {can("training.edit") && L.page ? (
-        <div className="mt-4 space-y-3">
-          <TrainingEditor initialContent={L.page.content} onChange={onEditorChange} />
-          <Button
-            variant="secondary"
-            className="h-11 rounded-[10px]"
-            disabled={savePage.isPending || draftContent == null}
-            onClick={() => draftContent && savePage.mutate(draftContent)}
-          >
-            Save lesson content
-          </Button>
+      {!editMode ? <TrainingKeyIdeaCard summary={L.summary60s} /> : null}
+      {editMode && L.page ? (
+        <div className="mt-3">
+          <TrainingEditor initialContent={L.page.content} onChange={setDraftContent} />
         </div>
       ) : L.page ? (
         <div key={lessonId} className="mt-3">
-          <TrainingLessonSections content={learnerContent} hideEmptyWatch={!can("training.edit")} />
+          <TrainingLessonSections content={learnerContent} hideEmptyWatch />
         </div>
       ) : null}
+
+      {!editMode && hasNext ? (
+        <div className="mt-8 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 text-sm text-muted-foreground">
+            {adjacent.prev ? (
+              <button type="button" className="text-left hover:text-foreground" onClick={goPrev}>
+                ← Previous: {adjacent.prev.title}
+              </button>
+            ) : (
+              <span />
+            )}
+          </div>
+          <Button
+            type="button"
+            className="h-9 shrink-0 px-4 text-sm"
+            disabled={complete.isPending}
+            onClick={() => void continueAfterComplete()}
+          >
+            {L.completed ? (
+              <>
+                Next: {adjacent.next?.title || (isLastInSection ? "Quick check" : "Continue")} <ArrowRight className="ml-1 size-4" />
+              </>
+            ) : (
+              <>
+                Mark complete & continue →
+              </>
+            )}
+          </Button>
+        </div>
+      ) : null}
+
       <ReportIssueDialog open={reportOpen} onOpenChange={setReportOpen} source={reportSource} />
     </TrainingPlayerShell>
   );

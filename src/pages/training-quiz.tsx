@@ -72,7 +72,7 @@ export function TrainingQuizPage() {
     const loading = <p className="p-6 text-sm text-muted-foreground">Loading quiz…</p>;
     if (courseId && quizId) {
       return (
-        <TrainingPlayerShell courseId={courseId} topBar={<span />} footer={<span />}>
+        <TrainingPlayerShell courseId={courseId} breadcrumb={<span className="text-[13px] text-muted-foreground">Quiz</span>}>
           {loading}
         </TrainingPlayerShell>
       );
@@ -92,7 +92,7 @@ export function TrainingQuizPage() {
 
   const wrap = (node: React.ReactNode) =>
     courseId && quizId ? (
-      <TrainingPlayerShell courseId={courseId} topBar={<span className="text-sm font-medium">Quiz</span>} footer={<span />}>
+      <TrainingPlayerShell courseId={courseId} breadcrumb={<span className="text-[13px] font-medium text-foreground">Quiz</span>}>
         {node}
       </TrainingPlayerShell>
     ) : (

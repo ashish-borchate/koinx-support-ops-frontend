@@ -1,14 +1,15 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { GraduationCap, PlayCircle, Sparkles } from "lucide-react";
+import { GraduationCap, PlayCircle } from "lucide-react";
 import { PageHeader } from "@/components/design/page-header";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/design/empty-state";
 import { TrainingAdminMenu } from "@/components/training/training-admin-menu";
 import { TrainingProgressRing } from "@/components/training/training-progress-ring";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { courseCoverGradient } from "@/lib/training-course-utils";
+import { courseCoverGradient, formatEstDuration } from "@/lib/training-course-utils";
+import { pluralize } from "@/lib/training-content-utils";
 import { cn } from "@/lib/utils";
 
 type MyItem = {
@@ -27,10 +28,11 @@ type CatalogCourse = {
   description: string;
   isPublished: boolean;
   isReference: boolean;
+  stats?: { moduleCount: number; lessonCount: number; estMinutes: number; quizCount: number };
 };
 
 export function TrainingCoursesPage() {
-  const { can } = useAuth();
+  const { can, effective } = useAuth();
   const my = useQuery({
     queryKey: ["training", "my"],
     queryFn: () => api<{ items: MyItem[] }>("/api/training/my"),
@@ -42,62 +44,79 @@ export function TrainingCoursesPage() {
   });
 
   const items = my.data?.items || [];
+  const roleKey = effective?.roleKey ?? "";
+  const hideEmptyAssigned = (roleKey === "admin" || roleKey === "supervisor") && items.length === 0;
+  const showAssignedSection = !hideEmptyAssigned;
   const showAdmin = can("training.manage") || can("training.edit");
 
+  const progressByCourse = useMemo(() => new Map(items.map((i) => [i.courseId, i])), [items]);
+
+  const duplicateTitles = useMemo(() => {
+    const courses = catalog.data?.courses || [];
+    const byTitle = new Map<string, string[]>();
+    for (const c of courses) {
+      const t = c.title.trim().toLowerCase();
+      const list = byTitle.get(t) || [];
+      list.push(c.id);
+      byTitle.set(t, list);
+    }
+    return [...byTitle.entries()].filter(([, ids]) => ids.length > 1);
+  }, [catalog.data?.courses]);
+
   return (
-    <div className="mx-auto max-w-5xl space-y-10 p-8">
+    <div className="w-full space-y-10 px-10 py-6">
       <div className="flex items-start justify-between gap-4">
-        <PageHeader title="My Training" description="Your assigned courses and the reference library." />
-        {showAdmin ? <TrainingAdminMenu /> : null}
+        <PageHeader title="My Training" description="Assigned courses and the training library." />
+        {showAdmin ? (
+          <div className="flex h-9 items-center gap-2">
+            {catalog.data?.canEdit ? (
+              <Button asChild variant="outline" className="h-9 rounded-[10px] px-3 text-sm">
+                <Link to="/training/manage">Manage courses</Link>
+              </Button>
+            ) : null}
+            <TrainingAdminMenu />
+          </div>
+        ) : null}
       </div>
 
-      <section className="space-y-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Assigned to you</h2>
-        {items.length === 0 ? (
-          <EmptyState
-            icon={Sparkles}
-            title="No assignments yet"
-            body="When a course is assigned, you'll see it here with progress and a one-click Continue button."
-          />
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {items.map((c) => (
-              <CourseCard
-                key={c.enrollmentId}
-                courseId={c.courseId}
-                title={c.title}
-                description={c.description}
-                progressPct={c.progressPct}
-                meta={`${c.status.replace("_", " ")}${c.dueDate ? ` · Due ${c.dueDate}` : ""}`}
-                cta="Continue"
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      {duplicateTitles.length > 0 ? (
+        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900">
+          Duplicate titles in the library: {duplicateTitles.map(([title, ids]) => `"${catalog.data?.courses.find((c) => c.id === ids[0])?.title || title}" (${ids.length} courses)`).join("; ")}. Common cause is running demo seed and importing Module 1 both creating &quot;KoinX Support Onboarding&quot; — compare IDs in Manage courses; I did not delete anything.
+        </p>
+      ) : null}
+
+      {showAssignedSection ? (
+        <section className="space-y-4">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Assigned to you</h2>
+          {items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No assignments yet.</p>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+              {items.map((c) => (
+                <CourseCard key={c.enrollmentId} courseId={c.courseId} title={c.title} progressPct={c.progressPct} stats={null} cta="Continue" />
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
 
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Course library</h2>
-          {catalog.data?.canEdit ? (
-            <Button asChild size="sm" variant="outline" className="h-9 rounded-[10px]">
-              <Link to="/training/manage">Manage courses</Link>
-            </Button>
-          ) : null}
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          {(catalog.data?.courses || []).map((c) => (
-            <CourseCard
-              key={c.id}
-              courseId={c.id}
-              title={c.title}
-              description={c.description}
-              progressPct={0}
-              meta={c.isReference ? "Reference library" : "Open course"}
-              cta="Open"
-              subtle
-            />
-          ))}
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Course library</h2>
+        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          {(catalog.data?.courses || []).map((c) => {
+            const enrolled = progressByCourse.get(c.id);
+            return (
+              <CourseCard
+                key={c.id}
+                courseId={c.id}
+                title={c.title}
+                progressPct={enrolled?.progressPct ?? 0}
+                stats={c.stats}
+                cta={enrolled && (enrolled.progressPct > 0 || enrolled.status !== "not_started") ? "Continue" : "Start"}
+                meta={c.isReference ? "Reference library" : undefined}
+              />
+            );
+          })}
         </div>
       </section>
     </div>
@@ -107,46 +126,47 @@ export function TrainingCoursesPage() {
 function CourseCard({
   courseId,
   title,
-  description,
   progressPct,
-  meta,
+  stats,
   cta,
-  subtle,
+  meta,
 }: {
   courseId: string;
   title: string;
-  description: string;
   progressPct: number;
-  meta: string;
+  stats: CatalogCourse["stats"] | null | undefined;
   cta: string;
-  subtle?: boolean;
+  meta?: string;
 }) {
   const gradient = courseCoverGradient(courseId);
+  const statLine = stats
+    ? `${pluralize(stats.moduleCount, "module", "modules")} · ${stats.lessonCount} lessons · ${formatEstDuration(stats.estMinutes)}`
+    : null;
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-card transition-shadow duration-150 hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]">
-      <div className={cn("h-24 bg-gradient-to-br p-5 text-white", gradient)}>
-        <GraduationCap className="size-8 opacity-90" />
-      </div>
-      <div className="space-y-3 p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-lg font-semibold leading-snug">{title}</h3>
-            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{description || "Training course"}</p>
-            <p className="mt-2 text-[13px] text-muted-foreground">{meta}</p>
-          </div>
-          {!subtle ? <TrainingProgressRing pct={progressPct} /> : null}
+      <div className="flex gap-4 p-4">
+        <div className={cn("flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white", gradient)}>
+          <GraduationCap className="size-8 opacity-90" />
         </div>
-        {!subtle ? (
-          <div className="h-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary transition-all" style={{ width: `${progressPct}%` }} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="text-base font-semibold leading-snug">{title}</h3>
+            {progressPct > 0 ? <TrainingProgressRing pct={progressPct} size={44} stroke={5} /> : null}
           </div>
-        ) : null}
-        <Button asChild className="h-11 w-full rounded-[10px]">
-          <Link to={`/training/courses/${courseId}/play`}>
-            <PlayCircle className="mr-2 size-4" />
-            {cta}
-          </Link>
-        </Button>
+          {statLine ? <p className="mt-1 text-[13px] text-muted-foreground">{statLine}</p> : null}
+          {meta ? <p className="mt-1 text-[12px] text-muted-foreground">{meta}</p> : null}
+          {progressPct > 0 ? (
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-primary transition-all" style={{ width: `${progressPct}%` }} />
+            </div>
+          ) : null}
+          <Button asChild size="sm" className="mt-auto h-9 w-fit rounded-[10px]">
+            <Link to={`/training/courses/${courseId}/play`}>
+              <PlayCircle className="mr-1.5 size-4" />
+              {cta}
+            </Link>
+          </Button>
+        </div>
       </div>
     </article>
   );

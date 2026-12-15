@@ -91,12 +91,49 @@ export function findContinueTarget(data: TrainingPlayerResponse): { kind: "lesso
   return null;
 }
 
-export function learningBullets(data: TrainingPlayerResponse, max = 5): string[] {
+export function flattenLessons(data: TrainingPlayerResponse) {
+  const flat: { id: string; title: string; moduleId: string }[] = [];
+  for (const mod of data.outline) {
+    for (const sec of mod.sections) {
+      for (const les of sec.lessons) flat.push({ id: les.id, title: les.title, moduleId: mod.id });
+    }
+  }
+  return flat;
+}
+
+export function adjacentLessonTitles(data: TrainingPlayerResponse, lessonId: string) {
+  const flat = flattenLessons(data);
+  const idx = flat.findIndex((l) => l.id === lessonId);
+  return {
+    prev: idx > 0 ? flat[idx - 1] : null,
+    next: idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null,
+  };
+}
+
+export function moduleQuizCount(data: TrainingPlayerResponse, moduleId: string) {
+  let n = 0;
+  if (quizForRef(data, "module", moduleId)) n += 1;
+  const mod = data.outline.find((m) => m.id === moduleId);
+  for (const sec of mod?.sections || []) {
+    if (quizForRef(data, "section", sec.id)) n += 1;
+  }
+  return n;
+}
+
+export function learningBullets(data: TrainingPlayerResponse, max = 8): string[] {
   const bullets: string[] = [];
   for (const mod of data.outline) {
     const d = mod.description?.trim();
-    if (d) bullets.push(d);
-    if (bullets.length >= max) break;
+    if (!d) continue;
+    const parts = d
+      .split(/\n+/)
+      .flatMap((line) => line.split(/(?<=[.!?])\s+/))
+      .map((s) => s.trim())
+      .filter((s) => s.length > 12 && !/^estimated module time/i.test(s));
+    for (const p of parts) {
+      bullets.push(p);
+      if (bullets.length >= max) return bullets;
+    }
   }
   return bullets.slice(0, max);
 }

@@ -58,7 +58,9 @@ function SectionShell({ icon, title, children, variant }: { icon: ReactNode; tit
       {title ? (
         <div className="mb-3 flex items-center gap-2.5">
           <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">{icon}</span>
-          <h2 className="text-xl font-semibold leading-7">{title}</h2>
+          <h2 className="text-xl font-semibold leading-7" data-lesson-heading={title.toLowerCase().replace(/\s+/g, "-")}>
+            {title}
+          </h2>
         </div>
       ) : null}
       {children}

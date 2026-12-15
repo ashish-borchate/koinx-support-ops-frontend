@@ -1,12 +1,13 @@
 const PIN_KEY = "training-hub-sidebar-pinned";
 
-export function isTrainingCourseFocusPath(pathname: string, search = "") {
-  if (/^\/training\/courses\/[^/]+/.test(pathname)) return true;
-  if (/^\/training\/quizzes\/[^/]+/.test(pathname) && !pathname.endsWith("/edit")) {
-    const course = new URLSearchParams(search).get("course");
-    return Boolean(course);
-  }
-  return false;
+/** Hub dock-style sidebar: hidden on all Training routes. */
+export function isTrainingFocusPath(pathname: string) {
+  return pathname === "/training" || pathname.startsWith("/training/");
+}
+
+/** @deprecated use isTrainingFocusPath */
+export function isTrainingCourseFocusPath(pathname: string, _search = "") {
+  return isTrainingFocusPath(pathname);
 }
 
 export function readTrainingHubSidebarPinned(): boolean {

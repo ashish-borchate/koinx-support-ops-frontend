@@ -1,5 +1,6 @@
 import type { PartialBlock } from "@blocknote/core";
 import type { TrainingSchema } from "./schema";
+import { stripEmptyBlocks } from "@/lib/training-content-utils";
 
 type TrainingBlock = PartialBlock<
   TrainingSchema["blockSchema"],
@@ -39,7 +40,7 @@ export function prepareLearnerContent(raw: unknown, summary60s: string, showEdit
   if (!Array.isArray(raw) || raw.length === 0) return [];
   const blocks = raw as TrainingBlock[];
   let skippedFirstSummary = false;
-  return blocks.filter((b) => {
+  const filtered = blocks.filter((b) => {
     if (!showEditorWarnings && isMissingScreenshotWarning(b)) return false;
     if (!skippedFirstSummary && isSummaryDuplicate(b, summary60s)) {
       skippedFirstSummary = true;
@@ -47,4 +48,5 @@ export function prepareLearnerContent(raw: unknown, summary60s: string, showEdit
     }
     return true;
   });
+  return stripEmptyBlocks(filtered) as TrainingBlock[];
 }

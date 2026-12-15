@@ -3,12 +3,14 @@ import "@blocknote/mantine/style.css";
 import { BlockNoteView } from "@blocknote/mantine";
 import { useCreateBlockNote } from "@blocknote/react";
 import type { PartialBlock } from "@blocknote/core";
+import { normalizeTrainingInitialContent } from "./normalize-content";
 import { trainingSchema, type TrainingSchema } from "./schema";
 
 export function TrainingRenderer({ content }: { content: unknown }) {
+  const blocks = normalizeTrainingInitialContent(content);
   const editor = useCreateBlockNote({
     schema: trainingSchema,
-    initialContent: (Array.isArray(content) ? content : []) as PartialBlock<
+    initialContent: blocks as PartialBlock<
       TrainingSchema["blockSchema"],
       TrainingSchema["inlineContentSchema"],
       TrainingSchema["styleSchema"]

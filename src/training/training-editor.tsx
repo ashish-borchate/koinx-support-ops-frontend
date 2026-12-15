@@ -6,6 +6,7 @@ import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlock
 import { useEffect, useMemo } from "react";
 import { uploadMediaToR2 } from "./media-upload";
 import { getTrainingSlashItems } from "./insert-items";
+import { normalizeTrainingInitialContent } from "./normalize-content";
 import { trainingSchema, type TrainingSchema } from "./schema";
 
 type TrainingEditorProps = {
@@ -14,9 +15,10 @@ type TrainingEditorProps = {
 };
 
 export function TrainingEditor({ initialContent, onChange }: TrainingEditorProps) {
+  const blocks = normalizeTrainingInitialContent(initialContent);
   const editor = useCreateBlockNote({
     schema: trainingSchema,
-    initialContent: (Array.isArray(initialContent) ? initialContent : []) as PartialBlock<
+    initialContent: blocks as PartialBlock<
       TrainingSchema["blockSchema"],
       TrainingSchema["inlineContentSchema"],
       TrainingSchema["styleSchema"]

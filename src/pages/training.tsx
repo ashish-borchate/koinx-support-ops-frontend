@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { TrainingErrorBoundary } from "@/components/training-error-boundary";
 import { useAuth } from "@/lib/auth";
 import { TrainingCoursesPage } from "@/pages/training-courses";
 import { TrainingSandboxPage } from "@/pages/training-sandbox";
@@ -11,10 +12,12 @@ function TrainingSandboxRoute() {
 
 export function TrainingRoutes() {
   return (
-    <Routes>
-      <Route index element={<TrainingCoursesPage />} />
-      <Route path="sandbox" element={<TrainingSandboxRoute />} />
-      <Route path="*" element={<Navigate to="/training" replace />} />
-    </Routes>
+    <TrainingErrorBoundary>
+      <Routes>
+        <Route index element={<TrainingCoursesPage />} />
+        <Route path="sandbox" element={<TrainingSandboxRoute />} />
+        <Route path="*" element={<Navigate to="/training" replace />} />
+      </Routes>
+    </TrainingErrorBoundary>
   );
 }

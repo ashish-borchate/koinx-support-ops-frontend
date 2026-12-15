@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { TrainingEditor } from "@/training/training-editor";
 import { TrainingRenderer } from "@/training/training-renderer";
 import { TrainingReportDialog } from "@/training/training-report-dialog";
+import { normalizeTrainingInitialContent } from "@/training/normalize-content";
 
 type SandboxResponse = {
   page: { id: string; title: string; content: unknown };
@@ -22,7 +23,7 @@ export function TrainingSandboxPage() {
   const [agentPreview, setAgentPreview] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
-  const [draftContent, setDraftContent] = useState<unknown>([]);
+  const [draftContent, setDraftContent] = useState<unknown | null>(null);
 
   const query = useQuery({
     queryKey: ["training", "sandbox"],
@@ -35,7 +36,7 @@ export function TrainingSandboxPage() {
   useEffect(() => {
     if (page) {
       setDraftTitle(page.title);
-      setDraftContent(page.content);
+      setDraftContent(normalizeTrainingInitialContent(page.content));
     }
   }, [page?.id, page?.title, page?.content]);
 
@@ -53,8 +54,12 @@ export function TrainingSandboxPage() {
     onError: (e) => toast.error(e.message),
   });
 
-  if (query.isLoading) return <p className="p-6 text-sm text-muted-foreground">Loading training sandbox…</p>;
+  if (query.isLoading || draftContent === null) {
+    return <p className="p-6 text-sm text-muted-foreground">Loading training sandbox…</p>;
+  }
   if (!page) return <p className="p-6 text-sm text-destructive">Sandbox unavailable.</p>;
+
+  const editorKey = `${page.id}:${agentPreview ? "preview" : "edit"}`;
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -83,10 +88,10 @@ export function TrainingSandboxPage() {
       {showEditor ? (
         <div className="space-y-3">
           <Input value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} placeholder="Page title" />
-          <TrainingEditor initialContent={draftContent} onChange={setDraftContent} />
+          <TrainingEditor key={editorKey} initialContent={draftContent} onChange={setDraftContent} />
         </div>
       ) : (
-        <TrainingRenderer content={draftContent} />
+        <TrainingRenderer key={editorKey} content={draftContent} />
       )}
 
       <TrainingReportDialog

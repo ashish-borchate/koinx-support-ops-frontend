@@ -3,8 +3,10 @@ import {
   CheckCircle2,
   ClipboardCheck,
   MessageSquarePlus,
+  GraduationCap,
   Scale,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { MetricCard } from "@/components/design/metric-card";
 import { SectionHeader } from "@/components/bits";
 import { ActivityTimeline } from "./activity-timeline";
@@ -30,6 +32,7 @@ export function AgentPerformanceView({
   isRefreshing,
 }: Props) {
   const d = data;
+  const navigate = useNavigate();
 
   return (
     <div className={isRefreshing ? "space-y-8 opacity-80 transition-opacity" : "space-y-8"}>
@@ -100,6 +103,20 @@ export function AgentPerformanceView({
             interactive={d.qa.available === true}
             onClick={d.qa.available === true ? () => onOpenDetails("qa") : undefined}
           />
+          {d.training?.available ? (
+            <MetricCard
+              label="Training"
+              value={`${d.training.coursesCompleted} done`}
+              note={
+                d.training.avgQuizScore != null
+                  ? `Avg quiz ${d.training.avgQuizScore}% · ${d.training.coursesInProgress} in progress`
+                  : `${d.training.enrollmentCount} enrollment${d.training.enrollmentCount === 1 ? "" : "s"}`
+              }
+              icon={GraduationCap}
+              interactive
+              onClick={() => navigate("/training")}
+            />
+          ) : null}
         </div>
       </section>
 

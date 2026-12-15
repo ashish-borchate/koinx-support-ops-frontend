@@ -3,11 +3,30 @@ import { TrainingErrorBoundary } from "@/components/training-error-boundary";
 import { useAuth } from "@/lib/auth";
 import { TrainingCoursesPage } from "@/pages/training-courses";
 import { TrainingSandboxPage } from "@/pages/training-sandbox";
+import { TrainingCoursePlayerPage } from "@/pages/training-course-player";
+import { TrainingLessonViewPage } from "@/pages/training-lesson-view";
+import { TrainingQuizPage } from "@/pages/training-quiz";
+import { TrainingQuizBuilderPage } from "@/pages/training-quiz-builder";
+import { TrainingManageListPage, TrainingManagePage } from "@/pages/training-manage";
+import { TrainingReportsPage } from "@/pages/training-reports";
+import { TrainingCertificatePage } from "@/pages/training-certificate";
 
 function TrainingSandboxRoute() {
   const { can } = useAuth();
   if (!can("training.manage")) return <Navigate to="/training" replace />;
   return <TrainingSandboxPage />;
+}
+
+function TrainingEditRoute({ children }: { children: React.ReactNode }) {
+  const { can } = useAuth();
+  if (!can("training.edit")) return <Navigate to="/training" replace />;
+  return children;
+}
+
+function TrainingManageRoute({ children }: { children: React.ReactNode }) {
+  const { can } = useAuth();
+  if (!can("training.manage")) return <Navigate to="/training" replace />;
+  return children;
 }
 
 export function TrainingRoutes() {
@@ -16,6 +35,42 @@ export function TrainingRoutes() {
       <Routes>
         <Route index element={<TrainingCoursesPage />} />
         <Route path="sandbox" element={<TrainingSandboxRoute />} />
+        <Route path="courses/:courseId/play" element={<TrainingCoursePlayerPage />} />
+        <Route path="courses/:courseId/lessons/:lessonId" element={<TrainingLessonViewPage />} />
+        <Route path="courses/:courseId/certificate" element={<TrainingCertificatePage />} />
+        <Route path="quizzes/:quizId" element={<TrainingQuizPage />} />
+        <Route
+          path="quizzes/:quizId/edit"
+          element={
+            <TrainingEditRoute>
+              <TrainingQuizBuilderPage />
+            </TrainingEditRoute>
+          }
+        />
+        <Route
+          path="manage"
+          element={
+            <TrainingEditRoute>
+              <TrainingManageListPage />
+            </TrainingEditRoute>
+          }
+        />
+        <Route
+          path="manage/:courseId"
+          element={
+            <TrainingEditRoute>
+              <TrainingManagePage />
+            </TrainingEditRoute>
+          }
+        />
+        <Route
+          path="reports"
+          element={
+            <TrainingManageRoute>
+              <TrainingReportsPage />
+            </TrainingManageRoute>
+          }
+        />
         <Route path="*" element={<Navigate to="/training" replace />} />
       </Routes>
     </TrainingErrorBoundary>

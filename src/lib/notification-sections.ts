@@ -71,6 +71,7 @@ export function notificationSectionFromType(notificationType: string): Notificat
   if (notificationType.startsWith("qa.")) return "quality_assurance";
   if (notificationType.startsWith("reported_issues.")) return "reported_issues";
   if (notificationType.startsWith("coaching.")) return "coaching";
+  if (notificationType.startsWith("training.")) return "other";
   if (notificationType.startsWith("agent_calendar.")) return "agent_calendar";
   if (notificationType.startsWith("weekly_review.")) return "weekly_reviews";
   return "other";

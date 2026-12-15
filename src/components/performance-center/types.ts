@@ -148,6 +148,15 @@ export type AgentDashboard = {
           items: { id: string; status: string; dueAt: string | null; overdue: boolean; href: string }[];
         };
       };
+  training?:
+    | { available: false }
+    | {
+        available: true;
+        coursesCompleted: number;
+        coursesInProgress: number;
+        avgQuizScore: number | null;
+        enrollmentCount: number;
+      };
   timeline: {
     events: {
       id: string;

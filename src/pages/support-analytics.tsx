@@ -250,37 +250,36 @@ export function SupportAnalyticsPage() {
 
   return (
     <div className="space-y-4 p-4 pb-10 sm:p-6">
-      <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          <div className="min-w-0 shrink">
-            <PageHeader
-              eyebrow="Operations"
-              title="Support Analytics"
-              description="Freshdesk operations — separate from official KPI Performance."
-              className="mb-0"
-            />
-          </div>
-          {mainTab !== "activity" ? (
-            <SupportSyncChip
-              syncing={syncRun.isPending}
-              incrementalPhase={freshness?.ticketIncrementalPhase}
-              lastSuccessAt={freshness?.lastSuccessfulTicketSyncAt ?? null}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <PageHeader
+            eyebrow="Operations"
+            title="Support Analytics"
+            description="Freshdesk operations — separate from official KPI Performance."
+            className="mb-0"
+          />
+        </div>
+        <div className="flex shrink-0 items-center justify-end gap-2">
+          <SupportSyncChip
+            syncing={syncRun.isPending}
+            incrementalPhase={freshness?.ticketIncrementalPhase}
+            lastSuccessAt={freshness?.lastSuccessfulTicketSyncAt ?? null}
+            className="inline-flex h-9 items-center px-3 text-xs leading-none"
+          />
+          {showControlPanel ? (
+            <SupportAnalyticsControlPanel
+              canSync={canSync && !syncPreviewInViewAs}
+              syncPending={syncRun.isPending}
+              onSync={() => syncRun.mutate()}
+              canSyncHistory={showSyncHistory}
+              onSyncHistory={() => setSyncDetailsOpen(true)}
+              canPresencePolicy={canPresencePolicy}
+              onPresencePolicy={() => setPresencePolicyOpen(true)}
+              canHistorical={canHistoricalImport}
+              onManageHistorical={() => setHistoricalManageOpen(true)}
             />
           ) : null}
         </div>
-        {showControlPanel ? (
-          <SupportAnalyticsControlPanel
-            canSync={canSync && !syncPreviewInViewAs}
-            syncPending={syncRun.isPending}
-            onSync={() => syncRun.mutate()}
-            canSyncHistory={showSyncHistory}
-            onSyncHistory={() => setSyncDetailsOpen(true)}
-            canPresencePolicy={canPresencePolicy}
-            onPresencePolicy={() => setPresencePolicyOpen(true)}
-            canHistorical={canHistoricalImport}
-            onManageHistorical={() => setHistoricalManageOpen(true)}
-          />
-        ) : null}
       </header>
 
       {showSyncHistory ? (

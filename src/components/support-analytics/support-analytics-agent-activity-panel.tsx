@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
-import { Bug } from "lucide-react";
+import { Bug, PanelRightOpen } from "lucide-react";
 import {
   AgentActivityDrillDrawer,
   type ActivityDrillMetric,
@@ -74,23 +74,8 @@ type WebhookDebugPayload = {
 type DatePreset = "today" | "yesterday" | "week" | "month" | "custom";
 
 const TOOLBAR_H = "h-9";
-const NUM_W = "w-20 min-w-[5rem] max-w-[5rem]";
-const SOURCE_W = "w-[200px] min-w-[200px]";
-const PRI_W = "w-[140px] min-w-[140px]";
-const SOURCE_DOT: Record<string, string> = {
-  email: "bg-blue-500",
-  chat: "bg-emerald-500",
-  phone: "bg-violet-500",
-  other: "bg-gray-400",
-};
-
-const PRIORITY_DOT: Record<string, string> = {
-  low: "bg-gray-400",
-  medium: "bg-blue-500",
-  high: "bg-amber-500",
-  urgent: "bg-red-500",
-  unknown: "bg-gray-300",
-};
+const TABLE_CELL = "px-4";
+const TABLE_ROW = "h-16";
 
 function mondayOfWeekIst(today: string) {
   const d = new Date(`${today}T12:00:00+05:30`);
@@ -132,16 +117,6 @@ function formatGoLiveShort(iso: string | null): string {
   }
 }
 
-function formatUpdatedAgo(iso: string | null | undefined, fallbackIso?: string) {
-  const t = iso ? new Date(iso).getTime() : fallbackIso ? new Date(fallbackIso).getTime() : 0;
-  if (!t) return "Updated —";
-  const min = Math.max(0, Math.round((Date.now() - t) / 60_000));
-  if (min < 1) return "Updated just now";
-  if (min < 60) return `Updated ${min}m ago`;
-  const h = Math.floor(min / 60);
-  return `Updated ${h}h ago`;
-}
-
 function agentHasActivity(a: AgentRow) {
   return (
     a.uniqueTicketsTouched > 0 ||
@@ -153,7 +128,7 @@ function agentHasActivity(a: AgentRow) {
 }
 
 function Dash() {
-  return <span className="block w-full text-right text-muted-foreground tabular-nums">—</span>;
+  return <span className="block w-full text-right text-base text-muted-foreground tabular-nums">—</span>;
 }
 
 function CountBtn({
@@ -172,52 +147,10 @@ function CountBtn({
         e.stopPropagation();
         onClick();
       }}
-      className="block w-full cursor-pointer text-right tabular-nums hover:underline"
+      className="block w-full cursor-pointer text-right text-base tabular-nums hover:underline"
     >
       {n}
     </button>
-  );
-}
-
-function ChipRow({
-  b,
-  keys,
-  dots,
-  max = 2,
-  onChip,
-  metricPrefix,
-}: {
-  b: Breakdown;
-  keys: string[];
-  dots: Record<string, string>;
-  max?: number;
-  onChip: (metric: ActivityDrillMetric, label: string) => void;
-  metricPrefix: "source" | "priority";
-}) {
-  const parts = keys.filter((k) => (b[k] ?? 0) > 0);
-  if (!parts.length) return <span className="text-muted-foreground">—</span>;
-  const show = parts.slice(0, max);
-  const extra = parts.length - show.length;
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {show.map((k) => (
-        <button
-          key={k}
-          type="button"
-          disabled={(b[k] ?? 0) <= 0}
-          onClick={(e) => {
-            e.stopPropagation();
-            onChip(`${metricPrefix}_${k}` as ActivityDrillMetric, k);
-          }}
-          className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-1.5 py-0.5 text-[10px] capitalize hover:bg-muted/50 disabled:pointer-events-none"
-        >
-          <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dots[k] || dots.other)} />
-          <span className="truncate">{k}</span>
-          <span className="tabular-nums text-muted-foreground">{b[k]}</span>
-        </button>
-      ))}
-      {extra > 0 ? <span className="text-[10px] text-muted-foreground">+{extra}</span> : null}
-    </div>
   );
 }
 
@@ -227,29 +160,8 @@ function lastActivityLabel(minutes: number | null) {
   if (minutes < 60) return `${minutes}m ago`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return `${h}h ${m > 0 ? `${m}m ` : ""}ago`.trim();
-}
-
-function RepliesPerHourCell({ a }: { a: AgentRow }) {
-  if (a.repliesPerHourOnline == null || a.onlineMinutesInRange < 30) return <Dash />;
-  const hours = Math.round((a.onlineMinutesInRange / 60) * 10) / 10;
-  const showArrow =
-    a.publicReplies > 0 &&
-    a.onlineMinutesInRange >= 30 &&
-    a.repliesPerHourOnlineVsTeam &&
-    a.repliesPerHourOnlineVsTeam !== "same";
-  const tip = `${a.publicReplies} replies over ${hours} h online`;
-  return (
-    <span className="block w-full text-right tabular-nums" title={tip}>
-      {a.repliesPerHourOnline}
-      {showArrow && a.repliesPerHourOnlineVsTeam === "above" ? (
-        <span className="text-[10px] text-emerald-600"> ▲</span>
-      ) : null}
-      {showArrow && a.repliesPerHourOnlineVsTeam === "below" ? (
-        <span className="text-[10px] text-muted-foreground"> ▼</span>
-      ) : null}
-    </span>
-  );
+  if (m > 0) return `${h}h ${m}m ago`;
+  return `${h}h ago`;
 }
 
 export function SupportAnalyticsAgentActivityPanel() {
@@ -325,8 +237,6 @@ export function SupportAnalyticsAgentActivityPanel() {
 
   const rows = report.data?.agents ?? [];
   const team = report.data?.teamAverages;
-  const sourceKeys = ["email", "chat", "phone", "other"];
-  const priorityKeys = ["low", "medium", "high", "urgent"];
 
   const aboutText = report.data
     ? `Hub mirror, not an official Freshdesk report. Updated by ~15 min ticket sync + Freshdesk webhooks. Agent activity counts start 15 Dec 2025, 5:02 pm IST (go-live ${formatGoLiveShort(report.data.goLiveAt)}).`
@@ -349,11 +259,6 @@ export function SupportAnalyticsAgentActivityPanel() {
             {aboutText}
           </PopoverContent>
         </Popover>
-        {report.data ? (
-          <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
-            {formatUpdatedAgo(report.data.lastSuccessfulTicketSyncAt, report.data.generatedAt)}
-          </span>
-        ) : null}
       </div>
 
       <div className={cn("flex flex-wrap items-center gap-2", TOOLBAR_H)}>
@@ -437,33 +342,29 @@ export function SupportAnalyticsAgentActivityPanel() {
       {report.data ? (
         <div className="overflow-hidden rounded-lg border border-border">
           <div className="max-h-[min(70vh,720px)] overflow-auto">
-            <table className="w-full min-w-[1180px] table-fixed border-collapse text-xs">
+            <table className="w-full table-fixed border-collapse text-[15px]">
               <colgroup>
-                <col className="min-w-[200px]" />
-                <col className={NUM_W} />
-                <col className={NUM_W} />
-                <col className={NUM_W} />
-                <col className={NUM_W} />
-                <col className={NUM_W} />
-                <col className={NUM_W} />
-                <col className={NUM_W} />
-                <col className={NUM_W} />
-                <col className={SOURCE_W} />
-                <col className={PRI_W} />
+                <col className="w-[28%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[9%]" />
+                <col className="w-[14%]" />
+                <col className="w-[4%]" />
               </colgroup>
-              <thead className="sticky top-0 z-10 border-b border-border bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground backdrop-blur-sm">
-                <tr>
-                  <th className="min-w-[200px] px-3 py-2 text-left font-medium">Agent</th>
-                  <th className="px-2 py-2 text-right font-medium">Tickets</th>
-                  <th className="px-2 py-2 text-right font-medium">Replies</th>
-                  <th className="px-2 py-2 text-right font-medium">Notes</th>
-                  <th className="px-2 py-2 text-right font-medium">Assigned</th>
-                  <th className="px-2 py-2 text-right font-medium">Resolved</th>
-                  <th className="px-2 py-2 text-right font-medium">Open</th>
-                  <th className="px-2 py-2 text-right font-medium">Replies/hr</th>
-                  <th className="px-2 py-2 text-right font-medium">Last active</th>
-                  <th className="px-2 py-2 text-left font-medium">Source</th>
-                  <th className="px-2 py-2 text-left font-medium">Priority</th>
+              <thead className="sticky top-0 z-10 border-b border-border bg-muted/80 text-xs uppercase tracking-wide text-muted-foreground backdrop-blur-sm">
+                <tr className={TABLE_ROW}>
+                  <th className={cn(TABLE_CELL, "text-left font-medium")}>Agent</th>
+                  <th className={cn(TABLE_CELL, "text-right font-medium")}>Tickets</th>
+                  <th className={cn(TABLE_CELL, "text-right font-medium")}>Replies</th>
+                  <th className={cn(TABLE_CELL, "text-right font-medium")}>Notes</th>
+                  <th className={cn(TABLE_CELL, "text-right font-medium")}>Assigned</th>
+                  <th className={cn(TABLE_CELL, "text-right font-medium")}>Resolved</th>
+                  <th className={cn(TABLE_CELL, "text-right font-medium")}>Open</th>
+                  <th className={cn(TABLE_CELL, "text-right font-medium")}>Last active</th>
+                  <th className={cn(TABLE_CELL, "sr-only")}>Open drawer</th>
                 </tr>
               </thead>
               <tbody>
@@ -473,58 +374,55 @@ export function SupportAnalyticsAgentActivityPanel() {
                   return (
                     <tr
                       key={a.agentFreshdeskId}
-                      className="cursor-pointer border-b border-border/50 hover:bg-muted/20"
+                      className={cn("cursor-pointer border-b border-border/50 hover:bg-muted/20", TABLE_ROW)}
                       onClick={() => openDrill("touches_all", "Activity", a)}
                     >
-                      <td className="min-w-[200px] whitespace-normal px-3 py-2 font-medium">
+                      <td className={cn(TABLE_CELL, "font-medium")}>
                         <span className={cn(inactive && "text-muted-foreground")}>{a.agentName}</span>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={cn(TABLE_CELL, "text-base")}>
                         <CountBtn
                           value={a.uniqueTicketsTouched}
                           onClick={() => openDrill("unique_tickets", "Tickets", a)}
                         />
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={cn(TABLE_CELL, "text-base")}>
                         <CountBtn
                           value={a.publicReplies}
                           onClick={() => openDrill("replies", "Replies", a)}
                         />
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={cn(TABLE_CELL, "text-base")}>
                         <CountBtn
                           value={a.privateNotes}
                           onClick={() => openDrill("notes", "Notes", a)}
                         />
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={cn(TABLE_CELL, "text-base")}>
                         <CountBtn
                           value={a.assignedToday}
                           onClick={() => openDrill("assigned", "Assigned", a)}
                         />
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={cn(TABLE_CELL, "text-base")}>
                         <CountBtn
                           value={a.resolvedToday}
                           onClick={() => openDrill("resolved", "Resolved", a)}
                         />
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={cn(TABLE_CELL, "text-base")}>
                         <CountBtn
                           value={a.openNow}
                           onClick={() => openDrill("open_now", "Open", a)}
                         />
                       </td>
-                      <td className="px-2 py-2">
-                        <RepliesPerHourCell a={a} />
-                      </td>
-                      <td className="px-2 py-2 text-right">
+                      <td className={cn(TABLE_CELL, "text-right")}>
                         {lastLabel == null ? (
                           <Dash />
                         ) : (
                           <span
                             className={cn(
-                              "tabular-nums",
+                              "whitespace-nowrap text-[15px] tabular-nums",
                               a.lastActivityStaleWhileOnline && "font-medium text-amber-600",
                             )}
                           >
@@ -532,33 +430,31 @@ export function SupportAnalyticsAgentActivityPanel() {
                           </span>
                         )}
                       </td>
-                      <td className="px-2 py-2 text-left">
-                        <ChipRow
-                          b={a.touchesBySource}
-                          keys={sourceKeys}
-                          dots={SOURCE_DOT}
-                          metricPrefix="source"
-                          onChip={(m, l) => openDrill(m, l, a)}
-                        />
-                      </td>
-                      <td className="px-2 py-2 text-left">
-                        <ChipRow
-                          b={a.touchesByPriority}
-                          keys={priorityKeys}
-                          dots={PRIORITY_DOT}
-                          metricPrefix="priority"
-                          onChip={(m, l) => openDrill(m, l, a)}
-                        />
+                      <td className={cn(TABLE_CELL, "text-center")}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-9 w-9 shrink-0 text-muted-foreground"
+                          title="Agent activity drawer"
+                          aria-label={`Open activity for ${a.agentName}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDrill("touches_all", "Activity", a);
+                          }}
+                        >
+                          <PanelRightOpen className="h-5 w-5" />
+                        </Button>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
               {team ? (
-                <tfoot className="sticky bottom-0 z-10 border-t border-border bg-muted/90 text-muted-foreground backdrop-blur-sm">
-                  <tr>
-                    <td className="min-w-[200px] whitespace-nowrap px-3 py-2 font-medium">Team average</td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                <tfoot className="sticky bottom-0 z-10 border-t border-border bg-muted/90 text-[15px] text-muted-foreground backdrop-blur-sm">
+                  <tr className={TABLE_ROW}>
+                    <td className={cn(TABLE_CELL, "whitespace-nowrap font-medium")}>Team average</td>
+                    <td className={cn(TABLE_CELL, "text-right text-base tabular-nums")}>
                       {team.uniqueTicketsTouched > 0 ? (
                         <button
                           type="button"
@@ -571,45 +467,25 @@ export function SupportAnalyticsAgentActivityPanel() {
                         <Dash />
                       )}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td className={cn(TABLE_CELL, "text-right text-base tabular-nums")}>
                       {team.publicReplies > 0 ? team.publicReplies : <Dash />}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td className={cn(TABLE_CELL, "text-right text-base tabular-nums")}>
                       {team.privateNotes > 0 ? team.privateNotes : <Dash />}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td className={cn(TABLE_CELL, "text-right text-base tabular-nums")}>
                       {team.assignedToday > 0 ? team.assignedToday : <Dash />}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td className={cn(TABLE_CELL, "text-right text-base tabular-nums")}>
                       {team.resolvedToday > 0 ? team.resolvedToday : <Dash />}
                     </td>
-                    <td className="px-2 py-2">
+                    <td className={cn(TABLE_CELL, "text-right text-base tabular-nums")}>
                       <Dash />
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
-                      {team.repliesPerHourOnline ?? <Dash />}
-                    </td>
-                    <td className="px-2 py-2">
+                    <td className={cn(TABLE_CELL, "text-right")}>
                       <Dash />
                     </td>
-                    <td className="px-2 py-2">
-                      <ChipRow
-                        b={team.touchesBySource}
-                        keys={sourceKeys}
-                        dots={SOURCE_DOT}
-                        metricPrefix="source"
-                        onChip={(m, l) => openDrill(m, l)}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <ChipRow
-                        b={team.touchesByPriority}
-                        keys={priorityKeys}
-                        dots={PRIORITY_DOT}
-                        metricPrefix="priority"
-                        onChip={(m, l) => openDrill(m, l)}
-                      />
-                    </td>
+                    <td className={TABLE_CELL} />
                   </tr>
                 </tfoot>
               ) : null}

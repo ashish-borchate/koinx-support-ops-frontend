@@ -21,6 +21,7 @@ import {
   type PresenceHealth,
 } from "@/components/support-analytics/scheduler-status-panel";
 import { SupportAnalyticsCsatPanel } from "@/components/support-analytics/support-analytics-csat-panel";
+import { SupportAnalyticsAgentActivityPanel } from "@/components/support-analytics/support-analytics-agent-activity-panel";
 import { SupportAnalyticsHistoricalDataAdmin } from "@/components/support-analytics/support-analytics-historical-data-admin";
 import type { LiveMetricDefinition } from "@/components/support-analytics/live-metric-info";
 import { LiveBacklogHeroTiles } from "@/components/support-analytics/live-backlog-hero-tiles";
@@ -151,7 +152,7 @@ export function SupportAnalyticsPage() {
   const { can, canMutate, readOnly } = useAuth();
   const qc = useQueryClient();
   const [explorerRequest, setExplorerRequest] = useState<SupportAnalyticsTicketExplorerRequest | null>(null);
-  const [mainTab, setMainTab] = useState<"live" | "workload" | "csat">("live");
+  const [mainTab, setMainTab] = useState<"live" | "workload" | "activity" | "csat">("live");
   const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
   const [presencePolicyOpen, setPresencePolicyOpen] = useState(false);
   const [historicalManageOpen, setHistoricalManageOpen] = useState(false);
@@ -309,7 +310,7 @@ export function SupportAnalyticsPage() {
 
       <Tabs
         value={mainTab}
-        onValueChange={(v) => setMainTab(v as "live" | "workload" | "csat")}
+        onValueChange={(v) => setMainTab(v as "live" | "workload" | "activity" | "csat")}
         className="gap-4"
       >
         <nav className="flex gap-1 overflow-x-auto border-b border-border pb-px" aria-label="Analytics mode">
@@ -317,6 +318,7 @@ export function SupportAnalyticsPage() {
             [
               { id: "live" as const, label: "Live Sync" },
               { id: "workload" as const, label: "Agent Workload" },
+              { id: "activity" as const, label: "Agent activity" },
               { id: "csat" as const, label: "CSAT" },
             ] as const
           ).map((mode) => (
@@ -344,6 +346,9 @@ export function SupportAnalyticsPage() {
           ) : null}
           <SupportAnalyticsLiveAgentWorkload onExplore={setExplorerRequest} showSectionTitle={false} />
           <SupportAnalyticsTicketExplorerModal request={explorerRequest} onClose={() => setExplorerRequest(null)} />
+        </TabsContent>
+        <TabsContent value="activity" className="mt-4">
+          <SupportAnalyticsAgentActivityPanel />
         </TabsContent>
         <TabsContent value="csat" className="mt-4">
           <SupportAnalyticsCsatPanel />

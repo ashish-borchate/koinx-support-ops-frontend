@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { PerformanceExcludedChip } from "@/components/support-analytics/csat-excluded-chip";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -19,7 +21,6 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
-import { cn } from "@/lib/utils";
 
 type CsatPreset =
   | "today"
@@ -549,22 +550,71 @@ function CsatPresetBar(props: {
 function AgentSentimentBar({ positive, neutral, negative }: { positive: number; neutral: number; negative: number }) {
   const total = positive + neutral + negative;
   if (total <= 0) return <span className="text-xs text-muted-foreground">No ratings</span>;
+  const legendParts: ReactNode[] = [];
+  if (positive > 0) {
+    legendParts.push(
+      <span key="p">
+        <span className="text-emerald-600 dark:text-emerald-400">●</span> {positive} positive
+      </span>,
+    );
+  }
+  if (neutral > 0) {
+    legendParts.push(
+      <span key="n">
+        <span className="text-amber-600 dark:text-amber-400">●</span> {neutral} neutral
+      </span>,
+    );
+  }
+  if (negative > 0) {
+    legendParts.push(
+      <span key="neg">
+        <span className="text-red-600 dark:text-red-400">●</span> {negative} negative
+      </span>,
+    );
+  }
   return (
-    <div className="flex w-full max-w-[14rem] items-center gap-2">
-      <div className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted/40">
-        {positive > 0 ? <span className="inline-block h-full bg-emerald-500" style={{ width: `${(positive / total) * 100}%` }} /> : null}
-        {neutral > 0 ? <span className="inline-block h-full bg-amber-500" style={{ width: `${(neutral / total) * 100}%` }} /> : null}
-        {negative > 0 ? <span className="inline-block h-full bg-destructive" style={{ width: `${(negative / total) * 100}%` }} /> : null}
+    <div className="flex w-[380px] max-w-full items-center gap-3">
+      <div className="flex h-2 w-[200px] shrink-0 overflow-hidden rounded-full bg-muted/50">
+        {positive > 0 ? <SentimentBarSegment className="bg-emerald-500" flex={positive} /> : null}
+        {neutral > 0 ? <SentimentBarSegment className="bg-amber-500" flex={neutral} /> : null}
+        {negative > 0 ? <SentimentBarSegment className="bg-red-500" flex={negative} /> : null}
       </div>
-      <span className="text-[10px] tabular-nums">
-        <span className="text-emerald-700 dark:text-emerald-400">{positive}</span>
-        <span className="text-muted-foreground"> · </span>
-        <span className="text-amber-700 dark:text-amber-400">{neutral}</span>
-        <span className="text-muted-foreground"> · </span>
-        <span className="text-destructive">{negative}</span>
+      <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-[12px] text-muted-foreground">
+        {legendParts.map((part, i) => (
+          <span key={i} className="inline-flex items-center gap-1 whitespace-nowrap">
+            {i > 0 ? <span aria-hidden>·</span> : null}
+            {part}
+          </span>
+        ))}
       </span>
     </div>
   );
+}
+
+function SentimentBarSegment({ className, flex }: { className: string; flex: number }) {
+  return <div className={cn("h-full min-w-0", className)} style={{ flex }} />;
+}
+
+type AgentSortKey = "agent" | "total" | "csat";
+
+function csatPercentSortKey(a: AnalysisPayload["agents"][number]) {
+  if (a.company.total <= 0) return Infinity;
+  if (a.company.positive === 0 && a.company.negative === 0 && a.company.neutral > 0) return Infinity;
+  if (a.company.csatPercent == null) return Infinity;
+  return a.company.csatPercent;
+}
+
+function csatPercentDisplay(a: AnalysisPayload["agents"][number]) {
+  if (a.company.total <= 0) return null;
+  if (a.company.positive === 0 && a.company.negative === 0 && a.company.neutral > 0) return null;
+  return a.company.csatPercent ?? null;
+}
+
+function csatPercentColor(pct: number | null) {
+  if (pct == null) return "text-muted-foreground";
+  if (pct >= 90) return "text-emerald-700 dark:text-emerald-400 font-medium";
+  if (pct >= 70) return "text-amber-700 dark:text-amber-400 font-medium";
+  return "text-red-700 dark:text-red-400 font-medium";
 }
 
 function CsatAgentsTable({
@@ -574,27 +624,65 @@ function CsatAgentsTable({
   agents: AnalysisPayload["agents"];
   onDrill: (filter: DrillFilter) => void;
 }) {
+  const [sortKey, setSortKey] = useState<AgentSortKey>("csat");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
+  const sortedAgents = useMemo(() => {
+    const rows = [...agents];
+    const dir = sortDir === "asc" ? 1 : -1;
+    rows.sort((a, b) => {
+      if (sortKey === "agent") return dir * a.agentName.localeCompare(b.agentName);
+      if (sortKey === "total") return dir * (a.company.total - b.company.total);
+      return dir * (csatPercentSortKey(a) - csatPercentSortKey(b));
+    });
+    return rows;
+  }, [agents, sortDir, sortKey]);
+
+  function toggleSort(key: AgentSortKey) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(key);
+      setSortDir(key === "agent" ? "asc" : key === "csat" ? "asc" : "desc");
+    }
+  }
+
+  function SortHead({ label, col, align = "left" }: { label: string; col: AgentSortKey; align?: "left" | "right" }) {
+    const active = sortKey === col;
+    return (
+      <th className={cn("px-3 py-2.5", align === "right" ? "text-right" : "text-left")}>
+        <button
+          type="button"
+          className={cn("inline-flex items-center gap-1 uppercase tracking-wide hover:text-foreground", align === "right" && "ml-auto")}
+          onClick={() => toggleSort(col)}
+        >
+          {label}
+          {active ? (sortDir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />) : null}
+        </button>
+      </th>
+    );
+  }
+
   return (
     <div className="overflow-x-auto rounded-lg border border-border/60">
-      <table className="w-full table-fixed min-w-[640px] text-sm">
-        <thead className="sticky top-0 z-[1] border-b bg-muted/50 text-left text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <table className="w-full table-fixed text-sm">
+        <colgroup>
+          <col />
+          <col style={{ width: 80 }} />
+          <col style={{ width: 380 }} />
+          <col style={{ width: 100 }} />
+        </colgroup>
+        <thead className="sticky top-0 z-[1] border-b bg-muted/50 text-[10px] font-semibold text-muted-foreground">
           <tr>
-            <th className="w-[28%] px-3 py-2.5 text-left">Agent</th>
-            <th className="w-[10%] px-3 py-2.5 text-right">Total</th>
-            <th className="w-[42%] px-3 py-2.5 text-left">Mix</th>
-            <th className="w-[20%] px-3 py-2.5 text-right">CSAT %</th>
+            <SortHead label="Agent" col="agent" />
+            <SortHead label="Ratings" col="total" align="right" />
+            <th className="px-3 py-2.5 text-left font-semibold uppercase tracking-wide">Mix</th>
+            <SortHead label="CSAT %" col="csat" align="right" />
           </tr>
         </thead>
         <tbody>
-          {agents.map((a) => {
-            const csatDisplay =
-              a.company.total <= 0
-                ? "—"
-                : a.company.positive === 0 && a.company.negative === 0 && a.company.neutral > 0
-                  ? "—"
-                  : a.company.csatPercent != null
-                    ? `${a.company.csatPercent}%`
-                    : "—";
+          {sortedAgents.map((a) => {
+            const pct = csatPercentDisplay(a);
+            const csatDisplay = pct == null ? "—" : `${pct}%`;
             const excludedChip =
               (a.company.excludedCount ?? 0) > 0 ? (
                 <AgentExcludedNote agentName={a.agentName} exclusions={a.performanceExclusions} count={a.company.excludedCount!} />
@@ -626,6 +714,7 @@ function CsatAgentsTable({
                 <td className="px-3 py-2 text-right align-middle tabular-nums">
                   <CountLink
                     count={a.company.total}
+                    mutedZero
                     onClick={() =>
                       onDrill({
                         title: `${a.agentName} — performance-eligible`,
@@ -645,7 +734,7 @@ function CsatAgentsTable({
                 <td className="px-3 py-2 text-right align-middle tabular-nums">
                   <button
                     type="button"
-                    className="text-foreground hover:underline"
+                    className={cn("hover:underline", csatPercentColor(pct))}
                     onClick={() =>
                       onDrill({
                         title: `${a.agentName} — CSAT %`,
@@ -687,14 +776,19 @@ function AgentExcludedNote({
     ...lines,
   ].join("\n");
   return (
-    <span className="text-[10px] text-muted-foreground" title={title}>
+    <span
+      className="inline-flex shrink-0 rounded-full border border-border/70 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+      title={title}
+    >
       +{count} excluded
     </span>
   );
 }
 
-function CountLink({ count, onClick }: { count: number; onClick: () => void }) {
-  if (count <= 0) return <span className="tabular-nums text-muted-foreground">0</span>;
+function CountLink({ count, onClick, mutedZero }: { count: number; onClick: () => void; mutedZero?: boolean }) {
+  if (count <= 0) {
+    return <span className={cn("tabular-nums", mutedZero ? "text-muted-foreground" : "text-muted-foreground")}>0</span>;
+  }
   return (
     <button type="button" className="tabular-nums text-foreground hover:underline" onClick={onClick}>
       {count}

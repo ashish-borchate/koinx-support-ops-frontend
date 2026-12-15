@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CheckCircle2, Circle, CloudDownload, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, CloudDownload, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -51,16 +51,16 @@ type SortKey =
   | "reviewDate";
 
 const COL = {
-  ticketDate: 100,
-  ticket: 56,
-  agent: 100,
-  rootCause: 130,
-  coaching: 90,
-  status: 168,
-  followUp: 108,
-  ack: 60,
-  reviewed: 100,
-  action: 44,
+  ticketDate: 110,
+  ticket: 88,
+  agent: 120,
+  rootCause: 160,
+  coaching: 72,
+  status: 140,
+  followUp: 140,
+  ack: 72,
+  reviewed: 110,
+  action: 40,
 } as const;
 
 export function NrTrackerView() {
@@ -161,34 +161,18 @@ export function NrTrackerView() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2 text-sm">
-        <button
-          type="button"
-          className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/50"
-          onClick={() => setFilter("status", "pending")}
-        >
+        <CounterPill variant="amber" onClick={() => setFilter("status", "pending")}>
           Pending review {summary?.pending ?? "…"}
-        </button>
-        <button
-          type="button"
-          className="rounded-full border px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-500/10 dark:text-red-300"
-          onClick={() => setFilter("reviewOverdue", "1")}
-        >
+        </CounterPill>
+        <CounterPill variant="red" onClick={() => setFilter("reviewOverdue", "1")}>
           Overdue {summary?.pendingOverdue ?? "…"}
-        </button>
-        <button
-          type="button"
-          className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/50"
-          onClick={() => setFilter("status", "follow_up_pending")}
-        >
+        </CounterPill>
+        <CounterPill variant="amber" onClick={() => setFilter("status", "follow_up_pending")}>
           Follow-up pending {summary?.followUpPending ?? "…"}
-        </button>
-        <button
-          type="button"
-          className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/50"
-          onClick={() => setFilter("ack", "pending")}
-        >
+        </CounterPill>
+        <CounterPill variant="neutral" onClick={() => setFilter("ack", "pending")}>
           Ack pending {summary?.ackPending ?? "…"}
-        </button>
+        </CounterPill>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card/60 p-3">
@@ -286,9 +270,9 @@ export function NrTrackerView() {
             <thead className="sticky top-0 z-[1] border-b bg-muted/50 text-left text-xs font-medium text-muted-foreground backdrop-blur-sm">
               <tr>
                 <SortTh label="Ticket date" active={sort === "ticketDate"} dir={sortDir} onClick={() => toggleSort("ticketDate")} />
-                <SortTh label="Ticket #" active={sort === "ticketNumber"} dir={sortDir} onClick={() => toggleSort("ticketNumber")} />
+                <SortTh label="Ticket #" active={sort === "ticketNumber"} dir={sortDir} nowrap onClick={() => toggleSort("ticketNumber")} />
                 <SortTh label="Agent" active={sort === "agent"} dir={sortDir} onClick={() => toggleSort("agent")} />
-                <th className="px-2 py-2.5 font-medium">Summary</th>
+                <th className="min-w-[260px] px-2 py-2.5 font-medium">Summary</th>
                 <SortTh label="Root cause" active={sort === "rootCause"} dir={sortDir} onClick={() => toggleSort("rootCause")} />
                 <SortTh label="Coaching" active={sort === "coaching"} dir={sortDir} onClick={() => toggleSort("coaching")} />
                 <th className="px-2 py-2.5 font-medium">Status</th>
@@ -302,7 +286,7 @@ export function NrTrackerView() {
               {list.data.items.map((row) => (
                 <tr
                   key={row.id}
-                  className="h-14 cursor-pointer border-t hover:bg-muted/30"
+                  className="h-16 cursor-pointer border-t hover:bg-muted/30"
                   onClick={() => openRow(row, "view")}
                 >
                   <td className="truncate px-2 py-2 align-middle text-xs tabular-nums text-muted-foreground">
@@ -336,7 +320,7 @@ export function NrTrackerView() {
                     <StatusCell row={row} />
                   </td>
                   <td className="px-2 py-2 align-middle" onClick={(e) => e.stopPropagation()}>
-                    <FollowUpCell row={row} onOpen={() => setFollowUpRow(row)} />
+                    <FollowUpCell row={row} canManageFollowUp={canManageFollowUp} onOpen={() => setFollowUpRow(row)} />
                   </td>
                   <td className="px-2 py-2 align-middle">
                     <AckCell row={row} />
@@ -394,12 +378,23 @@ export function NrTrackerView() {
         onModeChange={setDrawerMode}
       />
 
-      {followUpRow?.csatResponseId && followUpRow.followUp ? (
+      {followUpRow?.csatResponseId ? (
         <DsatFollowUpModal
           open={Boolean(followUpRow)}
           onOpenChange={(o) => !o && setFollowUpRow(null)}
           ratingId={followUpRow.csatResponseId}
-          followUp={followUpRow.followUp as CsatFollowUpView}
+          followUp={
+            (followUpRow.followUp as CsatFollowUpView | undefined) ?? {
+              done: false,
+              summary: null,
+              outcome: null,
+              doneByName: null,
+              doneAt: null,
+              onTime: null,
+              doneLabel: null,
+              timingLabel: null,
+            }
+          }
           canEdit={Boolean(canManageFollowUp && followUpRow.canManageFollowUp)}
           analysisQueryKey={["nr-list"]}
         />
@@ -501,19 +496,24 @@ function SummaryCell({ row }: { row: ReviewRow }) {
 }
 
 function RootCauseCell({ row }: { row: ReviewRow }) {
-  if (row.supervisorReviewPending) return <span className="text-xs text-muted-foreground">—</span>;
+  if (row.supervisorReviewPending) return <DashCell />;
   if (row.needsRootCause) {
     return (
-      <Badge
-        variant="outline"
-        className="max-w-full truncate border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-900 dark:text-amber-100"
-        title="Needs root cause"
-      >
+      <TrackerPill variant="amber" title="Needs root cause">
         Needs cause
-      </Badge>
+      </TrackerPill>
     );
   }
-  if (!row.rootCause) return <span className="text-xs text-muted-foreground">—</span>;
+  if (row.performanceExcluded) {
+    const reason = row.performanceExcludedReason?.trim();
+    const label = reason ? `Excluded · ${reason}` : "Excluded";
+    return (
+      <TrackerPill variant="muted" title={reason || exclusionTooltip(row)} className="max-w-full truncate">
+        {label}
+      </TrackerPill>
+    );
+  }
+  if (!row.rootCause) return <DashCell />;
   const mapped = ROOT_CAUSE_TRACKER_LABEL[row.rootCause];
   const short = mapped?.short ?? row.rootCause;
   const full = mapped?.full ?? row.rootCause;
@@ -522,11 +522,7 @@ function RootCauseCell({ row }: { row: ReviewRow }) {
     <Badge
       variant="outline"
       className="max-w-full truncate px-1.5 py-0 text-[10px] font-medium"
-      style={
-        chip
-          ? { backgroundColor: chip.bg, color: chip.text, borderColor: chip.border }
-          : undefined
-      }
+      style={chip ? { backgroundColor: chip.bg, color: chip.text, borderColor: chip.border } : undefined}
       title={full}
     >
       {short}
@@ -535,62 +531,83 @@ function RootCauseCell({ row }: { row: ReviewRow }) {
 }
 
 function AckCell({ row }: { row: ReviewRow }) {
-  if (row.supervisorReviewPending) return <span className="text-xs text-muted-foreground">—</span>;
-  if (row.coachingNeeded !== true) return <span className="text-xs text-muted-foreground">—</span>;
+  if (row.supervisorReviewPending || row.coachingNeeded !== true) return <DashCell />;
   if (row.acknowledgedByAgent) {
-    return (
-      <Badge className="border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-medium text-emerald-800 dark:text-emerald-200">
-        Yes
-      </Badge>
-    );
+    return <TrackerPill variant="green">Yes</TrackerPill>;
   }
-  return (
-    <Badge className="border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-900 dark:text-amber-100">
-      Pending
-    </Badge>
-  );
+  return <TrackerPill variant="amber">Pending</TrackerPill>;
 }
 
-function FollowUpCell({ row, onOpen }: { row: ReviewRow; onOpen: () => void }) {
-  if (!row.followUp) return <span className="text-xs text-muted-foreground">—</span>;
+function followUpDoneTooltip(fu: NonNullable<ReviewRow["followUp"]>) {
+  const parts: string[] = [];
+  if (fu.doneLabel) parts.push(fu.doneLabel.replace(/^Done · /, ""));
+  if (fu.timingLabel) parts.push(fu.timingLabel);
+  return parts.length ? parts.join(" · ") : "Follow-up completed";
+}
+
+function FollowUpCell({ row, canManageFollowUp, onOpen }: { row: ReviewRow; canManageFollowUp: boolean; onOpen: () => void }) {
+  if (row.followUpTracked === false && !row.followUp?.done) {
+    if (!row.csatResponseId) return <DashCell />;
+    return (
+      <button type="button" onClick={onOpen} className="max-w-full">
+        <TrackerPill variant="muted">Not tracked</TrackerPill>
+      </button>
+    );
+  }
+  if (!row.followUp) {
+    if (row.csatResponseId && row.followUpTracked) {
+      return (
+        <button type="button" onClick={onOpen} className="max-w-full">
+          <TrackerPill variant={canManageFollowUp ? "amber" : "muted"}>Due in —</TrackerPill>
+        </button>
+      );
+    }
+    return <DashCell />;
+  }
   const fu = row.followUp;
+  if (fu.done) {
+    const late = fu.timingLabel === "late";
+    if (late) {
+      return (
+        <button type="button" onClick={onOpen} title={followUpDoneTooltip(fu)} className="max-w-full">
+          <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/5 px-2 py-0.5 text-[10px] font-medium text-emerald-800 dark:text-emerald-200">
+            <span aria-hidden>✓</span> Done <span className="text-amber-700 dark:text-amber-300">late</span>
+          </span>
+        </button>
+      );
+    }
+    return (
+      <button type="button" onClick={onOpen} title={followUpDoneTooltip(fu)} className="max-w-full">
+        <TrackerPill variant="green">
+          <span className="mr-0.5" aria-hidden>
+            ✓
+          </span>
+          Done
+        </TrackerPill>
+      </button>
+    );
+  }
+  const tone = fu.slaTone === "red" ? "red" : fu.slaTone === "amber" ? "amber" : "neutral";
+  const label = fu.slaLabel?.replace(/^Due in /, "Due in ") ?? "Pending";
   return (
-    <button type="button" className="inline-flex max-w-full flex-col items-start gap-0.5 text-left" onClick={onOpen}>
-      {fu.done ? (
-        <>
-          <CheckCircle2 className="size-5 text-emerald-600" aria-hidden />
-          {fu.doneLabel ? (
-            <span className="line-clamp-2 text-[10px] leading-snug text-emerald-800 dark:text-emerald-200">
-              {fu.doneLabel}
-            </span>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <Circle className="size-5 text-muted-foreground" aria-hidden />
-          {fu.slaLabel ? (
-            <span
-              className={cn(
-                "text-[10px] font-medium",
-                fu.slaTone === "red"
-                  ? "text-destructive"
-                  : fu.slaTone === "amber"
-                    ? "text-amber-700 dark:text-amber-300"
-                    : "text-muted-foreground",
-              )}
-            >
-              {fu.slaLabel}
-            </span>
-          ) : null}
-        </>
-      )}
+    <button type="button" onClick={onOpen} className="max-w-full">
+      <TrackerPill variant={tone}>
+        <span className="font-bold leading-none" aria-hidden>
+          ●
+        </span>{" "}
+        {label}
+      </TrackerPill>
     </button>
   );
 }
 
+function DashCell() {
+  return <span className="block text-center text-xs text-muted-foreground">—</span>;
+}
+
 function CoachingCell({ row }: { row: ReviewRow }) {
-  if (row.supervisorReviewPending) return <span className="text-xs text-muted-foreground">—</span>;
-  if (row.coachingNeeded !== true) return <span className="text-xs text-muted-foreground">—</span>;
+  if (row.supervisorReviewPending) return <DashCell />;
+  if (row.coachingNeeded !== true) return <DashCell />;
   if (row.coachingStatus === "Done" || row.linkedCoaching?.status === "Completed") {
     return (
       <Badge className="border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-medium text-emerald-800 dark:text-emerald-200">
@@ -622,49 +639,77 @@ function StatusCell({ row }: { row: ReviewRow }) {
   const status = row.reviewStatus ?? (row.supervisorReviewPending ? "pending_review" : "reviewed");
   const label = row.reviewStatusLabel ?? (status === "pending_review" ? "Pending review" : status === "follow_up_done" ? "Follow-up done" : "Reviewed");
   const sla = row.supervisorReviewSla;
-  const overdue = status === "pending_review" && sla?.tone === "red";
+  const reviewOverdue = status === "pending_review" && sla?.tone === "red";
 
-  const statusBadge = (() => {
-    if (status === "pending_review") {
-      return (
-        <Badge
-          className={cn(
-            "shrink-0 px-1.5 py-0 text-[10px] font-medium",
-            overdue
-              ? "border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-200"
-              : "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-100",
-          )}
-        >
-          {overdue ? "Overdue" : label}
-        </Badge>
-      );
-    }
-    if (status === "follow_up_done") {
-      return (
-        <Badge className="shrink-0 border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-medium text-emerald-800 dark:text-emerald-200">
-          {label}
-        </Badge>
-      );
-    }
-    return (
-      <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-medium">
-        {label}
-      </Badge>
-    );
-  })();
+  if (reviewOverdue) {
+    return <TrackerPill variant="red">Overdue</TrackerPill>;
+  }
+  if (status === "pending_review") {
+    return <TrackerPill variant="amber">{label}</TrackerPill>;
+  }
+  if (status === "follow_up_done") {
+    return <TrackerPill variant="green">{label}</TrackerPill>;
+  }
+  return <TrackerPill variant="blue">{label}</TrackerPill>;
+}
 
+type PillVariant = "neutral" | "amber" | "red" | "green" | "blue" | "muted";
+
+const PILL_VARIANT_CLASS: Record<PillVariant, string> = {
+  neutral: "border-border/70 bg-muted/40 text-foreground",
+  amber: "border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100",
+  red: "border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-200",
+  green: "border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100",
+  blue: "border-blue-500/35 bg-blue-500/10 text-blue-900 dark:text-blue-100",
+  muted: "border-border/60 bg-muted/30 text-muted-foreground",
+};
+
+function TrackerPill({
+  children,
+  variant,
+  title,
+  className,
+}: {
+  children: ReactNode;
+  variant: PillVariant;
+  title?: string;
+  className?: string;
+}) {
   return (
-    <span className="inline-flex max-w-full flex-wrap items-center gap-1">
-      {statusBadge}
-      {status === "pending_review" && sla && !overdue ? (
-        <span className="truncate text-[10px] font-medium text-amber-800 dark:text-amber-200">{sla.label}</span>
-      ) : null}
-      {row.performanceExcluded ? (
-        <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] font-medium text-muted-foreground" title={exclusionTooltip(row)}>
-          Excluded
-        </Badge>
-      ) : null}
+    <span
+      title={title}
+      className={cn(
+        "inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none whitespace-nowrap",
+        PILL_VARIANT_CLASS[variant],
+        className,
+      )}
+    >
+      {children}
     </span>
+  );
+}
+
+function CounterPill({
+  children,
+  variant,
+  onClick,
+}: {
+  children: ReactNode;
+  variant: PillVariant;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:opacity-90",
+        PILL_VARIANT_CLASS[variant],
+      )}
+    >
+      <span className="size-1.5 shrink-0 rounded-full bg-current opacity-80" aria-hidden />
+      {children}
+    </button>
   );
 }
 
@@ -672,15 +717,17 @@ function SortTh({
   label,
   active,
   dir,
+  nowrap,
   onClick,
 }: {
   label: string;
   active: boolean;
   dir: "asc" | "desc";
+  nowrap?: boolean;
   onClick: () => void;
 }) {
   return (
-    <th className="px-2 py-2.5 font-medium">
+    <th className={cn("px-2 py-2.5 font-medium", nowrap && "whitespace-nowrap")}>
       <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={onClick}>
         {label}
         {active ? (dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />) : null}

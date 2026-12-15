@@ -29,6 +29,7 @@ export type ReviewRow = {
   csatPrimaryScore?: number | null;
   reviewStatus?: "pending_review" | "reviewed" | "follow_up_done";
   reviewStatusLabel?: string;
+  followUpTracked?: boolean;
   followUp?: {
     done: boolean;
     summary: string | null;

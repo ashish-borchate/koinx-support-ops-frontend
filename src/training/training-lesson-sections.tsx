@@ -45,7 +45,19 @@ function normSectionKey(title: string) {
   return "default";
 }
 
-function SectionShell({ icon, title, children, variant }: { icon: ReactNode; title: string; children: ReactNode; variant: string }) {
+function SectionShell({
+  icon,
+  title,
+  children,
+  variant,
+  bare,
+}: {
+  icon: ReactNode;
+  title: string;
+  children: ReactNode;
+  variant: string;
+  bare?: boolean;
+}) {
   const styles: Record<string, string> = {
     remember: "border-emerald-500/30 bg-emerald-500/8",
     mistakes: "border-amber-500/35 bg-amber-500/10",
@@ -53,16 +65,27 @@ function SectionShell({ icon, title, children, variant }: { icon: ReactNode; tit
     watch: "border-border bg-card",
     default: "border-border bg-card",
   };
+  const heading = title ? (
+    <div className={cn("flex items-center gap-2.5", bare ? "mb-3" : "mb-3")}>
+      <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">{icon}</span>
+      <h2 className="text-xl font-semibold leading-7" data-lesson-heading={title.toLowerCase().replace(/\s+/g, "-")}>
+        {title}
+      </h2>
+    </div>
+  ) : null;
+
+  if (bare) {
+    return (
+      <section className="mt-4">
+        {heading}
+        {children}
+      </section>
+    );
+  }
+
   return (
     <section className={cn("mt-4 rounded-xl border p-4", styles[variant] || styles.default)}>
-      {title ? (
-        <div className="mb-3 flex items-center gap-2.5">
-          <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">{icon}</span>
-          <h2 className="text-xl font-semibold leading-7" data-lesson-heading={title.toLowerCase().replace(/\s+/g, "-")}>
-            {title}
-          </h2>
-        </div>
-      ) : null}
+      {heading}
       {children}
     </section>
   );
@@ -92,7 +115,7 @@ export function TrainingLessonSections({ content, hideEmptyWatch = true }: { con
   }
 
   return (
-    <div className="space-y-2">
+    <div className="training-lesson-flow space-y-2">
       {sections.map((sec) => {
         const kind = normSectionKey(sec.title);
         if (kind === "watch") {
@@ -113,7 +136,7 @@ export function TrainingLessonSections({ content, hideEmptyWatch = true }: { con
         }
         if (kind === "deep") {
           return (
-            <SectionShell key={sec.key} variant="deep" title={sec.title || "Deep dive"} icon={<Lightbulb className="size-4" />}>
+            <SectionShell key={sec.key} variant="deep" bare title={sec.title || "Deep dive"} icon={<Lightbulb className="size-4" />}>
               <TrainingRenderer content={sec.blocks} compact />
             </SectionShell>
           );

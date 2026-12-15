@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import mermaid from "mermaid";
 import { isAllowedEmbedUrl, parseTrainingVideoInput } from "./video-embed";
 import { uploadMediaToR2 } from "./media-upload";
-import { TrainingImageLightbox } from "@/components/training/training-image-lightbox";
+import { TrainingLearnerImage } from "@/components/training/training-image-lightbox";
 import { CalloutVariantMenu } from "./callout-variant-menu";
 
 async function pickFile(accept: string) {
@@ -69,6 +69,7 @@ export const TrainingImageBlock = createReactBlockSpec(
       url: { default: "" },
       alt: { default: "" },
       caption: { default: "" },
+      sizePreset: { default: "medium", values: ["small", "medium", "large"] as const },
       ...defaultProps,
     },
     content: "none",
@@ -80,13 +81,40 @@ export const TrainingImageBlock = createReactBlockSpec(
         const { publicUrl } = await uploadMediaToR2(file, "training");
         editor.updateBlock(block, { props: { ...block.props, url: publicUrl } });
       }
+      const preset = block.props.sizePreset || "medium";
+      const presetMax = preset === "small" ? 360 : preset === "large" ? undefined : 560;
+
       return (
         <figure className="my-3 space-y-2" contentEditable={false}>
           {block.props.url ? (
             editor.isEditable ? (
-              <img src={block.props.url} alt={block.props.alt || ""} className="max-h-[480px] w-full rounded-2xl border object-contain" />
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1 text-[11px]">
+                  {(["small", "medium", "large"] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`rounded border px-2 py-0.5 capitalize ${preset === s ? "border-primary bg-primary/10" : "border-border"}`}
+                      onClick={() => editor.updateBlock(block, { props: { ...block.props, sizePreset: s } })}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <img
+                  src={block.props.url}
+                  alt={block.props.alt || ""}
+                  className="mx-auto max-h-[480px] max-w-full rounded-xl border object-contain"
+                  style={{ width: preset === "large" ? "100%" : presetMax }}
+                />
+              </div>
             ) : (
-              <TrainingImageLightbox src={block.props.url} alt={block.props.alt || ""} caption={block.props.caption} />
+              <TrainingLearnerImage
+                src={block.props.url}
+                alt={block.props.alt || ""}
+                caption={block.props.caption}
+                maxWidthPx={presetMax}
+              />
             )
           ) : (
             <UploadPlaceholder label="Training image" onPick={() => pickFile("image/png,image/jpeg,image/webp,image/gif")} onFile={uploadFromFile} />

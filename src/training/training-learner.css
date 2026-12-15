@@ -1,5 +1,5 @@
 .training-learner-read {
-  --bn-colors-editor-background: #ffffff;
+  --bn-colors-editor-background: transparent;
   --bn-colors-editor-text: #121826;
   --bn-colors-menu-background: #ffffff;
   background: transparent !important;
@@ -12,12 +12,12 @@
 }
 
 .dark .training-learner-read .bn-editor {
-  background: #ffffff !important;
+  background: transparent !important;
   color: #121826 !important;
 }
 
 .training-learner-read .bn-editor {
-  background: #ffffff !important;
+  background: transparent !important;
   color: #121826;
   padding: 0;
   font-size: 16px;
@@ -53,62 +53,92 @@
   line-height: 26px;
 }
 
+.training-lesson-flow .bn-block-content[data-content-type="paragraph"],
+.training-lesson-flow .bn-block-content[data-content-type="numberedListItem"]:not(.bn-toggle-slot *),
+.training-lesson-flow > .training-renderer .bn-block-group > .bn-block-outer > .bn-block > .bn-block-content[data-content-type="bulletListItem"] {
+  max-width: 90ch;
+}
+
 .training-learner-read .bn-side-menu,
 .training-learner-read .bn-drag-handle,
 .training-learner-read .bn-block-group .bn-add-block-button,
+.training-learner-read .bn-toggle-add-block-button,
 .training-learner-read [data-placeholder] {
   display: none !important;
 }
 
-.training-learner-read .bn-block-outer:has(.bn-toggle-wrapper) {
+.training-learner-read .bn-block-content.ProseMirror-selectednode > *:after,
+.training-learner-read .ProseMirror-selectednode > .bn-block-content > *:after,
+.training-learner-read .bn-block-content .ProseMirror-selectednode:after,
+.training-learner-read .bn-inline-content .ProseMirror-selectednode:after,
+.training-learner-read .bn-block-outer[data-drop-target="true"]:after {
+  display: none !important;
+}
+
+/* Toggle / accordion cards (BlockNote toggleListItem) */
+.training-learner-read .bn-block-outer:has(> .bn-block > .bn-toggle-frame) {
   margin-bottom: 8px;
 }
 
-.training-learner-read .bn-toggle-wrapper {
+.training-learner-read .bn-toggle-frame {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
   border: 1px solid hsl(var(--border));
   border-radius: 12px;
   overflow: hidden;
-  margin: 0;
   background: hsl(var(--muted) / 0.35);
+  padding-right: 4px;
 }
 
-.training-learner-read .bn-toggle-wrapper[data-open="true"] {
+.training-learner-read .bn-toggle-frame:has(> .bn-toggle-button[aria-expanded="true"]) {
   background: #ffffff;
 }
 
-.training-learner-read .bn-toggle-button {
-  width: 100%;
+.training-learner-read .bn-toggle-frame > .bn-toggle-button {
+  order: 2;
+  margin-left: auto;
   min-height: 48px;
-  padding: 0 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-weight: 600;
-  font-size: 16px;
+  width: 40px;
+  flex-shrink: 0;
+  padding: 0;
   border: none;
   background: transparent;
   cursor: pointer;
-  transition: background 150ms ease-out;
-  text-align: left;
+  color: hsl(var(--muted-foreground));
 }
 
-.training-learner-read .bn-toggle-button:hover {
-  background: hsl(var(--muted) / 0.25);
-}
-
-.training-learner-read .bn-toggle-button svg {
-  transition: transform 200ms ease-out;
-  flex-shrink: 0;
-}
-
-.training-learner-read .bn-toggle-wrapper[data-open="true"] .bn-toggle-button svg {
+.training-learner-read .bn-toggle-frame > .bn-toggle-button[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
 
-.training-learner-read .bn-toggle-content {
-  padding: 16px 20px;
+.training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-content,
+.training-learner-read .bn-toggle-frame > .bn-block-content[data-content-type="toggleListItem"] {
+  order: 1;
+  flex: 1 1 calc(100% - 48px);
+  min-height: 48px;
+  padding: 12px 0 12px 16px !important;
+  font-weight: 600;
+  font-size: 16px;
+  max-width: none !important;
+}
+
+.training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-group {
+  order: 3;
+  flex: 1 1 100%;
+  width: 100%;
   border-top: 1px solid hsl(var(--border));
+  padding: 16px 20px;
+  margin: 0;
+}
+
+.training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-group .bn-block-content {
+  max-width: none !important;
+}
+
+.training-learner-read .bn-toggle-frame:has(> .bn-toggle-button[aria-expanded="false"]) > .bn-toggle-slot > .bn-block-group {
+  display: none;
 }
 
 .training-editor.training-learner-read {
@@ -118,8 +148,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .training-learner-read .bn-toggle-button,
-  .training-learner-read .bn-toggle-button svg {
+  .training-learner-read .bn-toggle-frame > .bn-toggle-button {
     transition: none;
   }
 }

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
 import { BookOpen, Check, ChevronDown, ChevronRight, Clock, GraduationCap, Layers, Lock, PlayCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTrainingPlayer } from "@/components/training/training-player-shell";
@@ -23,7 +23,18 @@ export function TrainingCoursePlayerPage() {
   const { courseId } = useParams();
   const navigate = useNavigate();
   const { data, isLoading } = useTrainingPlayer(courseId);
+  const [searchParams] = useSearchParams();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const modId = searchParams.get("module");
+    if (!modId) return;
+    setExpanded((e) => ({ ...e, [modId]: true }));
+    const t = window.setTimeout(() => {
+      document.getElementById(`training-module-${modId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [searchParams]);
 
   if (isLoading || !data || !courseId) {
     return (
@@ -117,7 +128,7 @@ export function TrainingCoursePlayerPage() {
           const open = expanded[mod.id] ?? false;
           const target = mod.sections[0]?.lessons[0];
           return (
-            <article key={mod.id} className="rounded-xl border border-border bg-card">
+            <article key={mod.id} id={`training-module-${mod.id}`} className="rounded-xl border border-border bg-card scroll-mt-20">
               <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <button
                   type="button"

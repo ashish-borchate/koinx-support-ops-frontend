@@ -200,6 +200,17 @@ function ShellInner({ children }: { children: ReactNode }) {
     hideTimer.current = setTimeout(() => setOverlayOpen(false), 300);
   }, [pinned, clearTimers]);
 
+  const closeHubOverlay = useCallback(() => {
+    if (pinned) return;
+    clearTimers();
+    setOverlayOpen(false);
+  }, [pinned, clearTimers]);
+
+  useEffect(() => {
+    setOverlayOpen(false);
+    clearTimers();
+  }, [location.pathname, clearTimers]);
+
   useEffect(() => {
     if (!trainingFocus) {
       setOverlayOpen(false);
@@ -208,7 +219,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   }, [trainingFocus, clearTimers]);
 
   useEffect(() => {
-    if (pinned) setOverlayOpen(true);
+    if (!pinned) setOverlayOpen(false);
   }, [pinned]);
 
   useEffect(() => {
@@ -226,34 +237,39 @@ function ShellInner({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [trainingFocus, hubSidebar]);
 
-  const hubVisible = trainingFocus && (pinned || overlayOpen);
+  const hubOverlayOpen = trainingFocus && !pinned && overlayOpen;
+  const usePinnedLayout = !trainingFocus || (trainingFocus && pinned);
 
   return (
-    <div className={cn("min-h-svh bg-background", !trainingFocus && "lg:grid lg:grid-cols-[260px_1fr]")}>
+    <div
+      className={cn(
+        "min-h-svh bg-background",
+        usePinnedLayout && "lg:grid lg:grid-cols-[260px_1fr]",
+      )}
+    >
       {!trainingFocus ? (
+        <HubSidebarPanel className="sticky top-0 hidden h-svh max-h-svh lg:flex" />
+      ) : pinned ? (
         <HubSidebarPanel className="sticky top-0 hidden h-svh max-h-svh lg:flex" />
       ) : (
         <>
-          {!pinned ? (
-            <div
-              className="fixed left-0 top-0 z-[70] hidden h-svh w-3 lg:block"
-              aria-hidden
-              onMouseEnter={scheduleShow}
-            />
-          ) : null}
+          <div
+            className="fixed left-0 top-0 z-[70] hidden h-svh w-3 lg:block"
+            aria-hidden
+            onMouseEnter={scheduleShow}
+          />
           <div
             className={cn(
-              "fixed left-0 top-0 z-[65] hidden h-svh motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out lg:block",
-              hubVisible ? "translate-x-0" : "-translate-x-full pointer-events-none",
+              "fixed left-0 top-0 z-[65] hidden h-svh w-[260px] max-w-[260px] motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out lg:block",
+              hubOverlayOpen ? "translate-x-0 shadow-[4px_0_24px_rgba(18,24,38,0.12)]" : "-translate-x-full pointer-events-none",
             )}
-            style={{ boxShadow: hubVisible ? "4px 0 24px rgba(18,24,38,0.12)" : undefined }}
             onMouseEnter={() => {
               clearTimers();
-              if (!pinned) setOverlayOpen(true);
+              setOverlayOpen(true);
             }}
             onMouseLeave={scheduleHide}
           >
-            <HubSidebarPanel />
+            <HubSidebarPanel className="h-full" onNavigate={closeHubOverlay} />
           </div>
         </>
       )}

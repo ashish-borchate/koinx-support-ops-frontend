@@ -47,7 +47,7 @@ export function TrainingPlayerShell({
   }, []);
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1600px)");
+    const mq = window.matchMedia("(min-width: 1800px)");
     const update = () => setWide(mq.matches);
     update();
     mq.addEventListener("change", update);
@@ -67,10 +67,9 @@ export function TrainingPlayerShell({
   }
 
   const data = player.data;
-  const contentMax = railCollapsed ? "max-w-[1040px]" : "max-w-[min(960px,100%)]";
 
   return (
-    <div className="flex min-h-[calc(100svh-3rem)] w-full">
+    <div className="relative z-[1] flex min-h-[calc(100svh-3rem)] w-full">
       <div className="hidden shrink-0 lg:flex">
         {railCollapsed ? (
           <TrainingOutlineCollapsed courseId={courseId} data={data} onExpand={() => setRailCollapsed(false)} />
@@ -96,9 +95,9 @@ export function TrainingPlayerShell({
 
           <div className="flex min-h-0 flex-1">
             <main className="min-w-0 flex-1 overflow-y-auto px-10 py-4 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
-              <div className={cn("w-full", contentMax)}>{children}</div>
+              <div className="w-full min-[2000px]:max-w-[1280px]">{children}</div>
             </main>
-            {wide && rightRail ? <div className="hidden min-[1600px]:block">{rightRail}</div> : null}
+            {wide && rightRail ? <div className="hidden min-[1800px]:block shrink-0">{rightRail}</div> : null}
           </div>
         </div>
       </div>

@@ -12,6 +12,7 @@ import { TrainingKeyIdeaCard, TrainingLessonSections } from "@/training/training
 import { prepareLearnerContent } from "@/training/prepare-learner-content";
 import { ReportIssueDialog, type ReportIssueSource } from "@/components/report-issue-dialog";
 import { LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
+import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
 import { extractLessonHeadings } from "@/lib/training-content-utils";
 import { adjacentLessonTitles } from "@/lib/training-course-utils";
 
@@ -26,8 +27,10 @@ type LessonPayload = {
     completed: boolean;
   };
   context: {
+    moduleId: string;
     moduleTitle: string;
     moduleOrder: number;
+    sectionId: string;
     sectionTitle: string;
     lessonIndexInSection: number;
     lessonCountInSection: number;
@@ -135,9 +138,7 @@ export function TrainingLessonViewPage() {
   }
 
   const ctx = lesson.data.context;
-  const breadcrumbText = ctx
-    ? `Module ${ctx.moduleOrder} › ${ctx.sectionTitle} › Lesson ${ctx.lessonIndexInSection} of ${ctx.lessonCountInSection}`
-    : L.title;
+  const courseTitle = player.data?.course.title || "Course";
   const isLastInSection = ctx ? ctx.lessonIndexInSection >= ctx.lessonCountInSection : false;
   const hasNext = Boolean(adjacent.next) || (isLastInSection && lesson.data.quickCheckQuizId);
 
@@ -151,7 +152,21 @@ export function TrainingLessonViewPage() {
 
   const breadcrumbRow = (
     <div className="flex w-full items-center justify-between gap-2 text-[13px] text-muted-foreground">
-      <p className="min-w-0 truncate">{breadcrumbText}</p>
+      {ctx ? (
+        <LessonBreadcrumb
+          className="min-w-0 flex-1"
+          courseId={courseId}
+          courseTitle={courseTitle}
+          moduleOrder={ctx.moduleOrder}
+          moduleId={ctx.moduleId}
+          sectionTitle={ctx.sectionTitle}
+          sectionId={ctx.sectionId}
+          lessonIndexInSection={ctx.lessonIndexInSection}
+          lessonCountInSection={ctx.lessonCountInSection}
+        />
+      ) : (
+        <p className="min-w-0 truncate">{L.title}</p>
+      )}
       <div className="flex shrink-0 items-center gap-1">
         <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!adjacent.prev} onClick={goPrev} aria-label="Previous lesson">
           <ChevronLeft className="size-4" />

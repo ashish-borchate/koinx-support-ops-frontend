@@ -20,6 +20,8 @@ export type HubNavTabDef = {
   badge?: HubNavBadge;
   resolveTo: (can: (...keys: string[]) => boolean) => string;
   matchesPath: (pathname: string) => boolean;
+  /** When true, React Router NavLink only matches the exact tab path (not child routes). */
+  navLinkEnd?: boolean;
 };
 
 export type HubNavGroupDef = {
@@ -213,6 +215,7 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         matchesPath: (pathname) =>
           pathname === "/training" ||
           (pathname.startsWith("/training/") && !pathname.startsWith("/training/sandbox")),
+        navLinkEnd: true,
       },
       {
         id: "training-sandbox",
@@ -220,6 +223,7 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         any: ["training.manage"],
         resolveTo: () => "/training/sandbox",
         matchesPath: (pathname) => pathUnder(pathname, "/training/sandbox"),
+        navLinkEnd: true,
       },
     ],
   },

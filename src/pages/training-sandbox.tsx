@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TrainingEditor } from "@/training/training-editor";
 import { TrainingRenderer } from "@/training/training-renderer";
-import { TrainingReportDialog } from "@/training/training-report-dialog";
+import { ReportIssueButton } from "@/components/report-issue-dialog";
 import { normalizeTrainingInitialContent } from "@/training/normalize-content";
 
 type SandboxResponse = {
@@ -18,10 +18,9 @@ type SandboxResponse = {
 };
 
 export function TrainingSandboxPage() {
-  const { can, readOnly } = useAuth();
+  const { readOnly } = useAuth();
   const qc = useQueryClient();
   const [agentPreview, setAgentPreview] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState<unknown | null>(null);
 
@@ -71,10 +70,18 @@ export function TrainingSandboxPage() {
             <Button variant="outline" onClick={() => setAgentPreview((v) => !v)}>
               {agentPreview ? "Exit agent preview" : "View as agent (read-only)"}
             </Button>
-            {can("reported_issues.create") ? (
-              <Button variant="secondary" onClick={() => setReportOpen(true)}>
-                Report issue / Suggest edit
-              </Button>
+            {page ? (
+              <ReportIssueButton
+                variant="secondary"
+                label="Report issue / Suggest edit"
+                source={{
+                  sourceType: "training",
+                  sourceId: page.id,
+                  sourceTypeLabel: "Training",
+                  sourceLabel: page.title,
+                  sourceHref: "/training/sandbox",
+                }}
+              />
             ) : null}
             {showEditor ? (
               <Button onClick={() => save.mutate()} disabled={save.isPending}>
@@ -94,12 +101,6 @@ export function TrainingSandboxPage() {
         <TrainingRenderer key={editorKey} content={draftContent} />
       )}
 
-      <TrainingReportDialog
-        open={reportOpen}
-        onOpenChange={setReportOpen}
-        pageTitle={page.title}
-        reportPath="/api/training/sandbox/report"
-      />
     </div>
   );
 }

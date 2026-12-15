@@ -72,11 +72,11 @@ export function HubGroupTabStrip() {
             <NavLink
               key={tab.id}
               to={tab.to}
-              end={false}
+              end={tab.navLinkEnd ?? false}
               onMouseEnter={() => prefetchRoute(queryClient, tab.to, { userId: effective?.id })}
               onFocus={() => prefetchRoute(queryClient, tab.to, { userId: effective?.id })}
-              className={({ isActive }) => {
-                const active = isActive || tab.matchesPath(pathname);
+              className={() => {
+                const active = tab.matchesPath(pathname);
                 return cn(
                   "relative shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-medium motion-safe:transition-colors",
                   active

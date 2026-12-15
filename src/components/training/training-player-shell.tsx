@@ -17,6 +17,8 @@ export function useTrainingPlayer(courseId: string | undefined) {
   });
 }
 
+const READING_MAX = "max-w-[720px]";
+
 export function TrainingPlayerShell({
   courseId,
   topBar,
@@ -46,15 +48,14 @@ export function TrainingPlayerShell({
 
   if (player.isLoading || !player.data) {
     return (
-      <div className="flex min-h-[calc(100vh-4rem)] flex-col">
-        <div className="border-b border-border p-4">
-          <TrainingSkeleton className="h-6 w-1/2" />
+      <div className="flex min-h-[calc(100svh-3rem)] flex-col">
+        <div className="h-12 border-b border-border px-6">
+          <TrainingSkeleton className="mt-3 h-5 w-1/2" />
         </div>
-        <div className="mx-auto max-w-[760px] flex-1 space-y-4 p-8">
-          <TrainingSkeleton className="h-10 w-3/4" />
+        <div className={cn("mx-auto flex-1 space-y-3 px-6 py-6", READING_MAX, "w-full")}>
+          <TrainingSkeleton className="h-9 w-3/4" />
           <TrainingSkeleton className="h-4 w-full" />
-          <TrainingSkeleton className="h-4 w-full" />
-          <TrainingSkeleton className="h-64 w-full" />
+          <TrainingSkeleton className="h-48 w-full" />
         </div>
       </div>
     );
@@ -63,7 +64,7 @@ export function TrainingPlayerShell({
   const data = player.data;
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] flex-col lg:flex-row">
+    <div className="flex min-h-[calc(100svh-3rem)] flex-col lg:flex-row">
       <div className="hidden lg:flex">
         <TrainingOutlineRail
           courseId={courseId}
@@ -74,36 +75,36 @@ export function TrainingPlayerShell({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 lg:px-6">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="h-9 w-9 shrink-0 px-0 lg:hidden"
+            className="h-8 w-8 shrink-0 px-0 lg:hidden"
             onClick={() => setDrawerOpen(true)}
             aria-label="Course outline"
           >
-            <Menu className="size-5" />
+            <Menu className="size-4" />
           </Button>
-          <div className="min-w-0 flex-1">{topBar}</div>
+          <div className="flex h-10 min-w-0 flex-1 items-center">{topBar}</div>
         </header>
 
         <main
           className={cn(
-            "flex-1 overflow-y-auto px-4 py-8 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200",
+            "flex-1 overflow-y-auto px-6 py-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200",
             contentClassName,
           )}
         >
-          <div className="mx-auto w-full max-w-[760px]">{children}</div>
+          <div className={cn("mx-auto w-full", READING_MAX)}>{children}</div>
         </main>
 
-        <footer className="sticky bottom-0 z-20 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-          <div className="mx-auto flex max-w-[760px] items-center justify-between gap-3">{footer}</div>
+        <footer className="sticky bottom-0 z-20 shrink-0 border-t border-border bg-background px-6 py-2">
+          <div className={cn("mx-auto flex h-14 w-full items-center justify-between gap-2", READING_MAX)}>{footer}</div>
         </footer>
       </div>
 
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent side="left" className="w-[300px] p-0">
+        <SheetContent side="left" className="w-[280px] p-0">
           <SheetTitle className="sr-only">Course outline</SheetTitle>
           <TrainingOutlineRail
             courseId={courseId}

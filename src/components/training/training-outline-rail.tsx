@@ -1,4 +1,5 @@
-import { CheckCircle2, Circle, ClipboardList, Lock, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { CheckCircle2, Circle, ClipboardList, Lock, PanelLeftClose, PanelLeftOpen, Pin, PinOff } from "lucide-react";
+import { useTrainingHubSidebar } from "@/components/training/training-hub-sidebar-context";
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
@@ -20,6 +21,7 @@ export function TrainingOutlineRail({
 }) {
   const location = useLocation();
   const pct = data.enrollment?.progressPct ?? 0;
+  const hubSidebar = useTrainingHubSidebar();
 
   if (collapsed) {
     return (
@@ -32,15 +34,30 @@ export function TrainingOutlineRail({
   }
 
   return (
-    <aside className={cn("flex w-[280px] shrink-0 flex-col border-r border-border bg-muted/15", className)}>
-      <div className="border-b border-border p-4">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <Link to={`/training/courses/${courseId}/play`} className="line-clamp-2 text-[13px] font-semibold text-primary hover:underline">
+    <aside className={cn("flex w-[260px] shrink-0 flex-col border-r border-border bg-muted/15", className)}>
+      <div className="border-b border-border px-3 py-3">
+        <div className="mb-2 flex items-center justify-between gap-1">
+          <Link to={`/training/courses/${courseId}/play`} className="line-clamp-1 text-[13px] font-semibold text-primary hover:underline" title={data.course.title}>
             {data.course.title}
           </Link>
-          <Button type="button" variant="ghost" size="sm" className="h-8 w-8 shrink-0 px-0" onClick={onToggleCollapse} aria-label="Collapse outline">
-            <PanelLeftClose className="size-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {hubSidebar ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 px-0"
+                aria-label={hubSidebar.pinned ? "Unpin Hub sidebar" : "Pin Hub sidebar"}
+                title={hubSidebar.pinned ? "Unpin Hub sidebar" : "Pin Hub sidebar (or press [)"}
+                onClick={() => hubSidebar.togglePinned()}
+              >
+                {hubSidebar.pinned ? <Pin className="size-3.5" /> : <PinOff className="size-3.5" />}
+              </Button>
+            ) : null}
+            <Button type="button" variant="ghost" size="sm" className="h-7 w-7 px-0" onClick={onToggleCollapse} aria-label="Collapse outline">
+              <PanelLeftClose className="size-3.5" />
+            </Button>
+          </div>
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[13px] text-muted-foreground">
@@ -52,7 +69,7 @@ export function TrainingOutlineRail({
           </div>
         </div>
       </div>
-      <nav className="flex-1 overflow-y-auto p-3 text-sm">
+      <nav className="flex-1 overflow-y-auto px-2 py-2 text-sm">
         {data.outline.map((mod, mi) => {
           const ms = data.moduleStates[mod.id];
           const modLocked = Boolean(ms?.locked);
@@ -65,7 +82,7 @@ export function TrainingOutlineRail({
                   current={!modLocked && moduleHasCurrent(data, mod.id, location.pathname)}
                   index={mi + 1}
                 />
-                <p className={cn("flex-1 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground", modLocked && "opacity-60")}>
+                <p className={cn("flex-1 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground", modLocked && "opacity-60")}>
                   {mod.title}
                 </p>
               </div>
@@ -73,7 +90,7 @@ export function TrainingOutlineRail({
                 const ss = data.sectionStates[sec.id];
                 return (
                   <div key={sec.id} className="ml-4 border-l border-border pl-3">
-                    <p className="py-1 text-[12px] font-medium text-muted-foreground">{sec.title}</p>
+                    <p className="py-0.5 text-[12px] font-medium uppercase tracking-wide text-muted-foreground">{sec.title}</p>
                     <ul className="space-y-0.5">
                       {sec.lessons.map((les) => {
                         const st = data.lessonStates[les.id];
@@ -85,14 +102,16 @@ export function TrainingOutlineRail({
                               to={st?.locked ? "#" : href}
                               onClick={(e) => st?.locked && e.preventDefault()}
                               className={cn(
-                                "flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left text-[13px] leading-snug transition-colors duration-150",
+                                "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[14px] leading-5 transition-colors duration-150",
                                 active && "bg-primary/10 font-medium text-primary",
                                 !active && !st?.locked && "hover:bg-muted/60",
                                 st?.locked && "opacity-50",
                               )}
                             >
                               <LessonStatusIcon completed={st?.completed} locked={st?.locked} active={active} />
-                              <span className="line-clamp-2 min-w-0 flex-1">{les.title}</span>
+                              <span className="min-w-0 flex-1 truncate" title={les.title}>
+                                {les.title}
+                              </span>
                             </Link>
                           </li>
                         );
@@ -198,7 +217,7 @@ function QuizRow({
       to={locked ? "#" : href}
       onClick={(e) => locked && e.preventDefault()}
       className={cn(
-        "flex items-center gap-2 rounded-lg px-2 py-2 text-[13px]",
+        "flex h-8 items-center gap-2 rounded-md px-2 text-[14px] leading-5",
         active && "bg-primary/10 text-primary",
         !locked && !active && "hover:bg-muted/60",
         locked && "opacity-50",

@@ -5,6 +5,7 @@ import mermaid from "mermaid";
 import { isAllowedEmbedUrl, parseTrainingVideoInput } from "./video-embed";
 import { uploadMediaToR2 } from "./media-upload";
 import { TrainingImageLightbox } from "@/components/training/training-image-lightbox";
+import { CalloutVariantMenu } from "./callout-variant-menu";
 
 async function pickFile(accept: string) {
   return new Promise<File | null>((resolve) => {
@@ -43,26 +44,18 @@ export const TrainingCalloutBlock = createReactBlockSpec(
   },
   {
     render: ({ block, editor, contentRef }) => (
-      <div className={`my-3 flex gap-3 rounded-2xl border px-4 py-3 ${calloutClass[block.props.variant]}`}>
-        <span className="mt-0.5 shrink-0 text-base" contentEditable={false}>
+      <div
+        className={`relative my-4 flex w-full items-start gap-3 rounded-xl border px-5 py-4 ${calloutClass[block.props.variant]}`}
+      >
+        <span className="shrink-0 text-[20px] leading-6" contentEditable={false}>
           {editor.isEditable ? block.props.emoji : calloutIcon[block.props.variant]}
         </span>
-        <span ref={contentRef} className="inline text-[17px] leading-7" />
+        <span ref={contentRef} className="min-w-0 flex-1 text-[15px] leading-6" />
         {editor.isEditable ? (
-          <select
-            className="ml-2 rounded border bg-background px-1 text-xs"
-            contentEditable={false}
+          <CalloutVariantMenu
             value={block.props.variant}
-            onChange={(e) =>
-              editor.updateBlock(block, { props: { ...block.props, variant: e.target.value as (typeof calloutVariants)[number] } })
-            }
-          >
-            {calloutVariants.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+            onChange={(variant) => editor.updateBlock(block, { props: { ...block.props, variant } })}
+          />
         ) : null}
       </div>
     ),

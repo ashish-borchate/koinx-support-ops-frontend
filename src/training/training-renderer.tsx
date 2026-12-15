@@ -27,7 +27,7 @@ function TrainingRendererInner({ blocks, compact }: { blocks: TrainingBlock[]; c
   });
 
   return (
-    <div className={cn("training-learner-read training-renderer rounded-2xl", !compact && "border border-border bg-white px-1 py-2")}>
+    <div className={cn("training-learner-read training-renderer", !compact && "px-0 py-0")}>
       <BlockNoteView editor={editor} editable={false} theme="light" />
     </div>
   );

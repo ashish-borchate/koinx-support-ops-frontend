@@ -36,7 +36,7 @@ export function TrainingCoursePlayerPage() {
   const bullets = learningBullets(data);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-10 p-8">
+    <div className="mx-auto max-w-5xl space-y-8 p-6">
       <Link to="/training" className="text-[13px] font-semibold text-primary hover:underline">
         ← My Training
       </Link>

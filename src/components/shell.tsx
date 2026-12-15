@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Eye, KeyRound, LogOut, Menu, Bell, UserRound, Users } from "lucide-react";
@@ -16,8 +16,10 @@ import { HubNotificationToasts } from "@/components/hub-notification-toasts";
 import { NotificationBell } from "@/components/notification-bell";
 import { ThemeSwitcher } from "@/components/design/theme-switcher";
 import { HubGroupTabStrip } from "@/components/hub-group-tab-strip";
+import { TrainingHubSidebarProvider, useTrainingHubSidebar } from "@/components/training/training-hub-sidebar-context";
 import { useAuth } from "@/lib/auth";
 import { firstTabPath, isHubNavGroupActive, visibleHubNavGroups } from "@/lib/hub-nav-groups";
+import { isTrainingCourseFocusPath } from "@/lib/training-focus-mode";
 import { prefetchRoute } from "@/lib/route-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -70,6 +72,28 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
         );
       })}
     </nav>
+  );
+}
+
+function HubSidebarPanel({ onNavigate, className }: { onNavigate?: () => void; className?: string }) {
+  return (
+    <aside
+      className={cn(
+        "flex h-full w-[260px] max-w-[260px] flex-col border-r border-sidebar-border bg-sidebar",
+        className,
+      )}
+    >
+      <div className="shrink-0 border-b border-sidebar-border/80 bg-gradient-to-b from-primary/[0.04] to-transparent px-4 py-4">
+        <p className="text-[11px] font-semibold tracking-[0.08em] text-primary">KoinX</p>
+        <p className="text-[15px] font-semibold tracking-tight text-foreground">Support Operations</p>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+        <NavItems onNavigate={onNavigate} />
+      </div>
+      <div className="shrink-0 border-t border-sidebar-border px-3 pt-3 pb-4">
+        <SidebarFooterCredit />
+      </div>
+    </aside>
   );
 }
 
@@ -148,24 +172,92 @@ function AccountMenu() {
   );
 }
 
-export function Shell({ children }: { children: ReactNode }) {
+function ShellInner({ children }: { children: ReactNode }) {
   const { viewAs, exitViewAs } = useAuth();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
+  const trainingFocus = isTrainingCourseFocusPath(location.pathname, location.search);
+  const hubSidebar = useTrainingHubSidebar();
+  const pinned = hubSidebar?.pinned ?? false;
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const showTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const clearTimers = useCallback(() => {
+    if (showTimer.current) clearTimeout(showTimer.current);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, []);
+
+  const scheduleShow = useCallback(() => {
+    if (pinned) return;
+    clearTimers();
+    showTimer.current = setTimeout(() => setOverlayOpen(true), 150);
+  }, [pinned, clearTimers]);
+
+  const scheduleHide = useCallback(() => {
+    if (pinned) return;
+    clearTimers();
+    hideTimer.current = setTimeout(() => setOverlayOpen(false), 300);
+  }, [pinned, clearTimers]);
+
+  useEffect(() => {
+    if (!trainingFocus) {
+      setOverlayOpen(false);
+      clearTimers();
+    }
+  }, [trainingFocus, clearTimers]);
+
+  useEffect(() => {
+    if (pinned) setOverlayOpen(true);
+  }, [pinned]);
+
+  useEffect(() => {
+    if (!trainingFocus) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "[") return;
+      const t = e.target;
+      if (t instanceof HTMLElement) {
+        if (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
+      }
+      e.preventDefault();
+      hubSidebar?.togglePinned();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [trainingFocus, hubSidebar]);
+
+  const hubVisible = trainingFocus && (pinned || overlayOpen);
 
   return (
-    <div className="min-h-svh bg-background lg:grid lg:grid-cols-[260px_1fr]">
-      <aside className="sticky top-0 hidden h-svh max-h-svh flex-col border-r border-sidebar-border bg-sidebar lg:flex">
-        <div className="shrink-0 border-b border-sidebar-border/80 bg-gradient-to-b from-primary/[0.04] to-transparent px-4 py-5">
-          <p className="text-[11px] font-semibold tracking-[0.08em] text-primary">KoinX</p>
-          <p className="text-[15px] font-semibold tracking-tight text-foreground">Support Operations</p>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-          <NavItems />
-        </div>
-        <div className="shrink-0 border-t border-sidebar-border px-3 pt-3 pb-4">
-          <SidebarFooterCredit />
-        </div>
-      </aside>
+    <div className={cn("min-h-svh bg-background", !trainingFocus && "lg:grid lg:grid-cols-[260px_1fr]")}>
+      {!trainingFocus ? (
+        <HubSidebarPanel className="sticky top-0 hidden h-svh max-h-svh lg:flex" />
+      ) : (
+        <>
+          {!pinned ? (
+            <div
+              className="fixed left-0 top-0 z-[70] hidden h-svh w-3 lg:block"
+              aria-hidden
+              onMouseEnter={scheduleShow}
+            />
+          ) : null}
+          <div
+            className={cn(
+              "fixed left-0 top-0 z-[65] hidden h-svh motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out lg:block",
+              hubVisible ? "translate-x-0" : "-translate-x-full pointer-events-none",
+            )}
+            style={{ boxShadow: hubVisible ? "4px 0 24px rgba(18,24,38,0.12)" : undefined }}
+            onMouseEnter={() => {
+              clearTimers();
+              if (!pinned) setOverlayOpen(true);
+            }}
+            onMouseLeave={scheduleHide}
+          >
+            <HubSidebarPanel />
+          </div>
+        </>
+      )}
+
       <div className="app-atmosphere flex min-w-0 flex-col">
         {viewAs ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/20 bg-primary px-4 py-2 text-primary-foreground md:px-8">
@@ -177,20 +269,33 @@ export function Shell({ children }: { children: ReactNode }) {
             </Button>
           </div>
         ) : null}
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border/70 bg-card/80 px-4 py-2.5 shadow-[0_1px_0_0_rgb(0_0_0/0.03)] backdrop-blur-md supports-[backdrop-filter]:bg-card/75 md:px-8 dark:shadow-none">
+        <header
+          className={cn(
+            "sticky top-0 z-20 flex shrink-0 items-center gap-3 border-b border-border bg-background px-4 shadow-[0_1px_0_0_rgb(0_0_0/0.04)] md:px-6",
+            trainingFocus ? "h-12" : "border-border/70 bg-card/80 py-2.5 shadow-[0_1px_0_0_rgb(0_0_0/0.03)] backdrop-blur-md supports-[backdrop-filter]:bg-card/75 dark:shadow-none",
+          )}
+        >
           <Button variant="outline" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu />
           </Button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs text-muted-foreground">Support Operations</p>
+            {!trainingFocus ? <p className="truncate text-xs text-muted-foreground">Support Operations</p> : null}
           </div>
           <NotificationBell />
           <AccountMenu />
         </header>
-        <HubGroupTabStrip />
+        {!trainingFocus ? <HubGroupTabStrip /> : null}
         <HubNotificationToasts />
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main
+          className={cn(
+            "w-full flex-1",
+            trainingFocus ? "max-w-none p-0" : "mx-auto max-w-[1440px] px-4 py-6 md:px-8 md:py-8",
+          )}
+        >
+          {children}
+        </main>
       </div>
+
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-[280px] bg-sidebar p-0">
           <div className="border-b border-sidebar-border px-4 py-4">
@@ -205,5 +310,13 @@ export function Shell({ children }: { children: ReactNode }) {
         </SheetContent>
       </Sheet>
     </div>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  return (
+    <TrainingHubSidebarProvider>
+      <ShellInner>{children}</ShellInner>
+    </TrainingHubSidebarProvider>
   );
 }

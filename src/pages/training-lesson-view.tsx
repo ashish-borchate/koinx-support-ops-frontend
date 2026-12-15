@@ -137,23 +137,21 @@ export function TrainingLessonViewPage() {
     <TrainingPlayerShell
       courseId={courseId}
       topBar={
-        <div className="flex items-center justify-between gap-3">
-          <p className="truncate text-[13px] text-muted-foreground">{breadcrumb}</p>
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden rounded-full border border-border px-2.5 py-1 text-[13px] text-muted-foreground sm:inline">
-              ~{L.estMinutes} min
-            </span>
+        <div className="flex w-full items-center justify-between gap-2 text-[13px] leading-[18px] text-muted-foreground">
+          <p className="min-w-0 truncate">{breadcrumb}</p>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="hidden whitespace-nowrap sm:inline">~{L.estMinutes} min</span>
             {can("reported_issues.create") ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-9 w-9 px-0"
+                className="h-7 w-7 px-0"
                 title="Report issue"
                 aria-label="Report issue"
                 onClick={() => setReportOpen(true)}
               >
-                <Flag className="size-4" />
+                <Flag className="size-3.5" />
               </Button>
             ) : null}
           </div>
@@ -161,36 +159,36 @@ export function TrainingLessonViewPage() {
       }
       footer={
         <>
-          <Button type="button" variant="outline" className="h-11 rounded-[10px]" disabled={!ctx?.prevLessonId} onClick={goPrev}>
-            <ArrowLeft className="mr-2 size-4" />
+          <Button type="button" variant="ghost" className="h-9 px-2 text-sm" disabled={!ctx?.prevLessonId} onClick={goPrev}>
+            <ArrowLeft className="mr-1 size-3.5" />
             Previous
           </Button>
           <Button
             type="button"
-            className="h-11 rounded-[10px]"
+            className="h-9 px-4 text-sm"
             disabled={L.completed || complete.isPending}
             onClick={() => complete.mutate()}
           >
-            <Check className="mr-2 size-4" />
+            <Check className="mr-1 size-3.5" />
             {L.completed ? "Completed" : "Mark complete"}
           </Button>
           <Button
             type="button"
-            variant="secondary"
-            className="h-11 rounded-[10px]"
+            variant="outline"
+            className="h-9 px-2 text-sm"
             onClick={goNext}
             disabled={!ctx?.nextLessonId && !(isLastInSection && lesson.data.quickCheckQuizId)}
           >
             {nextLabel}
-            <ArrowRight className="ml-2 size-4" />
+            <ArrowRight className="ml-1 size-3.5" />
           </Button>
         </>
       }
     >
-      <h1 className="text-[28px] font-semibold leading-9 tracking-tight">{L.title}</h1>
+      <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>
       <TrainingKeyIdeaCard summary={L.summary60s} />
       {can("training.edit") && L.page ? (
-        <div className="mt-8 space-y-4">
+        <div className="mt-4 space-y-3">
           <TrainingEditor initialContent={L.page.content} onChange={onEditorChange} />
           <Button
             variant="secondary"
@@ -202,8 +200,8 @@ export function TrainingLessonViewPage() {
           </Button>
         </div>
       ) : L.page ? (
-        <div key={lessonId} className="mt-8 text-[17px] leading-7">
-          <TrainingLessonSections content={learnerContent} />
+        <div key={lessonId} className="mt-3">
+          <TrainingLessonSections content={learnerContent} hideEmptyWatch={!can("training.edit")} />
         </div>
       ) : null}
       <ReportIssueDialog open={reportOpen} onOpenChange={setReportOpen} source={reportSource} />

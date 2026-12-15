@@ -8,6 +8,7 @@ import { uploadMediaToR2 } from "./media-upload";
 import { getTrainingSlashItems } from "./insert-items";
 import { normalizeTrainingInitialContent } from "./normalize-content";
 import { trainingSchema, type TrainingSchema } from "./schema";
+import "./training-learner.css";
 
 type TrainingEditorProps = {
   initialContent: unknown;
@@ -38,8 +39,8 @@ export function TrainingEditor({ initialContent, onChange }: TrainingEditorProps
   const slashItems = useMemo(() => getTrainingSlashItems(editor), [editor]);
 
   return (
-    <div className="training-editor min-h-[320px] rounded-lg border bg-background">
-      <BlockNoteView editor={editor} slashMenu={false}>
+    <div className="training-editor training-learner-read min-h-[320px]">
+      <BlockNoteView editor={editor} slashMenu={false} theme="light">
         <SuggestionMenuController
           triggerCharacter="/"
           getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), ...slashItems], query)}

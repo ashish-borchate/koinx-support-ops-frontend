@@ -54,10 +54,10 @@ function SectionShell({ icon, title, children, variant }: { icon: ReactNode; tit
     default: "border-border bg-card",
   };
   return (
-    <section className={cn("mt-10 rounded-2xl border p-6", styles[variant] || styles.default)}>
+    <section className={cn("mt-4 rounded-xl border p-4", styles[variant] || styles.default)}>
       {title ? (
-        <div className="mb-4 flex items-center gap-3">
-          <span className="flex size-6 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</span>
+        <div className="mb-3 flex items-center gap-2.5">
+          <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">{icon}</span>
           <h2 className="text-xl font-semibold leading-7">{title}</h2>
         </div>
       ) : null}
@@ -81,7 +81,7 @@ function RememberList({ blocks }: { blocks: AnyBlock[] }) {
   );
 }
 
-export function TrainingLessonSections({ content }: { content: unknown }) {
+export function TrainingLessonSections({ content, hideEmptyWatch = true }: { content: unknown; hideEmptyWatch?: boolean }) {
   const blocks = (Array.isArray(content) ? content : []) as AnyBlock[];
   const sections = splitLessonSections(blocks);
 
@@ -95,14 +95,15 @@ export function TrainingLessonSections({ content }: { content: unknown }) {
         const kind = normSectionKey(sec.title);
         if (kind === "watch") {
           const hasVideo = sec.blocks.some((b) => b.type === "trainingVideo" && (b.props as { embedUrl?: string })?.embedUrl);
+          if (!hasVideo && hideEmptyWatch) return null;
           return (
-            <SectionShell key={sec.key} variant="watch" title={sec.title || "Watch"} icon={<Video className="size-4" />}>
+            <SectionShell key={sec.key} variant="watch" title={hasVideo ? sec.title || "Watch" : ""} icon={<Video className="size-4" />}>
               {hasVideo ? (
                 <TrainingRenderer content={sec.blocks} compact />
               ) : (
-                <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-muted/30 text-muted-foreground">
-                  <CirclePlay className="size-10 opacity-60" />
-                  <p className="text-sm font-medium">Video coming soon</p>
+                <div className="flex h-16 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 text-[13px] text-muted-foreground">
+                  <CirclePlay className="size-4 opacity-60" />
+                  Video coming soon
                 </div>
               )}
             </SectionShell>
@@ -151,13 +152,13 @@ export function TrainingLessonSections({ content }: { content: unknown }) {
 export function TrainingKeyIdeaCard({ summary }: { summary: string }) {
   if (!summary.trim()) return null;
   return (
-    <div className="mb-10 flex gap-4 rounded-2xl border border-sky-500/25 bg-sky-500/8 py-5 pl-5 pr-6 border-l-4 border-l-sky-500">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-lg" aria-hidden>
+    <div className="mb-4 flex gap-3 rounded-xl border border-sky-500/25 bg-sky-500/8 py-4 pl-4 pr-5 border-l-4 border-l-sky-500">
+      <span className="flex size-5 shrink-0 items-center justify-center text-[20px] leading-6" aria-hidden>
         💡
       </span>
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">Key idea</p>
-        <p className="mt-1 text-[17px] leading-7 text-foreground">{summary}</p>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Key idea</p>
+        <p className="mt-0.5 text-[15px] leading-6 text-[#121826]">{summary}</p>
       </div>
     </div>
   );

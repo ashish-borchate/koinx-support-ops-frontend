@@ -260,11 +260,13 @@ export function SupportAnalyticsPage() {
               className="mb-0"
             />
           </div>
-          <SupportSyncChip
-            syncing={syncRun.isPending}
-            incrementalPhase={freshness?.ticketIncrementalPhase}
-            lastSuccessAt={freshness?.lastSuccessfulTicketSyncAt ?? null}
-          />
+          {mainTab !== "activity" ? (
+            <SupportSyncChip
+              syncing={syncRun.isPending}
+              incrementalPhase={freshness?.ticketIncrementalPhase}
+              lastSuccessAt={freshness?.lastSuccessfulTicketSyncAt ?? null}
+            />
+          ) : null}
         </div>
         {showControlPanel ? (
           <SupportAnalyticsControlPanel

@@ -10,15 +10,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
-import { Bug, Clock } from "lucide-react";
+import { Bug } from "lucide-react";
 import {
   AgentActivityDrillDrawer,
   type ActivityDrillMetric,
   type DrillOpenRequest,
 } from "@/components/support-analytics/agent-activity-drill-drawer";
-import type { PresenceTimelineSegment } from "@/components/support-analytics/presence-daily-types";
-import { statusVisual } from "@/components/support-analytics/presence-attendance-shared";
-
 type Breakdown = Record<string, number>;
 
 type AgentRow = {
@@ -35,6 +32,7 @@ type AgentRow = {
   onlineMinutesInRange: number;
   repliesPerHourOnline: number | null;
   repliesPerHourOnlineVsTeam: "above" | "below" | "same" | null;
+  presenceStatusLabel?: string | null;
   touchesBySource: Breakdown;
   touchesByPriority: Breakdown;
 };
@@ -73,21 +71,12 @@ type WebhookDebugPayload = {
   }>;
 };
 
-type TimelinePayload = {
-  agentName: string;
-  repliesByHour: Array<{ hour: number; count: number }>;
-  notesByHour: Array<{ hour: number; count: number }>;
-  presenceTimeline: PresenceTimelineSegment[];
-};
-
-type DatePreset = "today" | "yesterday" | "last7";
+type DatePreset = "today" | "yesterday" | "week" | "month" | "custom";
 
 const TOOLBAR_H = "h-9";
 const NUM_W = "w-20 min-w-[5rem] max-w-[5rem]";
 const SOURCE_W = "w-[200px] min-w-[200px]";
 const PRI_W = "w-[140px] min-w-[140px]";
-const ICON_W = "w-10 min-w-[2.5rem]";
-
 const SOURCE_DOT: Record<string, string> = {
   email: "bg-blue-500",
   chat: "bg-emerald-500",
@@ -103,14 +92,27 @@ const PRIORITY_DOT: Record<string, string> = {
   unknown: "bg-gray-300",
 };
 
-function presetToRange(preset: DatePreset): { from: string; to: string } {
+function mondayOfWeekIst(today: string) {
+  const d = new Date(`${today}T12:00:00+05:30`);
+  const day = d.getDay();
+  const diff = (day + 6) % 7;
+  return addDays(today, -diff);
+}
+
+function presetToRange(preset: DatePreset, customFrom: string, customTo: string): { from: string; to: string } {
   const today = calendarDateIst(new Date());
   if (preset === "today") return { from: today, to: today };
   if (preset === "yesterday") {
     const y = addDays(today, -1);
     return { from: y, to: y };
   }
-  return { from: addDays(today, -6), to: today };
+  if (preset === "week") return { from: mondayOfWeekIst(today), to: today };
+  if (preset === "month") {
+    const [y, m] = today.split("-");
+    return { from: `${y}-${m}-01`, to: today };
+  }
+  if (customFrom && customTo) return { from: customFrom, to: customTo };
+  return { from: today, to: today };
 }
 
 function formatGoLiveShort(iso: string | null): string {
@@ -166,7 +168,10 @@ function CountBtn({
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
       className="block w-full cursor-pointer text-right tabular-nums hover:underline"
     >
       {n}
@@ -200,7 +205,10 @@ function ChipRow({
           key={k}
           type="button"
           disabled={(b[k] ?? 0) <= 0}
-          onClick={() => onChip(`${metricPrefix}_${k}` as ActivityDrillMetric, k)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onChip(`${metricPrefix}_${k}` as ActivityDrillMetric, k);
+          }}
           className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-1.5 py-0.5 text-[10px] capitalize hover:bg-muted/50 disabled:pointer-events-none"
         >
           <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dots[k] || dots.other)} />
@@ -244,63 +252,17 @@ function RepliesPerHourCell({ a }: { a: AgentRow }) {
   );
 }
 
-function ActivityTimelineChart({ data }: { data: TimelinePayload }) {
-  const hours = useMemo(() => Array.from({ length: 24 }, (_, i) => i), []);
-  const replyMap = new Map(data.repliesByHour.map((r) => [r.hour, r.count]));
-  const noteMap = new Map(data.notesByHour.map((n) => [n.hour, n.count]));
-  return (
-    <div className="space-y-3">
-      <div className="flex h-8 overflow-hidden rounded-md border border-border">
-        {data.presenceTimeline.map((seg, i) => {
-          const vis = statusVisual(seg.displayStatus || seg.status);
-          const start = new Date(seg.start);
-          const end = seg.end ? new Date(seg.end) : new Date();
-          const startH = Number(
-            new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(
-              start,
-            ),
-          );
-          const endH = Number(
-            new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "numeric", hour12: false }).format(end),
-          );
-          const width = Math.max(2, ((endH - startH + 1) / 24) * 100);
-          return (
-            <div
-              key={i}
-              title={`${seg.displayStatus || seg.status} (${seg.durationMinutes}m)`}
-              className={cn("h-full shrink-0", vis.bar)}
-              style={{ width: `${width}%` }}
-            />
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-12 gap-1 text-[10px] text-muted-foreground">
-        {hours.map((h) => {
-          const r = replyMap.get(h) ?? 0;
-          const n = noteMap.get(h) ?? 0;
-          if (!r && !n) return <span key={h} />;
-          return (
-            <span key={h} className="text-center tabular-nums" title={`${h}:00 IST`}>
-              {r ? `▲${r}` : ""}
-              {n ? `●${n}` : ""}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 export function SupportAnalyticsAgentActivityPanel() {
   const { canMutate } = useAuth();
   const canDebug = canMutate("support_analytics.sync");
   const [preset, setPreset] = useState<DatePreset>("today");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [group, setGroup] = useState("");
   const [debugOpen, setDebugOpen] = useState(false);
-  const [timelineAgentId, setTimelineAgentId] = useState<number | null>(null);
   const [drill, setDrill] = useState<DrillOpenRequest | null>(null);
 
-  const range = useMemo(() => presetToRange(preset), [preset]);
+  const range = useMemo(() => presetToRange(preset, customFrom, customTo), [preset, customFrom, customTo]);
 
   const report = useQuery({
     queryKey: ["support-analytics", "agent-activity", range.from, range.to, group],
@@ -319,30 +281,45 @@ export function SupportAnalyticsAgentActivityPanel() {
     staleTime: 10_000,
   });
 
-  const timeline = useQuery({
-    queryKey: ["support-analytics", "agent-activity-timeline", timelineAgentId, range.to],
-    queryFn: () =>
-      api<TimelinePayload>(
-        `/api/support-analytics/agent-activity/${timelineAgentId}/timeline?dateIst=${encodeURIComponent(range.to)}`,
-      ),
-    enabled: timelineAgentId != null,
-    staleTime: STALE.operational,
-  });
-
   const openDrill = (
     metric: ActivityDrillMetric,
     metricLabel: string,
-    freshdeskAgentId?: number | null,
-    agentName?: string,
+    agent?: AgentRow,
   ) => {
+    const team = report.data?.teamAverages;
     setDrill({
       metric,
       metricLabel,
-      freshdeskAgentId: freshdeskAgentId ?? null,
-      agentName,
+      freshdeskAgentId: agent?.agentFreshdeskId ?? null,
+      agentName: agent?.agentName,
       dateFrom: range.from,
       dateTo: range.to,
       group,
+      agent: agent
+        ? {
+            agentFreshdeskId: agent.agentFreshdeskId,
+            agentName: agent.agentName,
+            presenceStatusLabel: agent.presenceStatusLabel,
+            uniqueTicketsTouched: agent.uniqueTicketsTouched,
+            publicReplies: agent.publicReplies,
+            privateNotes: agent.privateNotes,
+            assignedToday: agent.assignedToday,
+            resolvedToday: agent.resolvedToday,
+            openNow: agent.openNow,
+            repliesPerHourOnline: agent.repliesPerHourOnline,
+            lastActivityMinutesAgo: agent.lastActivityMinutesAgo,
+          }
+        : undefined,
+      team: team
+        ? {
+            uniqueTicketsTouched: team.uniqueTicketsTouched,
+            publicReplies: team.publicReplies,
+            privateNotes: team.privateNotes,
+            assignedToday: team.assignedToday,
+            resolvedToday: team.resolvedToday,
+            repliesPerHourOnline: team.repliesPerHourOnline,
+          }
+        : undefined,
     });
   };
 
@@ -352,28 +329,26 @@ export function SupportAnalyticsAgentActivityPanel() {
   const priorityKeys = ["low", "medium", "high", "urgent"];
 
   const aboutText = report.data
-    ? `Hub mirror, not an official Freshdesk report. Updated by ~15 min ticket sync + Freshdesk webhooks. Counts start from go-live ${formatGoLiveShort(report.data.goLiveAt)} IST.`
+    ? `Hub mirror, not an official Freshdesk report. Updated by ~15 min ticket sync + Freshdesk webhooks. Agent activity counts start 15 Dec 2025, 5:02 pm IST (go-live ${formatGoLiveShort(report.data.goLiveAt)}).`
     : "";
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-lg font-semibold tracking-tight">Agent activity</h2>
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="rounded-full border border-border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60"
-              >
-                ⓘ About this data
-              </button>
-            </PopoverTrigger>
-            <PopoverContent className="max-w-sm text-sm text-muted-foreground" align="start">
-              {aboutText}
-            </PopoverContent>
-          </Popover>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-semibold tracking-tight">Agent activity</h2>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="rounded-full border border-border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60"
+            >
+              ⓘ About this data
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="max-w-sm text-sm text-muted-foreground" align="start">
+            {aboutText}
+          </PopoverContent>
+        </Popover>
         {report.data ? (
           <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
             {formatUpdatedAgo(report.data.lastSuccessfulTicketSyncAt, report.data.generatedAt)}
@@ -387,14 +362,16 @@ export function SupportAnalyticsAgentActivityPanel() {
             [
               { id: "today" as const, label: "Today" },
               { id: "yesterday" as const, label: "Yesterday" },
-              { id: "last7" as const, label: "Last 7 days" },
+              { id: "week" as const, label: "This week" },
+              { id: "month" as const, label: "This month" },
+              { id: "custom" as const, label: "Custom" },
             ] as const
           ).map((p) => (
             <button
               key={p.id}
               type="button"
               className={cn(
-                "rounded px-3 text-sm leading-none",
+                "rounded px-2.5 text-sm leading-none",
                 preset === p.id ? "bg-primary text-primary-foreground" : "text-muted-foreground",
               )}
               onClick={() => setPreset(p.id)}
@@ -403,9 +380,26 @@ export function SupportAnalyticsAgentActivityPanel() {
             </button>
           ))}
         </div>
+        {preset === "custom" ? (
+          <div className={cn("flex items-center gap-1", TOOLBAR_H)}>
+            <input
+              type="date"
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+            />
+            <span className="text-muted-foreground">–</span>
+            <input
+              type="date"
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+            />
+          </div>
+        ) : null}
         <select
           className={cn(
-            "min-w-[11rem] rounded-md border border-input bg-background px-3 text-sm",
+            "w-[200px] shrink-0 rounded-md border border-input bg-background px-3 text-sm",
             TOOLBAR_H,
             !group && "text-muted-foreground",
           )}
@@ -456,11 +450,10 @@ export function SupportAnalyticsAgentActivityPanel() {
                 <col className={NUM_W} />
                 <col className={SOURCE_W} />
                 <col className={PRI_W} />
-                <col className={ICON_W} />
               </colgroup>
               <thead className="sticky top-0 z-10 border-b border-border bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground backdrop-blur-sm">
                 <tr>
-                  <th className="px-3 py-2 text-left font-medium">Agent</th>
+                  <th className="min-w-[200px] px-3 py-2 text-left font-medium">Agent</th>
                   <th className="px-2 py-2 text-right font-medium">Tickets</th>
                   <th className="px-2 py-2 text-right font-medium">Replies</th>
                   <th className="px-2 py-2 text-right font-medium">Notes</th>
@@ -471,7 +464,6 @@ export function SupportAnalyticsAgentActivityPanel() {
                   <th className="px-2 py-2 text-right font-medium">Last active</th>
                   <th className="px-2 py-2 text-left font-medium">Source</th>
                   <th className="px-2 py-2 text-left font-medium">Priority</th>
-                  <th className="px-1 py-2" aria-label="Timeline" />
                 </tr>
               </thead>
               <tbody>
@@ -481,48 +473,46 @@ export function SupportAnalyticsAgentActivityPanel() {
                   return (
                     <tr
                       key={a.agentFreshdeskId}
-                      className={cn(
-                        "border-b border-border/50 hover:bg-muted/20",
-                        inactive && "opacity-60",
-                      )}
+                      className="cursor-pointer border-b border-border/50 hover:bg-muted/20"
+                      onClick={() => openDrill("touches_all", "Activity", a)}
                     >
-                      <td className="truncate px-3 py-2 font-medium">{a.agentName}</td>
+                      <td className="min-w-[200px] whitespace-normal px-3 py-2 font-medium">
+                        <span className={cn(inactive && "text-muted-foreground")}>{a.agentName}</span>
+                      </td>
                       <td className="px-2 py-2">
                         <CountBtn
                           value={a.uniqueTicketsTouched}
-                          onClick={() =>
-                            openDrill("unique_tickets", "Tickets", a.agentFreshdeskId, a.agentName)
-                          }
+                          onClick={() => openDrill("unique_tickets", "Tickets", a)}
                         />
                       </td>
                       <td className="px-2 py-2">
                         <CountBtn
                           value={a.publicReplies}
-                          onClick={() => openDrill("replies", "Replies", a.agentFreshdeskId, a.agentName)}
+                          onClick={() => openDrill("replies", "Replies", a)}
                         />
                       </td>
                       <td className="px-2 py-2">
                         <CountBtn
                           value={a.privateNotes}
-                          onClick={() => openDrill("notes", "Notes", a.agentFreshdeskId, a.agentName)}
+                          onClick={() => openDrill("notes", "Notes", a)}
                         />
                       </td>
                       <td className="px-2 py-2">
                         <CountBtn
                           value={a.assignedToday}
-                          onClick={() => openDrill("assigned", "Assigned", a.agentFreshdeskId, a.agentName)}
+                          onClick={() => openDrill("assigned", "Assigned", a)}
                         />
                       </td>
                       <td className="px-2 py-2">
                         <CountBtn
                           value={a.resolvedToday}
-                          onClick={() => openDrill("resolved", "Resolved", a.agentFreshdeskId, a.agentName)}
+                          onClick={() => openDrill("resolved", "Resolved", a)}
                         />
                       </td>
                       <td className="px-2 py-2">
                         <CountBtn
                           value={a.openNow}
-                          onClick={() => openDrill("open_now", "Open", a.agentFreshdeskId, a.agentName)}
+                          onClick={() => openDrill("open_now", "Open", a)}
                         />
                       </td>
                       <td className="px-2 py-2">
@@ -548,7 +538,7 @@ export function SupportAnalyticsAgentActivityPanel() {
                           keys={sourceKeys}
                           dots={SOURCE_DOT}
                           metricPrefix="source"
-                          onChip={(m, l) => openDrill(m, l, a.agentFreshdeskId, a.agentName)}
+                          onChip={(m, l) => openDrill(m, l, a)}
                         />
                       </td>
                       <td className="px-2 py-2 text-left">
@@ -557,20 +547,8 @@ export function SupportAnalyticsAgentActivityPanel() {
                           keys={priorityKeys}
                           dots={PRIORITY_DOT}
                           metricPrefix="priority"
-                          onChip={(m, l) => openDrill(m, l, a.agentFreshdeskId, a.agentName)}
+                          onChip={(m, l) => openDrill(m, l, a)}
                         />
-                      </td>
-                      <td className="px-1 py-2 text-center">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          title="Timeline"
-                          onClick={() => setTimelineAgentId(a.agentFreshdeskId)}
-                        >
-                          <Clock className="h-4 w-4" />
-                        </Button>
                       </td>
                     </tr>
                   );
@@ -579,13 +557,13 @@ export function SupportAnalyticsAgentActivityPanel() {
               {team ? (
                 <tfoot className="sticky bottom-0 z-10 border-t border-border bg-muted/90 text-muted-foreground backdrop-blur-sm">
                   <tr>
-                    <td className="px-3 py-2 font-medium">Team average</td>
+                    <td className="min-w-[200px] whitespace-nowrap px-3 py-2 font-medium">Team average</td>
                     <td className="px-2 py-2 text-right tabular-nums">
                       {team.uniqueTicketsTouched > 0 ? (
                         <button
                           type="button"
                           className="hover:underline"
-                          onClick={() => openDrill("unique_tickets", "Tickets", null, "Team")}
+                          onClick={() => openDrill("unique_tickets", "Tickets")}
                         >
                           {team.uniqueTicketsTouched}
                         </button>
@@ -620,7 +598,7 @@ export function SupportAnalyticsAgentActivityPanel() {
                         keys={sourceKeys}
                         dots={SOURCE_DOT}
                         metricPrefix="source"
-                        onChip={(m, l) => openDrill(m, l, null, "Team")}
+                        onChip={(m, l) => openDrill(m, l)}
                       />
                     </td>
                     <td className="px-2 py-2">
@@ -629,10 +607,9 @@ export function SupportAnalyticsAgentActivityPanel() {
                         keys={priorityKeys}
                         dots={PRIORITY_DOT}
                         metricPrefix="priority"
-                        onChip={(m, l) => openDrill(m, l, null, "Team")}
+                        onChip={(m, l) => openDrill(m, l)}
                       />
                     </td>
-                    <td className="px-1 py-2" />
                   </tr>
                 </tfoot>
               ) : null}
@@ -671,17 +648,6 @@ export function SupportAnalyticsAgentActivityPanel() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={timelineAgentId != null} onOpenChange={(o) => !o && setTimelineAgentId(null)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {timeline.data?.agentName ?? "Agent"} · {range.to} · Timeline
-            </DialogTitle>
-          </DialogHeader>
-          {timeline.isLoading ? <LoadingBlock label="Loading timeline…" /> : null}
-          {timeline.data ? <ActivityTimelineChart data={timeline.data} /> : null}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

@@ -37,6 +37,7 @@ export function TrainingRoutes() {
         <Route index element={<TrainingCoursesPage />} />
         <Route path="sandbox" element={<TrainingSandboxRoute />} />
         <Route path="courses/:courseId/play" element={<TrainingCoursePlayerPage />} />
+        <Route path="courses/:courseId" element={<TrainingCoursePlayerPage />} />
         <Route path="courses/:courseId/lessons/:lessonId" element={<TrainingLessonViewPage />} />
         <Route path="courses/:courseId/certificate" element={<TrainingCertificatePage />} />
         <Route path="quizzes/:quizId" element={<TrainingQuizPage />} />

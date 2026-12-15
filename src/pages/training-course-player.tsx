@@ -1,129 +1,158 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { CheckCircle2, Lock, Clock } from "lucide-react";
-import { PageHeader } from "@/components/design/page-header";
+import { useNavigate, useParams, Link } from "react-router-dom";
+import { BookOpen, Clock, GraduationCap, Layers, PlayCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
-
-type PlayerResponse = {
-  course: { id: string; title: string; isReference: boolean };
-  enrollment: { progressPct: number; status: string; dueDate: string } | null;
-  outline: {
-    id: string;
-    title: string;
-    sections: {
-      id: string;
-      title: string;
-      lessons: { id: string; title: string; estMinutes: number }[];
-    }[];
-  }[];
-  lessonStates: Record<string, { locked: boolean; completed: boolean }>;
-  sectionStates: Record<string, { locked: boolean; quizPassed: boolean; quizId?: string; lessonsComplete: boolean }>;
-  moduleStates: Record<string, { locked: boolean; quizPassed: boolean; quizId?: string }>;
-};
+import { useTrainingPlayer } from "@/components/training/training-player-shell";
+import { TrainingProgressRing } from "@/components/training/training-progress-ring";
+import {
+  courseCoverGradient,
+  findContinueTarget,
+  formatEstDuration,
+  learningBullets,
+  moduleProgress,
+  moduleStatus,
+  moduleUnlockHint,
+} from "@/lib/training-course-utils";
+import { cn } from "@/lib/utils";
+import { TrainingSkeleton } from "@/components/training/training-skeleton";
 
 export function TrainingCoursePlayerPage() {
   const { courseId } = useParams();
   const navigate = useNavigate();
-  const { data, isLoading } = useQuery({
-    queryKey: ["training", "player", courseId],
-    queryFn: () => api<PlayerResponse>(`/api/training/courses/${courseId}/player`),
-    enabled: Boolean(courseId),
-  });
+  const { data, isLoading } = useTrainingPlayer(courseId);
 
-  if (isLoading || !data) {
-    return <div className="p-6 text-sm text-muted-foreground">Loading course…</div>;
+  if (isLoading || !data || !courseId) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-6 p-8">
+        <TrainingSkeleton className="h-48 w-full" />
+        <TrainingSkeleton className="h-32 w-full" />
+      </div>
+    );
   }
 
+  const pct = data.enrollment?.progressPct ?? 0;
+  const cont = findContinueTarget(data);
+  const started = pct > 0 || data.enrollment?.status === "in_progress" || data.enrollment?.status === "completed";
+  const gradient = courseCoverGradient(data.course.id);
+  const bullets = learningBullets(data);
+
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] flex-col lg:flex-row">
-      <aside className="w-full shrink-0 border-b border-border bg-muted/20 lg:w-80 lg:border-b-0 lg:border-r">
-        <div className="p-4">
-          <Link to="/training" className="text-xs font-semibold text-primary hover:underline">
-            ← My Training
-          </Link>
-          <h1 className="mt-2 text-lg font-bold">{data.course.title}</h1>
-          {data.enrollment ? (
-            <p className="text-xs text-muted-foreground">
-              {data.enrollment.progressPct}% · {data.enrollment.status.replace("_", " ")}
-            </p>
-          ) : null}
+    <div className="mx-auto max-w-5xl space-y-10 p-8">
+      <Link to="/training" className="text-[13px] font-semibold text-primary hover:underline">
+        ← My Training
+      </Link>
+
+      <section className="overflow-hidden rounded-2xl border border-border bg-card transition-shadow duration-150 hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]">
+        <div className={cn("relative flex flex-col gap-6 bg-gradient-to-br p-6 text-white md:flex-row md:items-center md:p-8", gradient)}>
+          <div className="flex size-14 items-center justify-center rounded-2xl bg-white/15 backdrop-blur">
+            <GraduationCap className="size-8" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[32px] font-semibold leading-10">{data.course.title}</h1>
+            <p className="mt-2 line-clamp-2 text-base text-white/90">{data.course.description || "Build skills at your own pace."}</p>
+            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-white/85">
+              <div className="flex items-center gap-1.5">
+                <Layers className="size-4" />
+                <span>
+                  {data.stats.moduleCount} modules · {data.stats.lessonCount} lessons
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Clock className="size-4" />
+                <span>{formatEstDuration(data.stats.estMinutes)}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <BookOpen className="size-4" />
+                <span>{data.stats.quizCount} quizzes</span>
+              </div>
+            </dl>
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-3">
+            <TrainingProgressRing pct={pct} className="text-white [&_circle]:text-white/30 [&_span]:text-white" />
+            <Button
+              size="lg"
+              className="h-11 rounded-[10px] bg-white text-primary hover:bg-white/90"
+              onClick={() => {
+                if (!cont) return;
+                if (cont.kind === "lesson") navigate(`/training/courses/${courseId}/lessons/${cont.lessonId}`);
+                else navigate(`/training/quizzes/${cont.quizId}?course=${courseId}`);
+              }}
+            >
+              <PlayCircle className="mr-2 size-5" />
+              {!started ? "Start course" : cont ? `Continue: ${cont.title}` : "Review course"}
+            </Button>
+          </div>
         </div>
-        <nav className="max-h-[70vh] overflow-y-auto px-2 pb-4 text-sm">
-          {data.outline.map((mod) => (
-            <div key={mod.id} className="mb-4">
-              <p className="px-2 py-1 font-semibold text-muted-foreground">{mod.title}</p>
-              {mod.sections.map((sec) => {
-                const secState = data.sectionStates[sec.id];
-                return (
-                  <div key={sec.id} className="mb-2">
-                    <p className="flex items-center gap-1 px-2 text-xs font-medium">
-                      {secState?.locked ? <Lock className="h-3 w-3" /> : null}
-                      {sec.title}
+      </section>
+
+      {bullets.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-xl font-semibold">What you&apos;ll learn</h2>
+          <ul className="grid gap-2 md:grid-cols-2">
+            {bullets.map((b) => (
+              <li key={b} className="flex gap-2 text-[17px] leading-7 text-foreground">
+                <span className="text-primary">•</span>
+                <span>{b}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="space-y-4">
+        <h2 className="text-xl font-semibold">Modules</h2>
+        <div className="space-y-4">
+          {data.outline.map((mod, mi) => {
+            const prog = moduleProgress(data, mod.id);
+            const status = moduleStatus(data, mod.id);
+            const est = mod.sections.reduce((n, s) => n + s.lessons.reduce((m, l) => m + (l.estMinutes || 5), 0), 0);
+            const lessonCount = mod.sections.reduce((n, s) => n + s.lessons.length, 0);
+            return (
+              <article
+                key={mod.id}
+                className="rounded-2xl border border-border bg-card p-6 transition-shadow duration-150 hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]"
+              >
+                <div className="flex flex-wrap items-start gap-4">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                    {mi + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-lg font-semibold">{mod.title}</h3>
+                    <p className="mt-1 text-[13px] text-muted-foreground">
+                      {lessonCount} lessons · {est} min
                     </p>
-                    <ul className="mt-1 space-y-0.5">
-                      {sec.lessons.map((les) => {
-                        const st = data.lessonStates[les.id];
-                        return (
-                          <li key={les.id}>
-                            <button
-                              type="button"
-                              disabled={st?.locked}
-                              onClick={() => navigate(`/training/courses/${courseId}/lessons/${les.id}`)}
-                              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-muted disabled:opacity-50"
-                            >
-                              {st?.completed ? (
-                                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                              ) : st?.locked ? (
-                                <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-                              ) : (
-                                <span className="h-4 w-4 rounded-full border border-border" />
-                              )}
-                              <span className="flex-1 truncate">{les.title}</span>
-                              <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                                <Clock className="h-3 w-3" />
-                                {les.estMinutes}m
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    {secState?.lessonsComplete && secState.quizId && !secState.quizPassed ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="mx-2 mt-1 w-[calc(100%-1rem)]"
-                        onClick={() => navigate(`/training/quizzes/${secState.quizId}`)}
-                      >
-                        Section quiz
-                      </Button>
-                    ) : null}
+                    <ModuleStatusLabel status={status} hint={moduleUnlockHint(data, mi)} />
+                    <div className="mt-3 h-1 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full bg-primary transition-all" style={{ width: `${prog.pct}%` }} />
+                    </div>
                   </div>
-                );
-              })}
-              {data.moduleStates[mod.id]?.quizId && data.moduleStates[mod.id]?.quizPassed === false ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mx-2 mt-1 w-[calc(100%-1rem)]"
-                  onClick={() => navigate(`/training/quizzes/${data.moduleStates[mod.id]!.quizId}`)}
-                >
-                  Module quiz
-                </Button>
-              ) : null}
-            </div>
-          ))}
-        </nav>
-      </aside>
-      <main className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-        <PageHeader title="Select a lesson" description="Use the outline to open a chapter. Locked items unlock as you complete lessons and pass quizzes." />
-        {data.enrollment?.status === "completed" ? (
-          <Button asChild className="mt-4">
-            <Link to={`/training/courses/${courseId}/certificate`}>View certificate</Link>
-          </Button>
-        ) : null}
-      </main>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {data.enrollment?.status === "completed" ? (
+        <Button asChild variant="outline" className="h-11 rounded-[10px]">
+          <Link to={`/training/courses/${courseId}/certificate`}>View certificate</Link>
+        </Button>
+      ) : null}
     </div>
   );
+}
+
+function ModuleStatusLabel({ status, hint }: { status: string; hint: string | null }) {
+  const labels: Record<string, string> = {
+    locked: hint || "Locked",
+    not_started: "Not started",
+    in_progress: "In progress",
+    completed: "Completed",
+  };
+  const colors: Record<string, string> = {
+    locked: "text-muted-foreground",
+    not_started: "text-muted-foreground",
+    in_progress: "text-primary",
+    completed: "text-emerald-600",
+  };
+  return <p className={cn("mt-2 text-sm font-medium", colors[status] || colors.not_started)}>{labels[status] || status}</p>;
 }

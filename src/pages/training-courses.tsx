@@ -1,11 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { GraduationCap, PlayCircle } from "lucide-react";
+import { GraduationCap, PlayCircle, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/design/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/design/empty-state";
+import { TrainingAdminMenu } from "@/components/training/training-admin-menu";
+import { TrainingProgressRing } from "@/components/training/training-progress-ring";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { courseCoverGradient } from "@/lib/training-course-utils";
+import { cn } from "@/lib/utils";
 
 type MyItem = {
   enrollmentId: string;
@@ -26,7 +30,7 @@ type CatalogCourse = {
 };
 
 export function TrainingCoursesPage() {
-  const { can, readOnly } = useAuth();
+  const { can } = useAuth();
   const my = useQuery({
     queryKey: ["training", "my"],
     queryFn: () => api<{ items: MyItem[] }>("/api/training/my"),
@@ -38,90 +42,112 @@ export function TrainingCoursesPage() {
   });
 
   const items = my.data?.items || [];
+  const showAdmin = can("training.manage") || can("training.edit");
 
   return (
-    <div className="mx-auto max-w-5xl space-y-10 p-6">
-      <PageHeader
-        title="My Training"
-        description="Assigned courses, progress, and the course library."
-        action={
-          can("training.manage") && !readOnly ? (
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm">
-                <Link to="/training/import">Import package</Link>
-              </Button>
-              <Button asChild variant="secondary" size="sm">
-                <Link to="/training/reports">Reports & grading</Link>
-              </Button>
-            </div>
-          ) : null
-        }
-      />
+    <div className="mx-auto max-w-5xl space-y-10 p-8">
+      <div className="flex items-start justify-between gap-4">
+        <PageHeader title="My Training" description="Your assigned courses and the reference library." />
+        {showAdmin ? <TrainingAdminMenu /> : null}
+      </div>
 
-      <section className="space-y-3">
+      <section className="space-y-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Assigned to you</h2>
         {items.length === 0 ? (
-          <EmptyState title="No assignments yet" body="When a course is assigned, it will appear here with due dates and progress." />
+          <EmptyState
+            icon={Sparkles}
+            title="No assignments yet"
+            body="When a course is assigned, you'll see it here with progress and a one-click Continue button."
+          />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             {items.map((c) => (
-              <div
+              <CourseCard
                 key={c.enrollmentId}
-                className="rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">{c.title}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {c.status.replace("_", " ")}
-                      {c.dueDate ? ` · due ${c.dueDate}` : ""}
-                    </p>
-                  </div>
-                  <span className="text-sm font-bold text-primary">{c.progressPct}%</span>
-                </div>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full bg-primary transition-all" style={{ width: `${c.progressPct}%` }} />
-                </div>
-                <Button asChild className="mt-4 w-full" size="sm">
-                  <Link to={`/training/courses/${c.courseId}/play`}>
-                    <PlayCircle className="mr-2 h-4 w-4" />
-                    Resume
-                  </Link>
-                </Button>
-              </div>
+                courseId={c.courseId}
+                title={c.title}
+                description={c.description}
+                progressPct={c.progressPct}
+                meta={`${c.status.replace("_", " ")}${c.dueDate ? ` · Due ${c.dueDate}` : ""}`}
+                cta="Continue"
+              />
             ))}
           </div>
         )}
       </section>
 
-      <section className="space-y-3">
+      <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Course library</h2>
           {catalog.data?.canEdit ? (
-            <Button asChild size="sm" variant="outline">
+            <Button asChild size="sm" variant="outline" className="h-9 rounded-[10px]">
               <Link to="/training/manage">Manage courses</Link>
             </Button>
           ) : null}
         </div>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           {(catalog.data?.courses || []).map((c) => (
-            <Link
+            <CourseCard
               key={c.id}
-              to={`/training/courses/${c.id}/play`}
-              className="flex gap-3 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-card)] hover:bg-muted/30"
-            >
-              <GraduationCap className="h-8 w-8 shrink-0 text-primary" />
-              <div>
-                <p className="font-semibold">{c.title}</p>
-                <p className="line-clamp-2 text-sm text-muted-foreground">{c.description || "Training course"}</p>
-                {c.isReference ? (
-                  <span className="mt-1 inline-block text-[11px] font-semibold text-emerald-600">Reference library</span>
-                ) : null}
-              </div>
-            </Link>
+              courseId={c.id}
+              title={c.title}
+              description={c.description}
+              progressPct={0}
+              meta={c.isReference ? "Reference library" : "Open course"}
+              cta="Open"
+              subtle
+            />
           ))}
         </div>
       </section>
     </div>
+  );
+}
+
+function CourseCard({
+  courseId,
+  title,
+  description,
+  progressPct,
+  meta,
+  cta,
+  subtle,
+}: {
+  courseId: string;
+  title: string;
+  description: string;
+  progressPct: number;
+  meta: string;
+  cta: string;
+  subtle?: boolean;
+}) {
+  const gradient = courseCoverGradient(courseId);
+  return (
+    <article className="overflow-hidden rounded-2xl border border-border bg-card transition-shadow duration-150 hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]">
+      <div className={cn("h-24 bg-gradient-to-br p-5 text-white", gradient)}>
+        <GraduationCap className="size-8 opacity-90" />
+      </div>
+      <div className="space-y-3 p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-lg font-semibold leading-snug">{title}</h3>
+            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{description || "Training course"}</p>
+            <p className="mt-2 text-[13px] text-muted-foreground">{meta}</p>
+          </div>
+          {!subtle ? <TrainingProgressRing pct={progressPct} /> : null}
+        </div>
+        {!subtle ? (
+          <div className="h-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full bg-primary transition-all" style={{ width: `${progressPct}%` }} />
+          </div>
+        ) : null}
+        <Button asChild className="h-11 w-full rounded-[10px]">
+          <Link to={`/training/courses/${courseId}/play`}>
+            <PlayCircle className="mr-2 size-4" />
+            {cta}
+          </Link>
+        </Button>
+      </div>
+    </article>
   );
 }

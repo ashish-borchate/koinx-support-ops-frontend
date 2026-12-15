@@ -1,14 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { TrainingPlayerShell } from "@/components/training/training-player-shell";
+import { cn } from "@/lib/utils";
 
 type AttemptForm = {
   quizId: string;
+  courseId: string;
   scope: string;
+  title: string;
+  gated: boolean;
   attemptNo: number;
   passMark: number;
   questions: {
@@ -21,16 +27,25 @@ type AttemptForm = {
   questionKeys: string[];
 };
 
+type AttemptResult = {
+  score: number;
+  passed: boolean;
+  pendingWrittenGrading: boolean;
+  result: { items: { questionId: string; correct: boolean | null; explanation: string }[] };
+};
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
 export function TrainingQuizPage() {
   const { quizId } = useParams();
+  const [search] = useSearchParams();
+  const courseId = search.get("course") || "";
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
-  const [result, setResult] = useState<{
-    score: number;
-    passed: boolean;
-    pendingWrittenGrading: boolean;
-    result: { items: { questionId: string; correct: boolean | null; explanation: string }[] };
-  } | null>(null);
+  const [step, setStep] = useState(0);
+  const [phase, setPhase] = useState<"quiz" | "result" | "review">("quiz");
+  const [result, setResult] = useState<AttemptResult | null>(null);
 
   const form = useQuery({
     queryKey: ["training", "quiz-form", quizId],
@@ -40,128 +55,338 @@ export function TrainingQuizPage() {
 
   const submit = useMutation({
     mutationFn: () =>
-      api<typeof result>(`/api/training/quizzes/${quizId}/attempt`, {
+      api<AttemptResult>(`/api/training/quizzes/${quizId}/attempt`, {
         method: "POST",
         body: JSON.stringify({ answers, questionKeys: form.data?.questionKeys || [] }),
       }),
     onSuccess: (data) => {
       setResult(data);
+      setPhase("result");
       void qc.invalidateQueries({ queryKey: ["training"] });
-      toast.success(data?.passed ? "Passed" : "Submitted");
+      toast.success(data?.passed ? "Passed!" : "Submitted");
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   if (form.isLoading || !form.data) {
-    return <div className="p-6 text-sm text-muted-foreground">Loading quiz…</div>;
+    const loading = <p className="p-6 text-sm text-muted-foreground">Loading quiz…</p>;
+    if (courseId && quizId) {
+      return (
+        <TrainingPlayerShell courseId={courseId} topBar={<span />} footer={<span />}>
+          {loading}
+        </TrainingPlayerShell>
+      );
+    }
+    return <div className="mx-auto max-w-2xl p-8">{loading}</div>;
   }
 
   const qz = form.data;
+  const questions = qz.questions;
+  const current = questions[step];
+  const allAnswered = questions.every((q) => {
+    const a = answers[q.questionId];
+    if (q.type === "written") return String(a || "").trim().length > 0;
+    if (q.type === "multi") return Array.isArray(a) && a.length > 0;
+    return a != null && a !== "";
+  });
 
+  const wrap = (node: React.ReactNode) =>
+    courseId && quizId ? (
+      <TrainingPlayerShell courseId={courseId} topBar={<span className="text-sm font-medium">Quiz</span>} footer={<span />}>
+        {node}
+      </TrainingPlayerShell>
+    ) : (
+      <div className="mx-auto max-w-2xl p-8">{node}</div>
+    );
+
+  if (phase === "result" && result) {
+    return wrap(
+      <QuizResultScreen
+        form={qz}
+        result={result}
+        onRetry={() => {
+          setPhase("quiz");
+          setResult(null);
+          setAnswers({});
+          setStep(0);
+          void form.refetch();
+        }}
+        onReview={() => {
+          setPhase("review");
+          setStep(0);
+        }}
+        onContinue={() => {
+          const cid = courseId || qz.courseId;
+          navigate(cid ? `/training/courses/${cid}/play` : "/training");
+        }}
+      />,
+    );
+  }
+
+  if (phase === "review" && result && current) {
+    const itemResult = result.result.items.find((i) => i.questionId === current.questionId);
+    return wrap(
+      <div className="space-y-6">
+        <QuizHeader scope={qz.scope} title={qz.title} gated={qz.gated} />
+        <QuizDots total={questions.length} current={step} />
+        <QuestionCard
+          question={current}
+          answers={answers}
+          setAnswers={setAnswers}
+          feedback={itemResult}
+          showFeedback
+        />
+        <div className="flex justify-between">
+          <Button type="button" variant="outline" className="h-11 rounded-[10px]" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
+            Back
+          </Button>
+          <Button
+            type="button"
+            className="h-11 rounded-[10px]"
+            onClick={() => (step < questions.length - 1 ? setStep((s) => s + 1) : setPhase("result"))}
+          >
+            {step < questions.length - 1 ? "Next" : "Done"}
+          </Button>
+        </div>
+      </div>,
+    );
+  }
+
+  if (!current) return wrap(null);
+
+  return wrap(
+    <div className="space-y-6">
+      <QuizHeader scope={qz.scope} title={qz.title} gated={qz.gated} />
+      <QuizDots total={questions.length} current={step} />
+      <QuestionCard question={current} answers={answers} setAnswers={setAnswers} />
+      <p className="text-center text-[13px] text-muted-foreground">Attempt {qz.attemptNo} · Pass {qz.passMark}%</p>
+      <div className="flex justify-between gap-3">
+        <Button type="button" variant="outline" className="h-11 rounded-[10px]" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
+          Back
+        </Button>
+        {step < questions.length - 1 ? (
+          <Button
+            type="button"
+            className="h-11 rounded-[10px]"
+            disabled={answers[current.questionId] == null && current.type !== "written"}
+            onClick={() => setStep((s) => s + 1)}
+          >
+            Next question
+          </Button>
+        ) : (
+          <Button type="button" className="h-11 rounded-[10px]" disabled={!allAnswered || submit.isPending} onClick={() => submit.mutate()}>
+            Submit
+          </Button>
+        )}
+      </div>
+    </div>,
+  );
+}
+
+function QuestionCard({
+  question,
+  answers,
+  setAnswers,
+  feedback,
+  showFeedback,
+}: {
+  question: AttemptForm["questions"][0];
+  answers: Record<string, unknown>;
+  setAnswers: React.Dispatch<React.SetStateAction<Record<string, unknown>>>;
+  feedback?: { correct: boolean | null; explanation: string };
+  showFeedback?: boolean;
+}) {
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-6">
-      <Link to="/training" className="text-xs font-semibold text-primary hover:underline">
-        ← Training
-      </Link>
-      <h1 className="text-xl font-bold">
-        {qz.scope === "lesson" ? "Quick check" : `${qz.scope} quiz`}
-      </h1>
-      <p className="text-sm text-muted-foreground">
-        Attempt {qz.attemptNo}
-        {qz.scope !== "lesson" ? ` · Pass mark ${qz.passMark}%` : " · Not scored for completion"}
-      </p>
-
-      {result ? (
-        <div className="space-y-4 rounded-2xl border bg-card p-4">
-          {qz.scope !== "lesson" ? (
-            <p className="font-semibold">
-              Score: {result.score}% — {result.passed ? "Passed" : result.pendingWrittenGrading ? "Pending grading" : "Try again"}
-            </p>
-          ) : (
-            <p className="font-semibold">Thanks — review the explanations below.</p>
-          )}
-          {result.result.items.map((item) => (
-            <div key={item.questionId} className="border-t pt-3 text-sm">
-              {item.correct != null ? (
-                <p className={item.correct ? "text-emerald-600" : "text-destructive"}>
-                  {item.correct ? "Correct" : "Incorrect"}
-                </p>
-              ) : null}
-              <p className="text-muted-foreground">{item.explanation}</p>
-            </div>
+    <div className="rounded-2xl border border-border bg-card p-6">
+      <p className="text-xl font-semibold leading-8">{question.prompt}</p>
+      {question.scenarioText ? <p className="mt-3 text-[17px] leading-7 text-muted-foreground">{question.scenarioText}</p> : null}
+      {question.type === "written" ? (
+        <Textarea
+          className="mt-4 text-base"
+          rows={5}
+          readOnly={showFeedback}
+          value={String(answers[question.questionId] || "")}
+          onChange={(e) => setAnswers((a) => ({ ...a, [question.questionId]: e.target.value }))}
+        />
+      ) : question.type === "truefalse" ? (
+        <div className="mt-4 grid gap-2">
+          {[
+            { id: true, label: "True" },
+            { id: false, label: "False" },
+          ].map((opt) => (
+            <QuizOptionRow
+              key={String(opt.id)}
+              letter="—"
+              label={opt.label}
+              selected={answers[question.questionId] === opt.id}
+              feedback={showFeedback ? feedback : undefined}
+              disabled={showFeedback}
+              onPick={() => setAnswers((a) => ({ ...a, [question.questionId]: opt.id }))}
+            />
           ))}
         </div>
       ) : (
-        <div className="space-y-6">
-          {qz.questions.map((q) => (
-            <div key={q.questionId} className="rounded-xl border p-4">
-              <p className="font-medium">{q.prompt}</p>
-              {q.scenarioText ? <p className="mt-2 text-sm text-muted-foreground">{q.scenarioText}</p> : null}
-              {q.type === "written" ? (
-                <Textarea
-                  className="mt-3"
-                  rows={5}
-                  value={String(answers[q.questionId] || "")}
-                  onChange={(e) => setAnswers((a) => ({ ...a, [q.questionId]: e.target.value }))}
-                />
-              ) : q.type === "truefalse" ? (
-                <div className="mt-3 flex gap-2">
-                  <Button
-                    type="button"
-                    variant={answers[q.questionId] === true ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setAnswers((a) => ({ ...a, [q.questionId]: true }))}
-                  >
-                    True
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={answers[q.questionId] === false ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setAnswers((a) => ({ ...a, [q.questionId]: false }))}
-                  >
-                    False
-                  </Button>
-                </div>
-              ) : (
-                <div className="mt-3 space-y-2">
-                  {q.options.map((o) => {
-                    const multi = q.type === "multi";
-                    const selected = multi
-                      ? Array.isArray(answers[q.questionId]) && (answers[q.questionId] as string[]).includes(o.optionId)
-                      : answers[q.questionId] === o.optionId;
-                    return (
-                      <button
-                        key={o.optionId}
-                        type="button"
-                        onClick={() => {
-                          setAnswers((a) => {
-                            if (multi) {
-                              const cur = new Set(Array.isArray(a[q.questionId]) ? (a[q.questionId] as string[]) : []);
-                              if (cur.has(o.optionId)) cur.delete(o.optionId);
-                              else cur.add(o.optionId);
-                              return { ...a, [q.questionId]: [...cur] };
-                            }
-                            return { ...a, [q.questionId]: o.optionId };
-                          });
-                        }}
-                        className={`block w-full rounded-lg border px-3 py-2 text-left text-sm ${
-                          selected ? "border-primary bg-primary/5" : "hover:bg-muted/50"
-                        }`}
-                      >
-                        {o.text}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+        <div className="mt-4 space-y-2">
+          {question.options.map((o, i) => (
+            <QuizOptionRow
+              key={o.optionId}
+              letter={LETTERS[i] || "?"}
+              label={o.text}
+              disabled={showFeedback}
+              selected={
+                question.type === "multi"
+                  ? Array.isArray(answers[question.questionId]) && (answers[question.questionId] as string[]).includes(o.optionId)
+                  : answers[question.questionId] === o.optionId
+              }
+              feedback={showFeedback ? feedback : undefined}
+              onPick={() => {
+                setAnswers((a) => {
+                  if (question.type === "multi") {
+                    const cur = new Set(Array.isArray(a[question.questionId]) ? (a[question.questionId] as string[]) : []);
+                    if (cur.has(o.optionId)) cur.delete(o.optionId);
+                    else cur.add(o.optionId);
+                    return { ...a, [question.questionId]: [...cur] };
+                  }
+                  return { ...a, [question.questionId]: o.optionId };
+                });
+              }}
+            />
           ))}
-          <Button disabled={submit.isPending} onClick={() => submit.mutate()}>
-            Submit
-          </Button>
         </div>
       )}
+      {showFeedback && feedback?.explanation ? (
+        <div className="mt-4 motion-safe:animate-in motion-safe:slide-in-from-top-1 rounded-xl border border-border bg-muted/40 p-4 text-sm leading-relaxed">
+          {feedback.explanation}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function QuizHeader({ scope, title, gated }: { scope: string; title: string; gated: boolean }) {
+  return (
+    <div>
+      <p className="text-[13px] capitalize text-muted-foreground">{scope} quiz</p>
+      <h1 className="text-[28px] font-semibold leading-9">{title || "Quick check"}</h1>
+      {gated ? <p className="mt-2 text-sm text-muted-foreground">Pass this quiz to unlock the next module.</p> : null}
+    </div>
+  );
+}
+
+function QuizDots({ total, current }: { total: number; current: number }) {
+  return (
+    <div className="flex justify-center gap-2">
+      {Array.from({ length: total }).map((_, i) => (
+        <span
+          key={i}
+          className={cn(
+            "size-2 rounded-full transition-colors",
+            i === current ? "bg-primary" : i < current ? "bg-primary/40" : "bg-muted",
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
+function QuizOptionRow({
+  letter,
+  label,
+  selected,
+  onPick,
+  feedback,
+  disabled,
+}: {
+  letter: string;
+  label: string;
+  selected: boolean;
+  onPick: () => void;
+  feedback?: { correct: boolean | null };
+  disabled?: boolean;
+}) {
+  const state =
+    feedback && selected
+      ? feedback.correct
+        ? "correct"
+        : feedback.correct === false
+          ? "wrong"
+          : "neutral"
+      : selected
+        ? "selected"
+        : "idle";
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onPick}
+      className={cn(
+        "flex min-h-14 w-full items-center gap-3 rounded-[10px] border px-4 text-left text-[17px] transition-colors duration-150",
+        state === "idle" && "border-border hover:bg-muted/50",
+        state === "selected" && "border-primary bg-primary/5",
+        state === "correct" && "border-emerald-500/50 bg-emerald-500/15",
+        state === "wrong" && "border-rose-500/50 bg-rose-500/15",
+      )}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold">{letter}</span>
+      <span className="flex-1">{label}</span>
+      {state === "correct" ? <Check className="size-5 text-emerald-600" /> : null}
+      {state === "wrong" ? <X className="size-5 text-rose-600" /> : null}
+    </button>
+  );
+}
+
+function QuizResultScreen({
+  form,
+  result,
+  onRetry,
+  onReview,
+  onContinue,
+}: {
+  form: AttemptForm;
+  result: AttemptResult;
+  onRetry: () => void;
+  onReview: () => void;
+  onContinue: () => void;
+}) {
+  const passed = result.passed;
+  const scored = form.scope !== "lesson";
+  return (
+    <div className="relative space-y-8 py-4 text-center">
+      {passed && scored ? (
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-primary/10 to-transparent" aria-hidden />
+      ) : null}
+      {scored ? (
+        <p className="text-6xl font-semibold tabular-nums tracking-tight">{result.score}%</p>
+      ) : (
+        <p className="text-2xl font-semibold">Nice work!</p>
+      )}
+      <span
+        className={cn(
+          "inline-flex rounded-full px-4 py-1 text-sm font-semibold",
+          passed ? "bg-emerald-500/15 text-emerald-700" : "bg-amber-500/15 text-amber-800",
+        )}
+      >
+        {passed ? "Passed" : result.pendingWrittenGrading ? "Pending grading" : "Not passed"}
+      </span>
+      {form.gated && passed ? (
+        <p className="text-[17px] text-muted-foreground">You unlocked the next part of the course.</p>
+      ) : null}
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button type="button" variant="secondary" className="h-11 rounded-[10px]" onClick={onReview}>
+          Review answers
+        </Button>
+        {!passed && !result.pendingWrittenGrading ? (
+          <Button type="button" variant="outline" className="h-11 rounded-[10px]" onClick={onRetry}>
+            Retry
+          </Button>
+        ) : null}
+        <Button type="button" className="h-11 rounded-[10px]" onClick={onContinue}>
+          Continue
+        </Button>
+      </div>
+      <Link to="/training" className="block text-sm text-primary hover:underline">
+        Back to My Training
+      </Link>
     </div>
   );
 }

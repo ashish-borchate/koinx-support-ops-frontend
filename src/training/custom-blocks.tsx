@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import mermaid from "mermaid";
 import { isAllowedEmbedUrl, parseTrainingVideoInput } from "./video-embed";
 import { uploadMediaToR2 } from "./media-upload";
+import { TrainingImageLightbox } from "@/components/training/training-image-lightbox";
 
 async function pickFile(accept: string) {
   return new Promise<File | null>((resolve) => {
@@ -17,10 +18,17 @@ async function pickFile(accept: string) {
 
 const calloutVariants = ["info", "warning", "success", "danger"] as const;
 const calloutClass: Record<(typeof calloutVariants)[number], string> = {
-  info: "border-sky-500/40 bg-sky-500/10",
-  warning: "border-amber-500/40 bg-amber-500/10",
-  success: "border-emerald-500/40 bg-emerald-500/10",
-  danger: "border-rose-500/40 bg-rose-500/10",
+  info: "border-sky-500/25 bg-sky-500/10",
+  warning: "border-amber-500/30 bg-amber-500/10",
+  success: "border-emerald-500/30 bg-emerald-500/10",
+  danger: "border-rose-500/30 bg-rose-500/10",
+};
+
+const calloutIcon: Record<(typeof calloutVariants)[number], string> = {
+  info: "ℹ️",
+  warning: "⚠️",
+  success: "✓",
+  danger: "✕",
 };
 
 export const TrainingCalloutBlock = createReactBlockSpec(
@@ -35,11 +43,11 @@ export const TrainingCalloutBlock = createReactBlockSpec(
   },
   {
     render: ({ block, editor, contentRef }) => (
-      <div className={`my-2 rounded-lg border px-3 py-2 ${calloutClass[block.props.variant]}`}>
-        <span className="mr-2" contentEditable={false}>
-          {block.props.emoji}
+      <div className={`my-3 flex gap-3 rounded-2xl border px-4 py-3 ${calloutClass[block.props.variant]}`}>
+        <span className="mt-0.5 shrink-0 text-base" contentEditable={false}>
+          {editor.isEditable ? block.props.emoji : calloutIcon[block.props.variant]}
         </span>
-        <span ref={contentRef} className="inline" />
+        <span ref={contentRef} className="inline text-[17px] leading-7" />
         {editor.isEditable ? (
           <select
             className="ml-2 rounded border bg-background px-1 text-xs"
@@ -82,7 +90,11 @@ export const TrainingImageBlock = createReactBlockSpec(
       return (
         <figure className="my-3 space-y-2" contentEditable={false}>
           {block.props.url ? (
-            <img src={block.props.url} alt={block.props.alt || ""} className="max-h-[480px] w-full rounded-md border object-contain" />
+            editor.isEditable ? (
+              <img src={block.props.url} alt={block.props.alt || ""} className="max-h-[480px] w-full rounded-2xl border object-contain" />
+            ) : (
+              <TrainingImageLightbox src={block.props.url} alt={block.props.alt || ""} caption={block.props.caption} />
+            )
           ) : (
             <UploadPlaceholder label="Training image" onPick={() => pickFile("image/png,image/jpeg,image/webp,image/gif")} onFile={uploadFromFile} />
           )}
@@ -93,8 +105,6 @@ export const TrainingImageBlock = createReactBlockSpec(
               onAlt={(alt) => editor.updateBlock(block, { props: { ...block.props, alt } })}
               onCaption={(caption) => editor.updateBlock(block, { props: { ...block.props, caption } })}
             />
-          ) : block.props.caption ? (
-            <figcaption className="text-center text-sm text-muted-foreground">{block.props.caption}</figcaption>
           ) : null}
         </figure>
       );
@@ -314,7 +324,7 @@ function VideoEmbedFrame({ url, title }: { url: string; title: string }) {
 }
 
 function ResponsiveEmbedFrame({ children }: { children: ReactNode }) {
-  return <div className="relative aspect-video w-full overflow-hidden rounded-md border">{children}</div>;
+  return <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border">{children}</div>;
 }
 
 function MermaidPreview({ code, editable, onChange }: { code: string; editable: boolean; onChange: (v: string) => void }) {

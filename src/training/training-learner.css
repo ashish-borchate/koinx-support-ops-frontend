@@ -1,0 +1,91 @@
+.training-learner-read {
+  --bn-colors-editor-background: #ffffff;
+  --bn-colors-editor-text: #121826;
+  --bn-colors-menu-background: #ffffff;
+  background: #ffffff;
+  color: #121826;
+}
+
+.training-learner-read .bn-editor {
+  background: #ffffff !important;
+  color: inherit;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.training-learner-read .bn-block-outer {
+  margin: 0.5rem 0;
+}
+
+.training-learner-read .bn-block-content[data-content-type="heading"][data-level="2"] {
+  display: none;
+}
+
+.training-learner-read .bn-block-content[data-content-type="heading"][data-level="1"] {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 2rem;
+}
+
+.training-learner-read .bn-side-menu,
+.training-learner-read .bn-drag-handle,
+.training-learner-read .bn-block-group .bn-add-block-button,
+.training-learner-read [data-placeholder] {
+  display: none !important;
+}
+
+.training-learner-read .bn-toggle-wrapper {
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  overflow: hidden;
+  margin: 12px 0;
+  background: hsl(var(--card));
+}
+
+.training-learner-read .bn-toggle-button {
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+  font-size: 15px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: background 150ms ease-out;
+}
+
+.training-learner-read .bn-toggle-button:hover {
+  background: hsl(var(--muted) / 0.4);
+}
+
+.training-learner-read .bn-toggle-button svg {
+  transition: transform 200ms ease-out;
+  flex-shrink: 0;
+}
+
+.training-learner-read .bn-toggle-wrapper[data-open="true"] .bn-toggle-button svg {
+  transform: rotate(180deg);
+}
+
+.training-learner-read .bn-toggle-content {
+  padding: 0 16px 16px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.training-learner-section-watch .training-learner-read .bn-block-content[data-content-type="heading"][data-level="2"] + .bn-block-group,
+.training-learner-section-deep .training-learner-read .bn-toggle-wrapper {
+  margin-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .training-learner-read .bn-toggle-button,
+  .training-learner-read .bn-toggle-button svg {
+    transition: none;
+  }
+}

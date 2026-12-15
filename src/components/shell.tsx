@@ -16,10 +16,10 @@ import { HubNotificationToasts } from "@/components/hub-notification-toasts";
 import { NotificationBell } from "@/components/notification-bell";
 import { ThemeSwitcher } from "@/components/design/theme-switcher";
 import { HubGroupTabStrip } from "@/components/hub-group-tab-strip";
-import { TrainingHubSidebarProvider, useTrainingHubSidebar } from "@/components/training/training-hub-sidebar-context";
+import { TrainingHubSidebarProvider } from "@/components/training/training-hub-sidebar-context";
 import { useAuth } from "@/lib/auth";
 import { firstTabPath, isHubNavGroupActive, visibleHubNavGroups } from "@/lib/hub-nav-groups";
-import { isTrainingFocusPath } from "@/lib/training-focus-mode";
+import { clearLegacyTrainingHubSidebarStorage, isTrainingFocusPath } from "@/lib/training-focus-mode";
 import { prefetchRoute } from "@/lib/route-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -177,8 +177,6 @@ function ShellInner({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const trainingFocus = isTrainingFocusPath(location.pathname);
-  const hubSidebar = useTrainingHubSidebar();
-  const pinned = hubSidebar?.pinned ?? false;
   const [overlayOpen, setOverlayOpen] = useState(false);
   const showTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -189,26 +187,26 @@ function ShellInner({ children }: { children: ReactNode }) {
   }, []);
 
   const scheduleShow = useCallback(() => {
-    if (pinned) return;
     clearTimers();
     showTimer.current = setTimeout(() => setOverlayOpen(true), 150);
-  }, [pinned, clearTimers]);
+  }, [clearTimers]);
 
   const scheduleHide = useCallback(() => {
-    if (pinned) return;
     clearTimers();
     hideTimer.current = setTimeout(() => setOverlayOpen(false), 300);
-  }, [pinned, clearTimers]);
+  }, [clearTimers]);
 
   const closeHubOverlay = useCallback(() => {
-    if (pinned) return;
     clearTimers();
     setOverlayOpen(false);
-  }, [pinned, clearTimers]);
+  }, [clearTimers]);
 
   useEffect(() => {
     setOverlayOpen(false);
     clearTimers();
+    if (isTrainingFocusPath(location.pathname)) {
+      clearLegacyTrainingHubSidebarStorage();
+    }
   }, [location.pathname, clearTimers]);
 
   useEffect(() => {
@@ -218,49 +216,22 @@ function ShellInner({ children }: { children: ReactNode }) {
     }
   }, [trainingFocus, clearTimers]);
 
-  useEffect(() => {
-    if (!pinned) setOverlayOpen(false);
-  }, [pinned]);
-
-  useEffect(() => {
-    if (!trainingFocus) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "[") return;
-      const t = e.target;
-      if (t instanceof HTMLElement) {
-        if (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
-      }
-      e.preventDefault();
-      hubSidebar?.togglePinned();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [trainingFocus, hubSidebar]);
-
-  const hubOverlayOpen = trainingFocus && !pinned && overlayOpen;
-  const usePinnedLayout = !trainingFocus || (trainingFocus && pinned);
+  const hubOverlayOpen = trainingFocus && overlayOpen;
 
   return (
-    <div
-      className={cn(
-        "min-h-svh bg-background",
-        usePinnedLayout && "lg:grid lg:grid-cols-[260px_1fr]",
-      )}
-    >
+    <div className={cn("min-h-svh bg-background", !trainingFocus && "lg:grid lg:grid-cols-[260px_1fr]")}>
       {!trainingFocus ? (
-        <HubSidebarPanel className="sticky top-0 hidden h-svh max-h-svh lg:flex" />
-      ) : pinned ? (
         <HubSidebarPanel className="sticky top-0 hidden h-svh max-h-svh lg:flex" />
       ) : (
         <>
           <div
-            className="fixed left-0 top-0 z-[70] hidden h-svh w-3 lg:block"
+            className="fixed left-0 top-0 z-[80] hidden h-svh w-3 lg:block"
             aria-hidden
             onMouseEnter={scheduleShow}
           />
           <div
             className={cn(
-              "fixed left-0 top-0 z-[65] hidden h-svh w-[260px] max-w-[260px] motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out lg:block",
+              "fixed left-0 top-0 z-[75] hidden h-svh w-[260px] max-w-[260px] motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out lg:block",
               hubOverlayOpen ? "translate-x-0 shadow-[4px_0_24px_rgba(18,24,38,0.12)]" : "-translate-x-full pointer-events-none",
             )}
             onMouseEnter={() => {

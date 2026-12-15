@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
-import { readTrainingHubSidebarPinned, writeTrainingHubSidebarPinned } from "@/lib/training-focus-mode";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { clearLegacyTrainingHubSidebarStorage } from "@/lib/training-focus-mode";
 
 type Ctx = {
   pinned: boolean;
@@ -10,19 +10,19 @@ type Ctx = {
 const TrainingHubSidebarContext = createContext<Ctx | null>(null);
 
 export function TrainingHubSidebarProvider({ children }: { children: ReactNode }) {
-  const [pinned, setPinnedState] = useState(() => readTrainingHubSidebarPinned());
+  const [pinned, setPinnedState] = useState(false);
+
+  useEffect(() => {
+    clearLegacyTrainingHubSidebarStorage();
+    setPinnedState(false);
+  }, []);
 
   const setPinned = useCallback((v: boolean) => {
     setPinnedState(v);
-    writeTrainingHubSidebarPinned(v);
   }, []);
 
   const togglePinned = useCallback(() => {
-    setPinnedState((cur) => {
-      const next = !cur;
-      writeTrainingHubSidebarPinned(next);
-      return next;
-    });
+    setPinnedState((cur) => !cur);
   }, []);
 
   const value = useMemo(() => ({ pinned, setPinned, togglePinned }), [pinned, setPinned, togglePinned]);

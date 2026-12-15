@@ -82,7 +82,8 @@ export const TrainingImageBlock = createReactBlockSpec(
         editor.updateBlock(block, { props: { ...block.props, url: publicUrl } });
       }
       const preset = block.props.sizePreset || "medium";
-      const presetMax = preset === "small" ? 360 : preset === "large" ? undefined : 560;
+      const presetMax = preset === "small" ? 400 : preset === "large" ? undefined : 640;
+      const fullWidth = preset === "large";
 
       return (
         <figure className="my-3 space-y-2" contentEditable={false}>
@@ -114,6 +115,7 @@ export const TrainingImageBlock = createReactBlockSpec(
                 alt={block.props.alt || ""}
                 caption={block.props.caption}
                 maxWidthPx={presetMax}
+                fullWidth={fullWidth}
               />
             )
           ) : (
@@ -345,7 +347,11 @@ function VideoEmbedFrame({ url, title }: { url: string; title: string }) {
 }
 
 function ResponsiveEmbedFrame({ children }: { children: ReactNode }) {
-  return <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border">{children}</div>;
+  return (
+    <div className="training-embed-frame relative aspect-video w-full max-w-[640px] overflow-hidden rounded-xl border border-border">
+      {children}
+    </div>
+  );
 }
 
 function MermaidPreview({ code, editable, onChange }: { code: string; editable: boolean; onChange: (v: string) => void }) {

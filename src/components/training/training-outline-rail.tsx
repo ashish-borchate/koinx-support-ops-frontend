@@ -1,5 +1,4 @@
-import { CheckCircle2, Circle, ClipboardList, Lock, PanelLeftClose, Pin, PinOff } from "lucide-react";
-import { useTrainingHubSidebar } from "@/components/training/training-hub-sidebar-context";
+import { CheckCircle2, Circle, ClipboardList, Lock, PanelLeftClose } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
@@ -21,8 +20,6 @@ export function TrainingOutlineRail({
 }) {
   const location = useLocation();
   const pct = data.enrollment?.progressPct ?? 0;
-  const hubSidebar = useTrainingHubSidebar();
-
   if (collapsed) return null;
 
   return (
@@ -32,24 +29,9 @@ export function TrainingOutlineRail({
           <Link to={`/training/courses/${courseId}/play`} className="line-clamp-1 text-[13px] font-semibold text-primary hover:underline" title={data.course.title}>
             {data.course.title}
           </Link>
-          <div className="flex shrink-0 items-center gap-0.5">
-            {hubSidebar ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 px-0"
-                aria-label={hubSidebar.pinned ? "Unpin Hub sidebar" : "Pin Hub sidebar"}
-                title={hubSidebar.pinned ? "Unpin Hub sidebar" : "Pin Hub sidebar (or press [)"}
-                onClick={() => hubSidebar.togglePinned()}
-              >
-                {hubSidebar.pinned ? <Pin className="size-3.5" /> : <PinOff className="size-3.5" />}
-              </Button>
-            ) : null}
-            <Button type="button" variant="ghost" size="sm" className="h-7 w-7 px-0" onClick={onToggleCollapse} aria-label="Collapse outline">
-              <PanelLeftClose className="size-3.5" />
-            </Button>
-          </div>
+          <Button type="button" variant="ghost" size="sm" className="h-7 w-7 shrink-0 px-0" onClick={onToggleCollapse} aria-label="Collapse outline">
+            <PanelLeftClose className="size-3.5" />
+          </Button>
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[13px] text-muted-foreground">
@@ -89,7 +71,7 @@ export function TrainingOutlineRail({
                 return (
                   <div key={sec.id} className="mt-4 pl-3">
                     <p className="px-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{sec.title}</p>
-                    <ul className="space-y-0.5">
+                    <ul className="flex flex-col gap-0.5">
                       {sec.lessons.map((les) => {
                         const st = data.lessonStates[les.id];
                         const href = `/training/courses/${courseId}/lessons/${les.id}`;
@@ -100,7 +82,7 @@ export function TrainingOutlineRail({
                               to={st?.locked ? "#" : href}
                               onClick={(e) => st?.locked && e.preventDefault()}
                               className={cn(
-                                "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[14px] leading-5 transition-colors duration-150",
+                                "flex min-h-8 w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-5 transition-colors duration-150",
                                 active && "bg-primary/10 font-medium text-primary",
                                 !active && !st?.locked && "hover:bg-muted/60",
                                 st?.locked && "text-muted-foreground opacity-80",
@@ -108,7 +90,7 @@ export function TrainingOutlineRail({
                               title={st?.locked ? "Complete the previous lesson to unlock" : les.title}
                             >
                               <LessonStatusIcon completed={st?.completed} locked={st?.locked} active={active} />
-                              <span className="line-clamp-2 min-w-0 flex-1">{les.title}</span>
+                              <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-5">{les.title}</span>
                             </Link>
                           </li>
                         );
@@ -172,10 +154,10 @@ function ModuleStepDot({ index, locked }: { index: number; locked?: boolean }) {
 }
 
 function LessonStatusIcon({ completed, locked, active }: { completed?: boolean; locked?: boolean; active?: boolean }) {
-  if (locked) return <Lock className="size-4 shrink-0 text-muted-foreground" />;
-  if (completed) return <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />;
-  if (active) return <Circle className="size-3.5 shrink-0 fill-primary text-primary" />;
-  return <Circle className="size-3.5 shrink-0 text-muted-foreground/45" />;
+  if (locked) return <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />;
+  if (completed) return <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />;
+  if (active) return <Circle className="mt-1 size-3.5 shrink-0 fill-primary text-primary" />;
+  return <Circle className="mt-1 size-3.5 shrink-0 text-muted-foreground/45" />;
 }
 
 function QuizRow({
@@ -202,15 +184,15 @@ function QuizRow({
       onClick={(e) => locked && e.preventDefault()}
       title={locked ? "Complete the previous lesson to unlock" : label}
       className={cn(
-        "flex h-8 items-center gap-2 rounded-md px-2 text-[14px] leading-5",
+        "flex min-h-8 items-start gap-2 rounded-md px-2 py-1.5 text-[14px] leading-5",
         active && "bg-primary/10 text-primary",
         !locked && !active && "hover:bg-muted/60",
         locked && "opacity-50",
         className,
       )}
     >
-      <ClipboardList className="size-4 shrink-0 opacity-80" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <ClipboardList className="mt-0.5 size-4 shrink-0 opacity-80" />
+      <span className="line-clamp-2 min-w-0 flex-1">{label}</span>
       {score != null ? <span className="shrink-0 text-xs font-semibold tabular-nums">{score}%</span> : null}
     </Link>
   );

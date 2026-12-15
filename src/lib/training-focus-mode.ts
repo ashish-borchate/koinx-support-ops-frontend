@@ -1,4 +1,5 @@
 const PIN_KEY = "training-hub-sidebar-pinned";
+const LEGACY_PIN_KEYS = ["training-hub-sidebar-pinned", "training-hub-sidebar-open", "training-focus-sidebar"];
 
 /** Hub dock-style sidebar: hidden on all Training routes. */
 export function isTrainingFocusPath(pathname: string) {
@@ -10,17 +11,25 @@ export function isTrainingCourseFocusPath(pathname: string, _search = "") {
   return isTrainingFocusPath(pathname);
 }
 
-export function readTrainingHubSidebarPinned(): boolean {
+/** Clear older focus-mode preference keys; training hub sidebar is hover-only (always unpinned). */
+export function clearLegacyTrainingHubSidebarStorage() {
   try {
-    return localStorage.getItem(PIN_KEY) === "1";
+    for (const key of LEGACY_PIN_KEYS) {
+      localStorage.removeItem(key);
+    }
+    localStorage.removeItem(PIN_KEY);
   } catch {
-    return false;
+    /* ignore */
   }
 }
 
-export function writeTrainingHubSidebarPinned(pinned: boolean) {
+export function readTrainingHubSidebarPinned(): boolean {
+  return false;
+}
+
+export function writeTrainingHubSidebarPinned(_pinned: boolean) {
   try {
-    localStorage.setItem(PIN_KEY, pinned ? "1" : "0");
+    localStorage.removeItem(PIN_KEY);
   } catch {
     /* ignore */
   }

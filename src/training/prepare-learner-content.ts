@@ -1,6 +1,7 @@
 import type { PartialBlock } from "@blocknote/core";
 import type { TrainingSchema } from "./schema";
 import { stripEmptyBlocks } from "@/lib/training-content-utils";
+import { parseTrainingVideoInput } from "./video-embed";
 
 type TrainingBlock = PartialBlock<
   TrainingSchema["blockSchema"],
@@ -18,6 +19,47 @@ function blockText(block: TrainingBlock): string {
       return "";
     })
     .join("");
+}
+
+function youtubeUrlFromParagraph(block: TrainingBlock): string | null {
+  if (block.type !== "paragraph" || !Array.isArray(block.content)) return null;
+  const parts = block.content;
+  if (parts.length === 1) {
+    const p = parts[0];
+    if (p && typeof p === "object" && "type" in p) {
+      const t = (p as { type: string }).type;
+      if (t === "link" && "href" in p) {
+        const href = String((p as { href?: string }).href || "");
+        if (parseTrainingVideoInput(href)) return href;
+      }
+    }
+  }
+  const text = blockText(block).trim();
+  if (text && parseTrainingVideoInput(text)) return text;
+  return null;
+}
+
+function embedYoutubeParagraphs(blocks: TrainingBlock[]): TrainingBlock[] {
+  return blocks.map((b) => {
+    const children = b.children as TrainingBlock[] | undefined;
+    if (children?.length) {
+      return { ...b, children: embedYoutubeParagraphs(children) };
+    }
+    const url = youtubeUrlFromParagraph(b);
+    if (!url) return b;
+    const parsed = parseTrainingVideoInput(url);
+    if (!parsed) return b;
+    return {
+      id: b.id,
+      type: "trainingVideo",
+      props: {
+        inputUrl: url,
+        embedUrl: parsed.embedUrl,
+        startSeconds: 0,
+        caption: "",
+      },
+    } as TrainingBlock;
+  });
 }
 
 function isSummaryDuplicate(block: TrainingBlock, summary60s: string): boolean {
@@ -48,5 +90,7 @@ export function prepareLearnerContent(raw: unknown, summary60s: string, showEdit
     }
     return true;
   });
-  return stripEmptyBlocks(filtered) as TrainingBlock[];
+  const stripped = stripEmptyBlocks(filtered) as TrainingBlock[];
+  if (showEditorWarnings) return stripped;
+  return embedYoutubeParagraphs(stripped);
 }

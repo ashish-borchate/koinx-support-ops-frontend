@@ -75,6 +75,17 @@
   display: none !important;
 }
 
+.training-learner-read .resize-handle,
+.training-learner-read [class*="resize-handle"],
+.training-learner-read .bn-resize-handle {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.training-learner-read .bn-visual-media-wrapper .resize-handle {
+  display: none !important;
+}
+
 /* Toggle / accordion cards (BlockNote toggleListItem) */
 .training-learner-read .bn-block-outer:has(> .bn-block > .bn-toggle-frame) {
   margin-bottom: 8px;
@@ -88,40 +99,55 @@
   border: 1px solid hsl(var(--border));
   border-radius: 12px;
   overflow: hidden;
-  background: hsl(var(--muted) / 0.35);
-  padding-right: 4px;
-}
-
-.training-learner-read .bn-toggle-frame:has(> .bn-toggle-button[aria-expanded="true"]) {
   background: #ffffff;
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-button {
   order: 2;
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 48px;
-  width: 40px;
+  width: 44px;
   flex-shrink: 0;
   padding: 0;
   border: none;
-  background: transparent;
+  background: hsl(var(--muted) / 0.3);
   cursor: pointer;
   color: hsl(var(--muted-foreground));
 }
 
-.training-learner-read .bn-toggle-frame > .bn-toggle-button[aria-expanded="true"] svg {
-  transform: rotate(180deg);
+.training-learner-read .bn-toggle-frame > .bn-toggle-button svg {
+  display: none !important;
+}
+
+.training-learner-read .bn-toggle-frame > .bn-toggle-button::after {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid hsl(var(--muted-foreground));
+  border-bottom: 2px solid hsl(var(--muted-foreground));
+  transform: rotate(45deg);
+  transition: transform 200ms ease-out;
+}
+
+.training-learner-read .bn-toggle-frame > .bn-toggle-button[aria-expanded="true"]::after {
+  transform: rotate(-135deg);
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-content,
 .training-learner-read .bn-toggle-frame > .bn-block-content[data-content-type="toggleListItem"] {
   order: 1;
-  flex: 1 1 calc(100% - 48px);
+  flex: 1 1 calc(100% - 44px);
   min-height: 48px;
-  padding: 12px 0 12px 16px !important;
+  padding: 14px 12px 14px 16px !important;
   font-weight: 600;
   font-size: 16px;
   max-width: none !important;
+  background: hsl(var(--muted) / 0.3);
+  align-items: center;
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-group {
@@ -129,8 +155,17 @@
   flex: 1 1 100%;
   width: 100%;
   border-top: 1px solid hsl(var(--border));
-  padding: 16px 20px;
+  padding: 16px;
   margin: 0;
+  background: #ffffff;
+}
+
+.training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-group .bn-block-outer {
+  margin-bottom: 8px;
+}
+
+.training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-group .bn-block-outer:first-child {
+  margin-top: 0;
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-group .bn-block-content {
@@ -139,6 +174,10 @@
 
 .training-learner-read .bn-toggle-frame:has(> .bn-toggle-button[aria-expanded="false"]) > .bn-toggle-slot > .bn-block-group {
   display: none;
+}
+
+.training-learner-read .training-embed-frame {
+  margin-top: 0;
 }
 
 .training-editor.training-learner-read {

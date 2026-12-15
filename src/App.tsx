@@ -13,7 +13,7 @@ import { NegativeReviewsRoutes, NrDailyDsatPage } from "@/pages/negative-reviews
 import { canAccessDailyDsat } from "@/lib/dsat-daily-access";
 import { TokenMigrationRoutes } from "@/pages/token-migration";
 import { KnowledgeBaseRoutes } from "@/pages/knowledge-base";
-import { TrainingSandboxPage } from "@/pages/training-sandbox";
+import { TrainingRoutes } from "@/pages/training";
 import { PasswordPage, ProfilePage, ViewAsPage } from "@/pages/account";
 import { LoginPage } from "@/pages/login";
 import { AcceptInvitePage } from "@/pages/accept-invite";
@@ -284,10 +284,10 @@ export default function App() {
           }
         />
         <Route
-          path="/training/sandbox"
+          path="/training/*"
           element={
-            <Permit any={["training.manage"]}>
-              <TrainingSandboxPage />
+            <Permit any={["training.view"]}>
+              <TrainingRoutes />
             </Permit>
           }
         />

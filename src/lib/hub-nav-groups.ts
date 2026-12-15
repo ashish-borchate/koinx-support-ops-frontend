@@ -1,5 +1,14 @@
 import type { LucideIcon } from "lucide-react";
-import { BarChart3, BookMarked, BookOpen, ClipboardCheck, LayoutDashboard, Target, Users } from "lucide-react";
+import {
+  BarChart3,
+  BookMarked,
+  BookOpen,
+  ClipboardCheck,
+  GraduationCap,
+  LayoutDashboard,
+  Target,
+  Users,
+} from "lucide-react";
 import { moduleHomePath } from "@/lib/module-nav";
 
 export type HubNavBadge = "dsat" | "reportedIssues";
@@ -188,6 +197,29 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         any: ["feature_impact.view", "guides.manage"],
         resolveTo: () => "/feature-impacts",
         matchesPath: (pathname) => pathUnder(pathname, "/feature-impacts"),
+      },
+    ],
+  },
+  {
+    id: "training",
+    label: "Training",
+    icon: GraduationCap,
+    tabs: [
+      {
+        id: "training-courses",
+        label: "Courses",
+        any: ["training.view"],
+        resolveTo: () => "/training",
+        matchesPath: (pathname) =>
+          pathname === "/training" ||
+          (pathname.startsWith("/training/") && !pathname.startsWith("/training/sandbox")),
+      },
+      {
+        id: "training-sandbox",
+        label: "Sandbox",
+        any: ["training.manage"],
+        resolveTo: () => "/training/sandbox",
+        matchesPath: (pathname) => pathUnder(pathname, "/training/sandbox"),
       },
     ],
   },

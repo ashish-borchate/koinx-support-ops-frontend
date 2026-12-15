@@ -42,6 +42,11 @@ export function sectionPlainSummary(section: ScorecardSection): string {
     case "dsat_coaching": {
       const dsatOn = d.dsatOnTimeCount as number | undefined;
       const dsatEl = d.dsatEligibleCount as number | undefined;
+      const fuPct = d.dsatFollowUpOnTimePct as number | null | undefined;
+      const fuDone = d.dsatFollowUpCompletedCount as number | undefined;
+      if (fuPct != null && fuDone != null && fuDone > 0) {
+        return `Customer follow-up on time ${fuPct}% (${fuDone} completed)`;
+      }
       if (dsatEl != null && dsatEl > 0 && dsatOn != null) {
         return `DSATs on time ${dsatOn} of ${dsatEl}`;
       }

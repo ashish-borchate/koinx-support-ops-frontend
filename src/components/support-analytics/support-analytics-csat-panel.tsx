@@ -1,5 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/auth";
+import { DsatFollowUpSection } from "@/components/support-analytics/dsat-follow-up-section";
+import { PerformanceExcludedChip } from "@/components/support-analytics/csat-excluded-chip";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { isSupportTeamAgentName } from "@/components/support-analytics/support-agent-roster";
 import { addDays, lastCompletedWeekStart } from "@/lib/format";
@@ -116,6 +119,8 @@ function formatIstShort(iso: string | null) {
 }
 
 export function SupportAnalyticsCsatPanel() {
+  const { effective } = useAuth();
+  const canManageFollowUp = effective?.roleKey === "admin" || effective?.roleKey === "supervisor";
   const [preset, setPreset] = useState<CsatPreset>("this_month");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -407,18 +412,20 @@ export function SupportAnalyticsCsatPanel() {
                 </div>
               </div>
 
-              <div>
-                <SectionHeader title="Agent CSAT" />
-                <label className="mb-2 flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    className="size-3.5 rounded border"
-                    checked={showOtherAgents}
-                    onChange={(e) => setShowOtherAgents(e.target.checked)}
-                  />
-                  Show others
-                </label>
-              </div>
+              <SectionHeader
+                title="Agent CSAT"
+                action={
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      className="size-3.5 rounded border"
+                      checked={showOtherAgents}
+                      onChange={(e) => setShowOtherAgents(e.target.checked)}
+                    />
+                    Show others
+                  </label>
+                }
+              />
 
               {visibleAgents.length > 0 ? (
                 <CsatAgentsTable agents={visibleAgents} onDrill={(filter) => setDrill(filter)} />
@@ -428,6 +435,12 @@ export function SupportAnalyticsCsatPanel() {
                   responder mapped via Support Analytics agents; live-synced tickets can also supply agent mapping.
                 </p>
               )}
+
+              <DsatFollowUpSection
+                analysisQs={analysisQs}
+                queryKeyPrefix={["support-analytics", "csat"]}
+                canManage={canManageFollowUp}
+              />
 
             </>
           ) : null}
@@ -544,16 +557,20 @@ function CsatPresetBar(props: {
 
 function AgentSentimentBar({ positive, neutral, negative }: { positive: number; neutral: number; negative: number }) {
   const total = positive + neutral + negative;
-  if (total <= 0) return <span className="text-xs text-muted-foreground">—</span>;
+  if (total <= 0) return <span className="text-xs text-muted-foreground">No ratings</span>;
   return (
-    <div className="flex min-w-[5rem] items-center gap-2">
-      <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-muted/40">
-        {positive > 0 ? <span className="bg-emerald-500" style={{ width: `${(positive / total) * 100}%` }} /> : null}
-        {neutral > 0 ? <span className="bg-amber-500" style={{ width: `${(neutral / total) * 100}%` }} /> : null}
-        {negative > 0 ? <span className="bg-destructive" style={{ width: `${(negative / total) * 100}%` }} /> : null}
+    <div className="flex w-full max-w-[14rem] items-center gap-2">
+      <div className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted/40">
+        {positive > 0 ? <span className="inline-block h-full bg-emerald-500" style={{ width: `${(positive / total) * 100}%` }} /> : null}
+        {neutral > 0 ? <span className="inline-block h-full bg-amber-500" style={{ width: `${(neutral / total) * 100}%` }} /> : null}
+        {negative > 0 ? <span className="inline-block h-full bg-destructive" style={{ width: `${(negative / total) * 100}%` }} /> : null}
       </div>
-      <span className="text-[10px] tabular-nums text-muted-foreground">
-        {positive}/{neutral}/{negative}
+      <span className="text-[10px] tabular-nums">
+        <span className="text-emerald-700 dark:text-emerald-400">{positive}</span>
+        <span className="text-muted-foreground"> · </span>
+        <span className="text-amber-700 dark:text-amber-400">{neutral}</span>
+        <span className="text-muted-foreground"> · </span>
+        <span className="text-destructive">{negative}</span>
       </span>
     </div>
   );
@@ -568,13 +585,13 @@ function CsatAgentsTable({
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border/60">
-      <table className="w-full min-w-[640px] text-sm">
-        <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+      <table className="w-full table-fixed min-w-[640px] text-sm">
+        <thead className="sticky top-0 z-[1] border-b bg-muted/50 text-left text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
           <tr>
-            <th className="px-3 py-2">Agent</th>
-            <th className="px-3 py-2 text-right">Total</th>
-            <th className="px-3 py-2">Mix</th>
-            <th className="px-3 py-2 text-right">CSAT %</th>
+            <th className="w-[28%] px-3 py-2.5 text-left">Agent</th>
+            <th className="w-[10%] px-3 py-2.5 text-right">Total</th>
+            <th className="w-[42%] px-3 py-2.5 text-left">Mix</th>
+            <th className="w-[20%] px-3 py-2.5 text-right">CSAT %</th>
           </tr>
         </thead>
         <tbody>
@@ -587,7 +604,7 @@ function CsatAgentsTable({
                   : a.company.csatPercent != null
                     ? `${a.company.csatPercent}%`
                     : "—";
-            const excludedNote =
+            const excludedChip =
               (a.company.excludedCount ?? 0) > 0 ? (
                 <AgentExcludedNote agentName={a.agentName} exclusions={a.performanceExclusions} count={a.company.excludedCount!} />
               ) : null;
@@ -596,12 +613,12 @@ function CsatAgentsTable({
               agentPerformanceEligible: true as const,
             };
             return (
-              <tr key={a.agentId} className="border-t border-border/50">
-                <td className="px-3 py-2">
-                  <div className="flex flex-col gap-0.5">
+              <tr key={a.agentId} className="h-12 border-t border-border/40">
+                <td className="px-3 py-2 align-middle text-left">
+                  <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      className="font-medium text-primary hover:underline"
+                      className="truncate text-left font-medium text-foreground hover:underline"
                       onClick={() =>
                         onDrill({
                           title: `${a.agentName} — performance-eligible`,
@@ -612,10 +629,10 @@ function CsatAgentsTable({
                     >
                       {a.agentName}
                     </button>
-                    {excludedNote}
-                  </div>
+                    {excludedChip}
+                  </span>
                 </td>
-                <td className="px-3 py-2 text-right">
+                <td className="px-3 py-2 text-right align-middle tabular-nums">
                   <CountLink
                     count={a.company.total}
                     onClick={() =>
@@ -627,17 +644,17 @@ function CsatAgentsTable({
                     }
                   />
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 align-middle">
                   <AgentSentimentBar
                     positive={a.company.positive}
                     neutral={a.company.neutral}
                     negative={a.company.negative}
                   />
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">
+                <td className="px-3 py-2 text-right align-middle tabular-nums">
                   <button
                     type="button"
-                    className="hover:underline"
+                    className="text-foreground hover:underline"
                     onClick={() =>
                       onDrill({
                         title: `${a.agentName} — CSAT %`,
@@ -688,7 +705,7 @@ function AgentExcludedNote({
 function CountLink({ count, onClick }: { count: number; onClick: () => void }) {
   if (count <= 0) return <span className="tabular-nums text-muted-foreground">0</span>;
   return (
-    <button type="button" className="tabular-nums text-primary hover:underline" onClick={onClick}>
+    <button type="button" className="tabular-nums text-foreground hover:underline" onClick={onClick}>
       {count}
     </button>
   );
@@ -726,9 +743,7 @@ function CsatResponsesTable({ rows }: { rows: CsatResponseRow[] }) {
                 {row.hasFeedback ? row.feedbackPreview : "—"}
               </td>
               <td className="px-3 py-2">
-                {row.excludedFromAgentPerformance ? (
-                  <PerformanceExcludedChip row={row} />
-                ) : (
+                {row.excludedFromAgentPerformance ? <PerformanceExcludedChip /> : (
                   <span className="text-xs text-muted-foreground">—</span>
                 )}
               </td>
@@ -737,26 +752,5 @@ function CsatResponsesTable({ rows }: { rows: CsatResponseRow[] }) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-function PerformanceExcludedChip({ row }: { row: CsatResponseRow }) {
-  const parts: string[] = [];
-  if (row.exclusionReason) parts.push(row.exclusionReason);
-  if (row.exclusionExcludedByName) parts.push(row.exclusionExcludedByName);
-  if (row.exclusionExcludedAt) {
-    parts.push(
-      new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(
-        new Date(row.exclusionExcludedAt),
-      ),
-    );
-  }
-  return (
-    <span
-      className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
-      title={parts.length ? parts.join(" · ") : "Excluded from performance"}
-    >
-      Excluded
-    </span>
   );
 }

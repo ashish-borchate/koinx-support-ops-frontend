@@ -22,7 +22,9 @@ export function PageHeader({
     <div className={cn("mb-8 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between", className)}>
       <div className="min-w-0 flex-1 max-w-2xl">
         {eyebrow ? (
-          <p className="text-[11px] font-semibold tracking-[0.14em] text-primary/80 uppercase">{eyebrow}</p>
+          <p className="overflow-visible text-[11px] font-semibold leading-normal tracking-[0.12em] text-primary/80 uppercase">
+            {eyebrow}
+          </p>
         ) : null}
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground md:text-[1.65rem]">{title}</h1>
         {description ? (

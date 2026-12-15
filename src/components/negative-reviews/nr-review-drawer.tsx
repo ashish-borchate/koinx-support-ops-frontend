@@ -49,7 +49,18 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
       api<{
         item: ReviewRow;
         activity: { id: string; summary: string; actorName: string; createdAt: string; action?: string }[];
-        csat: { feedbackText: string; primaryScore: number | null } | null;
+        csat: {
+          responseId: string;
+          feedbackText: string;
+          primaryScore: number | null;
+          followUp: {
+            done: boolean;
+            doneLabel: string | null;
+            summary: string | null;
+            slaLabel?: string | null;
+            timingLabel?: "on time" | "late" | null;
+          } | null;
+        } | null;
       }>(`/api/negative-reviews/${id}`),
   });
 
@@ -141,6 +152,23 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
                     <p className="text-xs font-medium text-muted-foreground">Customer feedback</p>
                     <p className="mt-1 whitespace-pre-wrap">{detail.data.csat.feedbackText}</p>
                   </div>
+                ) : null}
+                {detail.data?.csat?.followUp?.done ? (
+                  <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 text-sm">
+                    <p className="text-xs font-medium text-emerald-800 dark:text-emerald-200">Customer follow-up</p>
+                    {detail.data.csat.followUp.doneLabel ? (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {detail.data.csat.followUp.doneLabel}
+                        {detail.data.csat.followUp.timingLabel ? ` · ${detail.data.csat.followUp.timingLabel}` : ""}
+                      </p>
+                    ) : null}
+                    <p className="mt-1 whitespace-pre-wrap text-sm">{detail.data.csat.followUp.summary}</p>
+                  </div>
+                ) : detail.data?.csat?.followUp ? (
+                  <p className="text-xs text-muted-foreground">
+                    Customer follow-up pending
+                    {detail.data.csat.followUp.slaLabel ? ` · ${detail.data.csat.followUp.slaLabel}` : ""}
+                  </p>
                 ) : null}
                 {!item.supervisorReviewPending ? (
                   <dl className="space-y-2 text-sm">

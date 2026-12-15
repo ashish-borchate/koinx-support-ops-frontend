@@ -250,8 +250,8 @@ export function SupportAnalyticsPage() {
   return (
     <div className="space-y-4 p-4 pb-10 sm:p-6">
       <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="min-w-0">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <div className="min-w-0 shrink">
             <PageHeader
               eyebrow="Operations"
               title="Support Analytics"

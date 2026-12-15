@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { SectionHeader, LoadingBlock, ErrorBlock } from "@/components/bits";
+import { LoadingBlock, ErrorBlock } from "@/components/bits";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { calendarDateIst } from "@/lib/ist-date";
 import { addDays } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
+import { Bug, Clock } from "lucide-react";
 import {
   AgentActivityDrillDrawer,
   type ActivityDrillMetric,
@@ -19,42 +21,44 @@ import { statusVisual } from "@/components/support-analytics/presence-attendance
 
 type Breakdown = Record<string, number>;
 
+type AgentRow = {
+  agentFreshdeskId: number;
+  agentName: string;
+  assignedToday: number;
+  openNow: number;
+  publicReplies: number;
+  privateNotes: number;
+  resolvedToday: number;
+  uniqueTicketsTouched: number;
+  lastActivityMinutesAgo: number | null;
+  lastActivityStaleWhileOnline: boolean;
+  onlineMinutesInRange: number;
+  repliesPerHourOnline: number | null;
+  repliesPerHourOnlineVsTeam: "above" | "below" | "same" | null;
+  touchesBySource: Breakdown;
+  touchesByPriority: Breakdown;
+};
+
 type AgentActivityPayload = {
   dateFrom: string;
   dateTo: string;
   groupFilter: string;
   availableGroups: string[];
   goLiveAt: string | null;
-  disclaimer: string;
+  generatedAt: string;
+  lastSuccessfulTicketSyncAt: string | null;
   teamAverages: {
     assignedToday: number;
     openNow: number;
     publicReplies: number;
     privateNotes: number;
     resolvedToday: number;
-    reassignedAway: number;
     uniqueTicketsTouched: number;
     repliesPerHourOnline: number | null;
     touchesBySource: Breakdown;
     touchesByPriority: Breakdown;
   };
-  agents: Array<{
-    agentFreshdeskId: number;
-    agentName: string;
-    assignedToday: number;
-    openNow: number;
-    publicReplies: number;
-    privateNotes: number;
-    resolvedToday: number;
-    reassignedAway: number;
-    uniqueTicketsTouched: number;
-    lastActivityMinutesAgo: number | null;
-    lastActivityStaleWhileOnline: boolean;
-    repliesPerHourOnline: number | null;
-    repliesPerHourOnlineVsTeam: "above" | "below" | "same" | null;
-    touchesBySource: Breakdown;
-    touchesByPriority: Breakdown;
-  }>;
+  agents: AgentRow[];
 };
 
 type WebhookDebugPayload = {
@@ -65,20 +69,39 @@ type WebhookDebugPayload = {
     inferredEvent: string;
     triggeredEvent: string;
     agentEmail: string;
-    parseOk: boolean;
     raw: unknown;
   }>;
 };
 
 type TimelinePayload = {
   agentName: string;
-  dateIst: string;
   repliesByHour: Array<{ hour: number; count: number }>;
   notesByHour: Array<{ hour: number; count: number }>;
   presenceTimeline: PresenceTimelineSegment[];
 };
 
 type DatePreset = "today" | "yesterday" | "last7";
+
+const TOOLBAR_H = "h-9";
+const NUM_W = "w-20 min-w-[5rem] max-w-[5rem]";
+const SOURCE_W = "w-[200px] min-w-[200px]";
+const PRI_W = "w-[140px] min-w-[140px]";
+const ICON_W = "w-10 min-w-[2.5rem]";
+
+const SOURCE_DOT: Record<string, string> = {
+  email: "bg-blue-500",
+  chat: "bg-emerald-500",
+  phone: "bg-violet-500",
+  other: "bg-gray-400",
+};
+
+const PRIORITY_DOT: Record<string, string> = {
+  low: "bg-gray-400",
+  medium: "bg-blue-500",
+  high: "bg-amber-500",
+  urgent: "bg-red-500",
+  unknown: "bg-gray-300",
+};
 
 function presetToRange(preset: DatePreset): { from: string; to: string } {
   const today = calendarDateIst(new Date());
@@ -90,79 +113,135 @@ function presetToRange(preset: DatePreset): { from: string; to: string } {
   return { from: addDays(today, -6), to: today };
 }
 
-function formatGoLive(iso: string | null): string {
-  if (!iso) return "—";
+function formatGoLiveShort(iso: string | null): string {
+  if (!iso) return "go-live date not set";
   try {
     return new Intl.DateTimeFormat("en-IN", {
       timeZone: "Asia/Kolkata",
-      dateStyle: "medium",
-      timeStyle: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
     }).format(new Date(iso));
   } catch {
     return iso;
   }
 }
 
+function formatUpdatedAgo(iso: string | null | undefined, fallbackIso?: string) {
+  const t = iso ? new Date(iso).getTime() : fallbackIso ? new Date(fallbackIso).getTime() : 0;
+  if (!t) return "Updated —";
+  const min = Math.max(0, Math.round((Date.now() - t) / 60_000));
+  if (min < 1) return "Updated just now";
+  if (min < 60) return `Updated ${min}m ago`;
+  const h = Math.floor(min / 60);
+  return `Updated ${h}h ago`;
+}
+
+function agentHasActivity(a: AgentRow) {
+  return (
+    a.uniqueTicketsTouched > 0 ||
+    a.publicReplies > 0 ||
+    a.privateNotes > 0 ||
+    a.assignedToday > 0 ||
+    a.resolvedToday > 0
+  );
+}
+
+function Dash() {
+  return <span className="block w-full text-right text-muted-foreground tabular-nums">—</span>;
+}
+
 function CountBtn({
   value,
   onClick,
-  className,
-  warn,
 }: {
   value: number | null | undefined;
   onClick: () => void;
-  className?: string;
-  warn?: boolean;
 }) {
   const n = value ?? 0;
+  if (n <= 0) return <Dash />;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        "w-full cursor-pointer tabular-nums hover:underline text-right",
-        warn && "text-amber-600",
-        className,
-      )}
+      className="block w-full cursor-pointer text-right tabular-nums hover:underline"
     >
-      {value == null ? "—" : n}
+      {n}
     </button>
   );
 }
 
-function breakdownChips(
-  b: Breakdown,
-  keys: string[],
-  onChip: (metric: ActivityDrillMetric, label: string) => void,
-  metricPrefix: "source" | "priority",
-) {
+function ChipRow({
+  b,
+  keys,
+  dots,
+  max = 2,
+  onChip,
+  metricPrefix,
+}: {
+  b: Breakdown;
+  keys: string[];
+  dots: Record<string, string>;
+  max?: number;
+  onChip: (metric: ActivityDrillMetric, label: string) => void;
+  metricPrefix: "source" | "priority";
+}) {
   const parts = keys.filter((k) => (b[k] ?? 0) > 0);
-  if (!parts.length) return <span className="text-muted-foreground text-xs">—</span>;
+  if (!parts.length) return <span className="text-muted-foreground">—</span>;
+  const show = parts.slice(0, max);
+  const extra = parts.length - show.length;
   return (
-    <div className="flex flex-wrap gap-1 justify-end">
-      {parts.map((k) => (
+    <div className="flex flex-wrap items-center gap-1">
+      {show.map((k) => (
         <button
           key={k}
           type="button"
-          onClick={() =>
-            onChip(`${metricPrefix}_${k}` as ActivityDrillMetric, `${k} ${metricPrefix}`)
-          }
-          className="rounded border border-border px-1.5 py-0.5 text-[10px] tabular-nums hover:bg-muted/60 capitalize"
+          disabled={(b[k] ?? 0) <= 0}
+          onClick={() => onChip(`${metricPrefix}_${k}` as ActivityDrillMetric, k)}
+          className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-1.5 py-0.5 text-[10px] capitalize hover:bg-muted/50 disabled:pointer-events-none"
         >
-          {k}: {b[k]}
+          <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dots[k] || dots.other)} />
+          <span className="truncate">{k}</span>
+          <span className="tabular-nums text-muted-foreground">{b[k]}</span>
         </button>
       ))}
+      {extra > 0 ? <span className="text-[10px] text-muted-foreground">+{extra}</span> : null}
     </div>
   );
 }
 
-function lastActivityLabel(minutes: number | null, stale: boolean) {
-  if (minutes == null) return "—";
+function lastActivityLabel(minutes: number | null) {
+  if (minutes == null) return null;
   if (minutes < 1) return "Just now";
   if (minutes < 60) return `${minutes}m ago`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return stale ? `${h}h ${m}m ago` : `${h}h ${m}m ago`;
+  return `${h}h ${m > 0 ? `${m}m ` : ""}ago`.trim();
+}
+
+function RepliesPerHourCell({ a }: { a: AgentRow }) {
+  if (a.repliesPerHourOnline == null || a.onlineMinutesInRange < 30) return <Dash />;
+  const hours = Math.round((a.onlineMinutesInRange / 60) * 10) / 10;
+  const showArrow =
+    a.publicReplies > 0 &&
+    a.onlineMinutesInRange >= 30 &&
+    a.repliesPerHourOnlineVsTeam &&
+    a.repliesPerHourOnlineVsTeam !== "same";
+  const tip = `${a.publicReplies} replies over ${hours} h online`;
+  return (
+    <span className="block w-full text-right tabular-nums" title={tip}>
+      {a.repliesPerHourOnline}
+      {showArrow && a.repliesPerHourOnlineVsTeam === "above" ? (
+        <span className="text-[10px] text-emerald-600"> ▲</span>
+      ) : null}
+      {showArrow && a.repliesPerHourOnlineVsTeam === "below" ? (
+        <span className="text-[10px] text-muted-foreground"> ▼</span>
+      ) : null}
+    </span>
+  );
 }
 
 function ActivityTimelineChart({ data }: { data: TimelinePayload }) {
@@ -208,7 +287,6 @@ function ActivityTimelineChart({ data }: { data: TimelinePayload }) {
           );
         })}
       </div>
-      <p className="text-xs text-muted-foreground">▲ public reply · ● private note (by hour IST)</p>
     </div>
   );
 }
@@ -271,13 +349,40 @@ export function SupportAnalyticsAgentActivityPanel() {
   const rows = report.data?.agents ?? [];
   const team = report.data?.teamAverages;
   const sourceKeys = ["email", "chat", "phone", "other"];
-  const priorityKeys = ["low", "medium", "high", "urgent", "unknown"];
+  const priorityKeys = ["low", "medium", "high", "urgent"];
+
+  const aboutText = report.data
+    ? `Hub mirror, not an official Freshdesk report. Updated by ~15 min ticket sync + Freshdesk webhooks. Counts start from go-live ${formatGoLiveShort(report.data.goLiveAt)} IST.`
+    : "";
 
   return (
-    <div className="space-y-4">
-      <SectionHeader title="Agent activity" description="Touches and workload for the selected IST range (from go-live)." />
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex rounded-md border border-border p-0.5 text-sm">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-semibold tracking-tight">Agent activity</h2>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="rounded-full border border-border bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/60"
+              >
+                ⓘ About this data
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="max-w-sm text-sm text-muted-foreground" align="start">
+              {aboutText}
+            </PopoverContent>
+          </Popover>
+        </div>
+        {report.data ? (
+          <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
+            {formatUpdatedAgo(report.data.lastSuccessfulTicketSyncAt, report.data.generatedAt)}
+          </span>
+        ) : null}
+      </div>
+
+      <div className={cn("flex flex-wrap items-center gap-2", TOOLBAR_H)}>
+        <div className={cn("flex shrink-0 rounded-md border border-border p-0.5 text-sm", TOOLBAR_H)}>
           {(
             [
               { id: "today" as const, label: "Today" },
@@ -289,7 +394,7 @@ export function SupportAnalyticsAgentActivityPanel() {
               key={p.id}
               type="button"
               className={cn(
-                "rounded px-3 py-1.5",
+                "rounded px-3 text-sm leading-none",
                 preset === p.id ? "bg-primary text-primary-foreground" : "text-muted-foreground",
               )}
               onClick={() => setPreset(p.id)}
@@ -298,24 +403,34 @@ export function SupportAnalyticsAgentActivityPanel() {
             </button>
           ))}
         </div>
-        <label className="flex min-w-[12rem] flex-col gap-1 text-sm">
-          <span className="text-muted-foreground">Group</span>
-          <select
-            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-            value={group}
-            onChange={(e) => setGroup(e.target.value)}
-          >
-            <option value="">All groups</option>
-            {(report.data?.availableGroups ?? []).map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        </label>
+        <select
+          className={cn(
+            "min-w-[11rem] rounded-md border border-input bg-background px-3 text-sm",
+            TOOLBAR_H,
+            !group && "text-muted-foreground",
+          )}
+          value={group}
+          onChange={(e) => setGroup(e.target.value)}
+          aria-label="Filter by group"
+        >
+          <option value="">All groups</option>
+          {(report.data?.availableGroups ?? []).map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+        <div className="flex-1" />
         {canDebug ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setDebugOpen(true)}>
-            Webhook debug
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn("shrink-0", TOOLBAR_H, "w-9")}
+            title="Webhook debug"
+            onClick={() => setDebugOpen(true)}
+          >
+            <Bug className="h-4 w-4" />
           </Button>
         ) : null}
       </div>
@@ -326,185 +441,204 @@ export function SupportAnalyticsAgentActivityPanel() {
       ) : null}
 
       {report.data ? (
-        <>
-          <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm text-muted-foreground">
-            <p className="font-medium text-foreground">Hub mirror, not an official Freshdesk report</p>
-            <p className="mt-1">{report.data.disclaimer}</p>
-            <p className="mt-2 text-xs">
-              Counts from go-live {formatGoLive(report.data.goLiveAt)} (IST) through this range only.
-            </p>
-          </div>
-
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full min-w-[1280px] text-left text-sm table-fixed">
+        <div className="overflow-hidden rounded-lg border border-border">
+          <div className="max-h-[min(70vh,720px)] overflow-auto">
+            <table className="w-full min-w-[1180px] table-fixed border-collapse text-xs">
               <colgroup>
-                <col className="w-[11rem]" />
-                <col className="w-[4.5rem]" />
-                <col className="w-[4.5rem]" />
-                <col className="w-[4.5rem]" />
-                <col className="w-[4.5rem]" />
-                <col className="w-[4.5rem]" />
-                <col className="w-[5rem]" />
-                <col className="w-[6.5rem]" />
-                <col className="w-[5.5rem]" />
-                <col className="w-[10rem]" />
-                <col className="w-[10rem]" />
-                <col className="w-[4.5rem]" />
-                <col className="w-[5rem]" />
+                <col className="min-w-[200px]" />
+                <col className={NUM_W} />
+                <col className={NUM_W} />
+                <col className={NUM_W} />
+                <col className={NUM_W} />
+                <col className={NUM_W} />
+                <col className={NUM_W} />
+                <col className={NUM_W} />
+                <col className={NUM_W} />
+                <col className={SOURCE_W} />
+                <col className={PRI_W} />
+                <col className={ICON_W} />
               </colgroup>
-              <thead className="border-b border-border bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <thead className="sticky top-0 z-10 border-b border-border bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground backdrop-blur-sm">
                 <tr>
-                  <th className="px-2 py-2 font-medium">Agent</th>
-                  <th className="px-2 py-2 font-medium text-right">Assigned</th>
-                  <th className="px-2 py-2 font-medium text-right">Replies</th>
-                  <th className="px-2 py-2 font-medium text-right">Notes</th>
-                  <th className="px-2 py-2 font-medium text-right">Resolved</th>
-                  <th className="px-2 py-2 font-medium text-right">Tickets</th>
-                  <th className="px-2 py-2 font-medium text-right">Open</th>
-                  <th className="px-2 py-2 font-medium text-right">Last</th>
-                  <th className="px-2 py-2 font-medium text-right">Reply/h</th>
-                  <th className="px-2 py-2 font-medium text-right">Source</th>
-                  <th className="px-2 py-2 font-medium text-right">Priority</th>
-                  <th className="px-2 py-2 font-medium text-right"> </th>
+                  <th className="px-3 py-2 text-left font-medium">Agent</th>
+                  <th className="px-2 py-2 text-right font-medium">Tickets</th>
+                  <th className="px-2 py-2 text-right font-medium">Replies</th>
+                  <th className="px-2 py-2 text-right font-medium">Notes</th>
+                  <th className="px-2 py-2 text-right font-medium">Assigned</th>
+                  <th className="px-2 py-2 text-right font-medium">Resolved</th>
+                  <th className="px-2 py-2 text-right font-medium">Open</th>
+                  <th className="px-2 py-2 text-right font-medium">Replies/hr</th>
+                  <th className="px-2 py-2 text-right font-medium">Last active</th>
+                  <th className="px-2 py-2 text-left font-medium">Source</th>
+                  <th className="px-2 py-2 text-left font-medium">Priority</th>
+                  <th className="px-1 py-2" aria-label="Timeline" />
                 </tr>
               </thead>
               <tbody>
-                {team ? (
-                  <tr className="border-b border-border bg-muted/20 text-xs font-medium">
-                    <td className="px-2 py-2">Team avg</td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={team.assignedToday}
-                        onClick={() => openDrill("assigned", "Assigned", null, "Team")}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={team.publicReplies}
-                        onClick={() => openDrill("replies", "Replies", null, "Team")}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn value={team.privateNotes} onClick={() => openDrill("notes", "Notes", null, "Team")} />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={team.resolvedToday}
-                        onClick={() => openDrill("resolved", "Resolved", null, "Team")}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={team.uniqueTicketsTouched}
-                        onClick={() => openDrill("unique_tickets", "Unique tickets", null, "Team")}
-                      />
-                    </td>
-                    <td className="px-2 py-2 text-right text-muted-foreground">—</td>
-                    <td className="px-2 py-2 text-right">—</td>
-                    <td className="px-2 py-2 text-right tabular-nums">{team.repliesPerHourOnline ?? "—"}</td>
-                    <td className="px-2 py-2">
-                      {breakdownChips(team.touchesBySource, sourceKeys, (m, l) => openDrill(m, l, null, "Team"), "source")}
-                    </td>
-                    <td className="px-2 py-2">
-                      {breakdownChips(
-                        team.touchesByPriority,
-                        priorityKeys,
-                        (m, l) => openDrill(m, l, null, "Team"),
-                        "priority",
+                {rows.map((a) => {
+                  const inactive = !agentHasActivity(a);
+                  const lastLabel = lastActivityLabel(a.lastActivityMinutesAgo);
+                  return (
+                    <tr
+                      key={a.agentFreshdeskId}
+                      className={cn(
+                        "border-b border-border/50 hover:bg-muted/20",
+                        inactive && "opacity-60",
                       )}
-                    </td>
-                    <td className="px-2 py-2" />
-                  </tr>
-                ) : null}
-                {rows.map((a) => (
-                  <tr key={a.agentFreshdeskId} className="border-b border-border/60 text-xs hover:bg-muted/10">
-                    <td className="px-2 py-2 truncate font-medium">{a.agentName}</td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={a.assignedToday}
-                        onClick={() => openDrill("assigned", "Assigned", a.agentFreshdeskId, a.agentName)}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={a.publicReplies}
-                        onClick={() => openDrill("replies", "Replies", a.agentFreshdeskId, a.agentName)}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={a.privateNotes}
-                        onClick={() => openDrill("notes", "Notes", a.agentFreshdeskId, a.agentName)}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={a.resolvedToday}
-                        onClick={() => openDrill("resolved", "Resolved", a.agentFreshdeskId, a.agentName)}
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={a.uniqueTicketsTouched}
-                        onClick={() =>
-                          openDrill("unique_tickets", "Unique tickets", a.agentFreshdeskId, a.agentName)
-                        }
-                      />
-                    </td>
-                    <td className="px-2 py-2">
-                      <CountBtn
-                        value={a.openNow}
-                        onClick={() => openDrill("open_now", "Open", a.agentFreshdeskId, a.agentName)}
-                      />
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <span
-                        className={cn(
-                          "tabular-nums",
-                          a.lastActivityStaleWhileOnline && "font-medium text-amber-600",
+                    >
+                      <td className="truncate px-3 py-2 font-medium">{a.agentName}</td>
+                      <td className="px-2 py-2">
+                        <CountBtn
+                          value={a.uniqueTicketsTouched}
+                          onClick={() =>
+                            openDrill("unique_tickets", "Tickets", a.agentFreshdeskId, a.agentName)
+                          }
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <CountBtn
+                          value={a.publicReplies}
+                          onClick={() => openDrill("replies", "Replies", a.agentFreshdeskId, a.agentName)}
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <CountBtn
+                          value={a.privateNotes}
+                          onClick={() => openDrill("notes", "Notes", a.agentFreshdeskId, a.agentName)}
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <CountBtn
+                          value={a.assignedToday}
+                          onClick={() => openDrill("assigned", "Assigned", a.agentFreshdeskId, a.agentName)}
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <CountBtn
+                          value={a.resolvedToday}
+                          onClick={() => openDrill("resolved", "Resolved", a.agentFreshdeskId, a.agentName)}
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <CountBtn
+                          value={a.openNow}
+                          onClick={() => openDrill("open_now", "Open", a.agentFreshdeskId, a.agentName)}
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <RepliesPerHourCell a={a} />
+                      </td>
+                      <td className="px-2 py-2 text-right">
+                        {lastLabel == null ? (
+                          <Dash />
+                        ) : (
+                          <span
+                            className={cn(
+                              "tabular-nums",
+                              a.lastActivityStaleWhileOnline && "font-medium text-amber-600",
+                            )}
+                          >
+                            {lastLabel}
+                          </span>
                         )}
-                      >
-                        {lastActivityLabel(a.lastActivityMinutesAgo, a.lastActivityStaleWhileOnline)}
-                      </span>
+                      </td>
+                      <td className="px-2 py-2 text-left">
+                        <ChipRow
+                          b={a.touchesBySource}
+                          keys={sourceKeys}
+                          dots={SOURCE_DOT}
+                          metricPrefix="source"
+                          onChip={(m, l) => openDrill(m, l, a.agentFreshdeskId, a.agentName)}
+                        />
+                      </td>
+                      <td className="px-2 py-2 text-left">
+                        <ChipRow
+                          b={a.touchesByPriority}
+                          keys={priorityKeys}
+                          dots={PRIORITY_DOT}
+                          metricPrefix="priority"
+                          onChip={(m, l) => openDrill(m, l, a.agentFreshdeskId, a.agentName)}
+                        />
+                      </td>
+                      <td className="px-1 py-2 text-center">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0"
+                          title="Timeline"
+                          onClick={() => setTimelineAgentId(a.agentFreshdeskId)}
+                        >
+                          <Clock className="h-4 w-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              {team ? (
+                <tfoot className="sticky bottom-0 z-10 border-t border-border bg-muted/90 text-muted-foreground backdrop-blur-sm">
+                  <tr>
+                    <td className="px-3 py-2 font-medium">Team average</td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {team.uniqueTicketsTouched > 0 ? (
+                        <button
+                          type="button"
+                          className="hover:underline"
+                          onClick={() => openDrill("unique_tickets", "Tickets", null, "Team")}
+                        >
+                          {team.uniqueTicketsTouched}
+                        </button>
+                      ) : (
+                        <Dash />
+                      )}
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums">
-                      {a.repliesPerHourOnline ?? "—"}
-                      {a.repliesPerHourOnlineVsTeam === "above" ? " ▲" : null}
-                      {a.repliesPerHourOnlineVsTeam === "below" ? " ▼" : null}
+                      {team.publicReplies > 0 ? team.publicReplies : <Dash />}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {team.privateNotes > 0 ? team.privateNotes : <Dash />}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {team.assignedToday > 0 ? team.assignedToday : <Dash />}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {team.resolvedToday > 0 ? team.resolvedToday : <Dash />}
                     </td>
                     <td className="px-2 py-2">
-                      {breakdownChips(
-                        a.touchesBySource,
-                        sourceKeys,
-                        (m, l) => openDrill(m, l, a.agentFreshdeskId, a.agentName),
-                        "source",
-                      )}
+                      <Dash />
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {team.repliesPerHourOnline ?? <Dash />}
                     </td>
                     <td className="px-2 py-2">
-                      {breakdownChips(
-                        a.touchesByPriority,
-                        priorityKeys,
-                        (m, l) => openDrill(m, l, a.agentFreshdeskId, a.agentName),
-                        "priority",
-                      )}
+                      <Dash />
                     </td>
-                    <td className="px-2 py-2 text-right">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        onClick={() => setTimelineAgentId(a.agentFreshdeskId)}
-                      >
-                        Timeline
-                      </Button>
+                    <td className="px-2 py-2">
+                      <ChipRow
+                        b={team.touchesBySource}
+                        keys={sourceKeys}
+                        dots={SOURCE_DOT}
+                        metricPrefix="source"
+                        onChip={(m, l) => openDrill(m, l, null, "Team")}
+                      />
                     </td>
+                    <td className="px-2 py-2">
+                      <ChipRow
+                        b={team.touchesByPriority}
+                        keys={priorityKeys}
+                        dots={PRIORITY_DOT}
+                        metricPrefix="priority"
+                        onChip={(m, l) => openDrill(m, l, null, "Team")}
+                      />
+                    </td>
+                    <td className="px-1 py-2" />
                   </tr>
-                ))}
-              </tbody>
+                </tfoot>
+              ) : null}
             </table>
           </div>
-        </>
+        </div>
       ) : null}
 
       <AgentActivityDrillDrawer
@@ -526,7 +660,6 @@ export function SupportAnalyticsAgentActivityPanel() {
                   <span>{new Date(e.receivedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</span>
                   <span>q:{e.queryEvent || "—"}</span>
                   <span>→ {e.inferredEvent || "—"}</span>
-                  <span>tr:{e.triggeredEvent || "—"}</span>
                   <span>{e.agentEmail || "no email"}</span>
                 </div>
                 <pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/40 p-2 text-[10px]">

@@ -70,6 +70,8 @@ export function DsatFollowUpModal({
     onSuccess: () => {
       toast.success("Follow-up saved");
       void qc.invalidateQueries({ queryKey: analysisQueryKey });
+      void qc.invalidateQueries({ queryKey: ["nr-list"] });
+      void qc.invalidateQueries({ queryKey: ["nr-detail"] });
       onOpenChange(false);
     },
     onError: (err: Error) => toast.error(err.message),

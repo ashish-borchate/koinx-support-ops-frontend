@@ -1,7 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@/lib/auth";
-import { DsatFollowUpSection } from "@/components/support-analytics/dsat-follow-up-section";
 import { PerformanceExcludedChip } from "@/components/support-analytics/csat-excluded-chip";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { isSupportTeamAgentName } from "@/components/support-analytics/support-agent-roster";
@@ -119,8 +117,6 @@ function formatIstShort(iso: string | null) {
 }
 
 export function SupportAnalyticsCsatPanel() {
-  const { effective } = useAuth();
-  const canManageFollowUp = effective?.roleKey === "admin" || effective?.roleKey === "supervisor";
   const [preset, setPreset] = useState<CsatPreset>("this_month");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -436,11 +432,6 @@ export function SupportAnalyticsCsatPanel() {
                 </p>
               )}
 
-              <DsatFollowUpSection
-                analysisQs={analysisQs}
-                queryKeyPrefix={["support-analytics", "csat"]}
-                canManage={canManageFollowUp}
-              />
 
             </>
           ) : null}

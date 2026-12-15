@@ -25,6 +25,23 @@ export type ReviewRow = {
   needsRootCause?: boolean;
   customerFeedbackPreview?: string | null;
   csatClassification?: string | null;
+  csatResponseId?: string | null;
+  csatPrimaryScore?: number | null;
+  reviewStatus?: "pending_review" | "reviewed" | "follow_up_done";
+  reviewStatusLabel?: string;
+  followUp?: {
+    done: boolean;
+    summary: string | null;
+    outcome: "resolved" | "still_unhappy" | "no_response" | null;
+    doneByName: string | null;
+    doneAt: string | null;
+    onTime: boolean | null;
+    slaLabel: string | null;
+    slaTone: "muted" | "amber" | "red" | null;
+    doneLabel: string | null;
+    timingLabel?: "on time" | "late" | null;
+  } | null;
+  canManageFollowUp?: boolean;
   actions?: { edit: boolean; delete?: boolean; markCoachingDone: boolean; acknowledge: boolean };
 };
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,7 @@ import { ActivityTimeline, Empty, ErrorBlock, LoadingBlock } from "@/components/
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
-import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
+import { DsatFollowUpModal, type CsatFollowUpView } from "@/components/support-analytics/dsat-follow-up-modal";
 import { cn } from "@/lib/utils";
 import { formatNrDisplayDate } from "@/components/negative-reviews/format-display";
 import {
@@ -33,14 +34,16 @@ import type { ReviewRow } from "./types";
 type Props = {
   id: string | null;
   mode: "view" | "review";
+  canManageFollowUp?: boolean;
   onClose: () => void;
   onModeChange: (mode: "view" | "review") => void;
 };
 
-export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
+export function NrReviewDrawer({ id, mode, canManageFollowUp = false, onClose, onModeChange }: Props) {
   const { canMutate, readOnly } = useAuth();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteReason, setDeleteReason] = useState("");
+  const [followUpOpen, setFollowUpOpen] = useState(false);
   const client = useQueryClient();
   const detail = useQuery({
     queryKey: ["nr-detail", id],
@@ -53,13 +56,13 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
           responseId: string;
           feedbackText: string;
           primaryScore: number | null;
-          followUp: {
-            done: boolean;
-            doneLabel: string | null;
-            summary: string | null;
+          classification?: string | null;
+          canManageFollowUp?: boolean;
+          followUp: (CsatFollowUpView & {
             slaLabel?: string | null;
-            timingLabel?: "on time" | "late" | null;
-          } | null;
+            slaTone?: "muted" | "amber" | "red" | null;
+            outcome?: string | null;
+          }) | null;
         } | null;
       }>(`/api/negative-reviews/${id}`),
   });
@@ -106,7 +109,7 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
     <Sheet open={Boolean(id)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="right"
-        className={cn(HUB_DRAWER_CLASS, "flex w-[min(100vw,60vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[60vw]")}
+        className="flex w-[min(100vw,720px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px]"
       >
         {detail.isLoading ? (
           <DrawerPane className="p-8">
@@ -124,63 +127,103 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
           <ReviewFormPane item={item} csat={detail.data?.csat} onDone={() => onModeChange("view")} onCancel={onClose} />
         ) : (
           <>
-            <SheetHeader className="shrink-0 space-y-1 border-b px-5 py-4 text-left">
-              <SheetTitle className="text-lg">
-                Ticket <FreshdeskTicketLink ticketRef={item.ticketNumber} />
-              </SheetTitle>
-              <p className="text-sm text-muted-foreground">
-                Added {formatNrDisplayDate(item.addedDateIst)} · {item.agentName}
-                {item.supervisorReviewSla ? ` · ${item.supervisorReviewSla.label}` : ""}
-              </p>
-              {item.performanceExcluded ? (
-                <p className="text-xs text-muted-foreground" title={item.performanceExcludedReason ?? undefined}>
-                  <span className="rounded-full bg-muted px-2 py-0.5 font-medium">Excluded</span>
-                  {item.performanceExcludedReason ? ` · ${item.performanceExcludedReason}` : null}
-                </p>
-              ) : null}
-            </SheetHeader>
-            <div className="grid flex-1 gap-6 overflow-y-auto px-5 py-4 lg:grid-cols-2">
-              <section className="space-y-4">
-                <h3 className="text-sm font-semibold">Ticket details</h3>
-                <dl className="space-y-2 text-sm">
-                  <Row label="Ticket date" value={formatNrDisplayDate(item.ticketDate)} />
-                  <Row label="Added date" value={formatNrDisplayDate(item.addedDateIst)} />
-                  <Row label="Agent" value={item.agentName} />
-                </dl>
+            <DrawerViewHeader item={item} csat={detail.data?.csat} />
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto px-5 py-4 md:grid-cols-[minmax(0,1fr)_11rem]">
+              <div className="min-w-0 space-y-4">
+                <DetailGrid
+                  pairs={[
+                    { label: "Ticket date", value: formatNrDisplayDate(item.ticketDate) },
+                    { label: "Added", value: formatNrDisplayDate(item.addedDateIst) },
+                    { label: "Reviewed on", value: formatNrDisplayDate(item.reviewDate) || "—" },
+                    { label: "Agent", value: item.agentName },
+                  ]}
+                />
                 {detail.data?.csat?.feedbackText ? (
-                  <div className="rounded-lg border bg-muted/20 p-3 text-sm">
-                    <p className="text-xs font-medium text-muted-foreground">Customer feedback</p>
-                    <p className="mt-1 whitespace-pre-wrap">{detail.data.csat.feedbackText}</p>
-                  </div>
-                ) : null}
-                {detail.data?.csat?.followUp?.done ? (
-                  <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 text-sm">
-                    <p className="text-xs font-medium text-emerald-800 dark:text-emerald-200">Customer follow-up</p>
-                    {detail.data.csat.followUp.doneLabel ? (
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {detail.data.csat.followUp.doneLabel}
-                        {detail.data.csat.followUp.timingLabel ? ` · ${detail.data.csat.followUp.timingLabel}` : ""}
-                      </p>
-                    ) : null}
-                    <p className="mt-1 whitespace-pre-wrap text-sm">{detail.data.csat.followUp.summary}</p>
-                  </div>
-                ) : detail.data?.csat?.followUp ? (
-                  <p className="text-xs text-muted-foreground">
-                    Customer follow-up pending
-                    {detail.data.csat.followUp.slaLabel ? ` · ${detail.data.csat.followUp.slaLabel}` : ""}
-                  </p>
+                  <section className="space-y-2">
+                    <h3 className="text-sm font-semibold">Customer feedback</h3>
+                    <blockquote className="border-l-2 border-muted-foreground/30 pl-3 text-sm leading-relaxed text-foreground">
+                      <p className="whitespace-pre-wrap">{detail.data.csat.feedbackText}</p>
+                    </blockquote>
+                  </section>
                 ) : null}
                 {!item.supervisorReviewPending ? (
-                  <dl className="space-y-2 text-sm">
-                    <Row label="Root cause" value={item.rootCause ?? "—"} />
-                    <Row label="Soft skills" value={item.softSkillsMissing ? "Yes" : "No"} />
-                    <Row label="Coaching" value={item.coachingStatus ?? "—"} />
-                  </dl>
+                  <section className="space-y-2">
+                    <h3 className="text-sm font-semibold">Review summary</h3>
+                    {item.summaryOfIssue && item.summaryOfIssue !== AUTO_FETCH_SUMMARY_PLACEHOLDER ? (
+                      <p className="whitespace-pre-wrap text-sm leading-relaxed">{item.summaryOfIssue}</p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No review summary recorded.</p>
+                    )}
+                    <DetailGrid
+                      pairs={[
+                        { label: "Root cause", value: item.rootCause ?? "—" },
+                        ...(item.performanceExcluded && item.performanceExcludedReason
+                          ? [{ label: "Exclude reason", value: item.performanceExcludedReason }]
+                          : []),
+                        {
+                          label: "Soft skills",
+                          value:
+                            item.softSkillsMissing == null
+                              ? "—"
+                              : item.softSkillsMissing
+                                ? `Yes (${item.softSkillsCategories.join(", ") || "—"})`
+                                : "No",
+                        },
+                        {
+                          label: "Coaching",
+                          value:
+                            item.coachingNeeded == null
+                              ? "—"
+                              : item.coachingNeeded
+                                ? item.coachingStatus ?? "Needed"
+                                : "Not required",
+                        },
+                      ]}
+                    />
+                    {item.coachingNotes ? (
+                      <p className="rounded-md border bg-muted/20 p-2 text-xs leading-relaxed whitespace-pre-wrap">
+                        {item.coachingNotes}
+                      </p>
+                    ) : null}
+                  </section>
                 ) : null}
-              </section>
-              <section>
+                {detail.data?.csat?.followUp ? (
+                  <section className="space-y-2">
+                    <h3 className="text-sm font-semibold">Follow-up</h3>
+                    {detail.data.csat.followUp.done ? (
+                      <>
+                        <p className="text-xs text-muted-foreground">
+                          {detail.data.csat.followUp.doneLabel}
+                          {detail.data.csat.followUp.timingLabel
+                            ? ` · ${detail.data.csat.followUp.timingLabel}`
+                            : ""}
+                        </p>
+                        {detail.data.csat.followUp.outcome ? (
+                          <p className="text-xs capitalize text-muted-foreground">
+                            Outcome: {String(detail.data.csat.followUp.outcome).replace(/_/g, " ")}
+                          </p>
+                        ) : null}
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed">{detail.data.csat.followUp.summary}</p>
+                      </>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm text-muted-foreground">
+                          Pending
+                          {detail.data.csat.followUp.slaLabel ? ` · ${detail.data.csat.followUp.slaLabel}` : ""}
+                        </p>
+                        {canManageFollowUp && detail.data.csat.canManageFollowUp ? (
+                          <Button type="button" size="sm" variant="secondary" onClick={() => setFollowUpOpen(true)}>
+                            Mark follow-up done
+                          </Button>
+                        ) : null}
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+              </div>
+              <section className="min-w-0 md:border-l md:pl-4">
                 <h3 className="text-sm font-semibold">History</h3>
-                <div className="mt-3 max-h-[50vh] overflow-y-auto">
+                <div className="mt-2 max-h-[min(50vh,28rem)] overflow-y-auto">
                   <ActivityTimeline entries={detail.data?.activity ?? []} />
                 </div>
               </section>
@@ -243,6 +286,16 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
+            {detail.data?.csat?.responseId && detail.data.csat.followUp ? (
+              <DsatFollowUpModal
+                open={followUpOpen}
+                onOpenChange={setFollowUpOpen}
+                ratingId={detail.data.csat.responseId}
+                followUp={detail.data.csat.followUp}
+                canEdit={Boolean(canManageFollowUp && detail.data.csat.canManageFollowUp)}
+                analysisQueryKey={["nr-detail", id]}
+              />
+            ) : null}
           </>
         )}
       </SheetContent>
@@ -250,17 +303,95 @@ export function NrReviewDrawer({ id, mode, onClose, onModeChange }: Props) {
   );
 }
 
-function DrawerPane({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={className}>{children}</div>;
+function DrawerViewHeader({
+  item,
+  csat,
+}: {
+  item: ReviewRow;
+  csat?: {
+    primaryScore: number | null;
+    classification?: string | null;
+  } | null;
+}) {
+  const status = item.reviewStatus ?? (item.supervisorReviewPending ? "pending_review" : "reviewed");
+  const statusLabel =
+    item.reviewStatusLabel ??
+    (status === "pending_review" ? "Pending review" : status === "follow_up_done" ? "Follow-up done" : "Reviewed");
+  const overdue = status === "pending_review" && item.supervisorReviewSla?.tone === "red";
+  const ratingLabel = (() => {
+    const c = csat?.classification;
+    const score = csat?.primaryScore;
+    if (c === "neutral") return score != null ? `Neutral (${score})` : "Neutral";
+    if (c === "negative") return score != null ? `Negative (${score})` : "Negative";
+    return score != null ? `Rating ${score}` : null;
+  })();
+
+  return (
+    <SheetHeader className="shrink-0 space-y-2 border-b px-5 py-4 text-left">
+      <SheetTitle className="text-base font-semibold leading-snug">
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>
+            Ticket <FreshdeskTicketLink ticketRef={item.ticketNumber} />
+          </span>
+          <span className="text-muted-foreground font-normal" aria-hidden>
+            ·
+          </span>
+          <span className="text-sm font-medium text-foreground">{item.agentName}</span>
+          {ratingLabel ? (
+            <>
+              <span className="text-muted-foreground font-normal" aria-hidden>
+                ·
+              </span>
+              <Badge variant="outline" className="text-[10px] font-medium">
+                {ratingLabel}
+              </Badge>
+            </>
+          ) : null}
+          <span className="text-muted-foreground font-normal" aria-hidden>
+            ·
+          </span>
+          <Badge
+            className={cn(
+              "text-[10px] font-medium",
+              overdue && "border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-200",
+              status === "follow_up_done" && "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
+              status === "pending_review" &&
+                !overdue &&
+                "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-100",
+            )}
+            variant={status === "reviewed" ? "secondary" : "default"}
+          >
+            {overdue ? "Overdue" : statusLabel}
+          </Badge>
+          {item.performanceExcluded ? (
+            <Badge variant="outline" className="text-[10px] font-medium text-muted-foreground" title={item.performanceExcludedReason ?? undefined}>
+              Excluded
+            </Badge>
+          ) : null}
+        </span>
+      </SheetTitle>
+      {status === "pending_review" && item.supervisorReviewSla && !overdue ? (
+        <p className="text-xs text-muted-foreground">{item.supervisorReviewSla.label}</p>
+      ) : null}
+    </SheetHeader>
+  );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function DetailGrid({ pairs }: { pairs: { label: string; value: string }[] }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-border/50 py-2">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value}</dd>
-    </div>
+    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-border/60 bg-muted/10 px-3 py-2 text-xs">
+      {pairs.map((p) => (
+        <div key={p.label} className="contents">
+          <dt className="text-muted-foreground">{p.label}</dt>
+          <dd className="text-right font-medium text-foreground">{p.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
+}
+
+function DrawerPane({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={className}>{children}</div>;
 }
 
 function ReviewFormPane({

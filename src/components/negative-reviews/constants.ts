@@ -41,4 +41,33 @@ export const NR_COLORS = {
   processPolicy: "#0d9488",
   needsRootCause: "#94a3b8",
   reviewed: "#64748b",
+  excluded: "#64748b",
 } as const;
+
+export const ROOT_CAUSE_CHIP_STYLE: Record<string, { bg: string; text: string; border: string }> = {
+  "Agent: Knowledge gap": {
+    bg: "rgb(220 38 38 / 0.12)",
+    text: "rgb(153 27 27)",
+    border: "rgb(220 38 38 / 0.35)",
+  },
+  "Agent: Response quality": {
+    bg: "rgb(185 28 28 / 0.12)",
+    text: "rgb(127 29 29)",
+    border: "rgb(185 28 28 / 0.35)",
+  },
+  "Product issue": {
+    bg: "rgb(37 99 235 / 0.12)",
+    text: "rgb(29 78 216)",
+    border: "rgb(37 99 235 / 0.35)",
+  },
+  "Process / policy issue": {
+    bg: "rgb(13 148 136 / 0.12)",
+    text: "rgb(15 118 110)",
+    border: "rgb(13 148 136 / 0.35)",
+  },
+  [ROOT_CAUSE_EXCLUDE_PERFORMANCE]: {
+    bg: "rgb(100 116 139 / 0.15)",
+    text: "rgb(71 85 105)",
+    border: "rgb(100 116 139 / 0.35)",
+  },
+};

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CloudDownload, MoreHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, Circle, CloudDownload, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -28,7 +28,13 @@ import { formatAgentShortName, formatNrDisplayDate } from "@/components/negative
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { AUTO_FETCH_SUMMARY_PLACEHOLDER, ROOT_CAUSE_TRACKER_LABEL, ROOT_CAUSES } from "./constants";
+import { DsatFollowUpModal, type CsatFollowUpView } from "@/components/support-analytics/dsat-follow-up-modal";
+import {
+  AUTO_FETCH_SUMMARY_PLACEHOLDER,
+  ROOT_CAUSE_CHIP_STYLE,
+  ROOT_CAUSE_TRACKER_LABEL,
+  ROOT_CAUSES,
+} from "./constants";
 import { nrDateQuery, useNrLayout } from "./nr-context";
 import { NrReviewDrawer } from "./nr-review-drawer";
 import type { ReviewRow } from "./types";
@@ -45,21 +51,24 @@ type SortKey =
   | "reviewDate";
 
 const COL = {
-  added: 100,
   ticketDate: 100,
-  ticket: 70,
+  ticket: 56,
   agent: 100,
   rootCause: 130,
   coaching: 90,
-  status: 170,
+  status: 168,
+  followUp: 108,
   ack: 60,
   reviewed: 100,
-  action: 120,
+  action: 44,
 } as const;
 
 export function NrTrackerView() {
-  const { canMutate, readOnly } = useAuth();
+  const { canMutate, readOnly, effective } = useAuth();
   const canReviewRecords = canMutate("negative_reviews.manage") && !readOnly;
+  const canManageFollowUp =
+    !readOnly && (effective?.roleKey === "admin" || canMutate("negative_reviews.manage"));
+  const [followUpRow, setFollowUpRow] = useState<ReviewRow | null>(null);
   const { dateFrom, dateTo, dateField } = useNrLayout();
   const [searchParams, setSearchParams] = useSearchParams();
   const [q, setQ] = useState(searchParams.get("q") || "");
@@ -118,7 +127,7 @@ export function NrTrackerView() {
         total: number;
         page: number;
         pageSize: number;
-        summary?: { pending: number; pendingOverdue: number; ackPending: number };
+        summary?: { pending: number; pendingOverdue: number; followUpPending: number; ackPending: number };
       }>(`/api/negative-reviews?${baseQs}`),
   });
 
@@ -169,6 +178,13 @@ export function NrTrackerView() {
         <button
           type="button"
           className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/50"
+          onClick={() => setFilter("status", "follow_up_pending")}
+        >
+          Follow-up pending {summary?.followUpPending ?? "…"}
+        </button>
+        <button
+          type="button"
+          className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-muted/50"
           onClick={() => setFilter("ack", "pending")}
         >
           Ack pending {summary?.ackPending ?? "…"}
@@ -188,9 +204,10 @@ export function NrTrackerView() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All status</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
+            <SelectItem value="pending">Pending review</SelectItem>
             <SelectItem value="reviewed">Reviewed</SelectItem>
-            <SelectItem value="not_required">Not required</SelectItem>
+            <SelectItem value="follow_up_done">Follow-up done</SelectItem>
+            <SelectItem value="follow_up_pending">Follow-up pending</SelectItem>
             <SelectItem value="excluded">Excluded</SelectItem>
           </SelectContent>
         </Select>
@@ -251,10 +268,9 @@ export function NrTrackerView() {
       ) : null}
 
       {list.data && list.data.items.length > 0 ? (
-        <div className="overflow-hidden rounded-xl border bg-card shadow-[var(--shadow-card)]">
+        <div className="max-h-[min(70vh,48rem)] overflow-auto rounded-xl border bg-card shadow-[var(--shadow-card)]">
           <table className="w-full table-fixed text-sm">
             <colgroup>
-              <col style={{ width: COL.added }} />
               <col style={{ width: COL.ticketDate }} />
               <col style={{ width: COL.ticket }} />
               <col style={{ width: COL.agent }} />
@@ -262,13 +278,13 @@ export function NrTrackerView() {
               <col style={{ width: COL.rootCause }} />
               <col style={{ width: COL.coaching }} />
               <col style={{ width: COL.status }} />
+              <col style={{ width: COL.followUp }} />
               <col style={{ width: COL.ack }} />
               <col style={{ width: COL.reviewed }} />
               <col style={{ width: COL.action }} />
             </colgroup>
-            <thead className="border-b bg-muted/30 text-left text-xs font-medium text-muted-foreground">
+            <thead className="sticky top-0 z-[1] border-b bg-muted/50 text-left text-xs font-medium text-muted-foreground backdrop-blur-sm">
               <tr>
-                <SortTh label="Added" active={sort === "addedDate"} dir={sortDir} onClick={() => toggleSort("addedDate")} />
                 <SortTh label="Ticket date" active={sort === "ticketDate"} dir={sortDir} onClick={() => toggleSort("ticketDate")} />
                 <SortTh label="Ticket #" active={sort === "ticketNumber"} dir={sortDir} onClick={() => toggleSort("ticketNumber")} />
                 <SortTh label="Agent" active={sort === "agent"} dir={sortDir} onClick={() => toggleSort("agent")} />
@@ -276,39 +292,30 @@ export function NrTrackerView() {
                 <SortTh label="Root cause" active={sort === "rootCause"} dir={sortDir} onClick={() => toggleSort("rootCause")} />
                 <SortTh label="Coaching" active={sort === "coaching"} dir={sortDir} onClick={() => toggleSort("coaching")} />
                 <th className="px-2 py-2.5 font-medium">Status</th>
+                <th className="px-2 py-2.5 font-medium">Follow-up</th>
                 <SortTh label="Ack" active={sort === "ack"} dir={sortDir} onClick={() => toggleSort("ack")} />
                 <SortTh label="Reviewed on" active={sort === "reviewDate"} dir={sortDir} onClick={() => toggleSort("reviewDate")} />
-                <th className="px-1 py-2.5 pr-2 text-right font-medium">Action</th>
+                <th className="px-1 py-2.5 pr-2 text-right font-medium" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
               {list.data.items.map((row) => (
-                <tr key={row.id} className="h-[52px] border-t hover:bg-muted/30">
-                  <td className="truncate px-2 py-2 align-middle text-xs tabular-nums text-muted-foreground">
-                    {formatNrDisplayDate(row.addedDateIst ?? row.ticketDate)}
-                  </td>
+                <tr
+                  key={row.id}
+                  className="h-14 cursor-pointer border-t hover:bg-muted/30"
+                  onClick={() => openRow(row, "view")}
+                >
                   <td className="truncate px-2 py-2 align-middle text-xs tabular-nums text-muted-foreground">
                     {formatNrDisplayDate(row.ticketDate)}
                   </td>
-                  <td className="px-1 py-2 align-middle text-xs">
-                    <span className="inline-flex max-w-full items-center gap-0.5">
+                  <td className="px-1 py-2 align-middle text-xs whitespace-nowrap">
+                    <span className="inline-flex items-center gap-0.5">
                       {row.autoFetched ? (
                         <span title="Auto-fetched from Freshdesk">
                           <CloudDownload className="size-3 shrink-0 text-muted-foreground" aria-hidden />
                         </span>
                       ) : null}
-                      {row.csatClassification === "neutral" ? (
-                        <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px] font-medium text-amber-800 dark:text-amber-200">
-                          Neutral
-                        </Badge>
-                      ) : row.csatClassification === "negative" ? (
-                        <Badge variant="outline" className="shrink-0 px-1 py-0 text-[9px] font-medium text-destructive">
-                          Negative
-                        </Badge>
-                      ) : null}
-                      <span className="truncate">
-                        <FreshdeskTicketLink ticketRef={row.ticketNumber} />
-                      </span>
+                      <FreshdeskTicketLink ticketRef={row.ticketNumber} className="text-xs" />
                     </span>
                   </td>
                   <td className="truncate px-2 py-2 align-middle text-xs">
@@ -328,23 +335,21 @@ export function NrTrackerView() {
                   <td className="px-2 py-2 align-middle">
                     <StatusCell row={row} />
                   </td>
-                  <td className="px-2 py-2 align-middle text-xs whitespace-nowrap">
-                    {row.supervisorReviewPending || row.acknowledgedByAgent == null
-                      ? "—"
-                      : row.acknowledgedByAgent
-                        ? "Yes"
-                        : "No"}
+                  <td className="px-2 py-2 align-middle" onClick={(e) => e.stopPropagation()}>
+                    <FollowUpCell row={row} onOpen={() => setFollowUpRow(row)} />
+                  </td>
+                  <td className="px-2 py-2 align-middle">
+                    <AckCell row={row} />
                   </td>
                   <td className="truncate px-2 py-2 align-middle text-xs text-muted-foreground">
                     {formatNrDisplayDate(row.reviewDate)}
                   </td>
-                  <td className="max-w-[120px] px-1 py-2 pr-2 align-middle">
+                  <td className="px-1 py-2 pr-2 align-middle" onClick={(e) => e.stopPropagation()}>
                     <RowActions
                       row={row}
                       canReview={canReviewRecords}
                       showDelete={Boolean(row.actions?.delete && !readOnly)}
                       onReview={() => openRow(row, "review")}
-                      onView={() => openRow(row, "view")}
                       onDelete={() => {
                         setDeleteTarget(row);
                         setDeleteReason("");
@@ -381,12 +386,24 @@ export function NrTrackerView() {
       <NrReviewDrawer
         id={drawerId}
         mode={drawerMode}
+        canManageFollowUp={canManageFollowUp}
         onClose={() => {
           setDrawerId(null);
           setDrawerMode("view");
         }}
         onModeChange={setDrawerMode}
       />
+
+      {followUpRow?.csatResponseId && followUpRow.followUp ? (
+        <DsatFollowUpModal
+          open={Boolean(followUpRow)}
+          onOpenChange={(o) => !o && setFollowUpRow(null)}
+          ratingId={followUpRow.csatResponseId}
+          followUp={followUpRow.followUp as CsatFollowUpView}
+          canEdit={Boolean(canManageFollowUp && followUpRow.canManageFollowUp)}
+          analysisQueryKey={["nr-list"]}
+        />
+      ) : null}
 
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent>
@@ -427,45 +444,33 @@ function RowActions({
   canReview,
   showDelete,
   onReview,
-  onView,
   onDelete,
 }: {
   row: ReviewRow;
   canReview: boolean;
   showDelete: boolean;
   onReview: () => void;
-  onView: () => void;
   onDelete: () => void;
 }) {
   const pending = Boolean(row.supervisorReviewPending);
+  if (!showDelete && !(pending && canReview)) return null;
   return (
-    <div className="flex items-center justify-end gap-0.5">
-      {pending && canReview ? (
-        <Button type="button" variant="outline" size="sm" className="h-7 w-[4.5rem] shrink-0 px-2 text-xs" onClick={onReview}>
-          Review
-        </Button>
-      ) : (
-        <Button type="button" variant="ghost" size="sm" className="h-7 w-[4.5rem] shrink-0 px-2 text-xs" onClick={onView}>
-          View
-        </Button>
-      )}
-      {showDelete ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label="More actions">
-              <MoreHorizontal className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
-            <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onClick={onDelete}
-            >
+    <div className="flex items-center justify-end">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label="More actions">
+            <MoreHorizontal className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          {pending && canReview ? <DropdownMenuItem onClick={onReview}>Review</DropdownMenuItem> : null}
+          {showDelete ? (
+            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onDelete}>
               Delete rating
             </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
@@ -483,21 +488,16 @@ function isAutoFetchPlaceholderSummary(text: string) {
 }
 
 function SummaryCell({ row }: { row: ReviewRow }) {
-  if (hasEditableSummary(row)) {
-    return (
-      <p className="truncate text-xs text-foreground" title={row.summaryOfIssue || row.summaryPreview}>
-        {row.summaryPreview || row.summaryOfIssue}
-      </p>
-    );
-  }
-  if (row.customerFeedbackPreview) {
-    return (
-      <p className="truncate text-xs text-foreground" title={row.customerFeedbackPreview}>
-        {row.customerFeedbackPreview}
-      </p>
-    );
-  }
-  return <span className="text-xs text-muted-foreground">No summary yet</span>;
+  const full = hasEditableSummary(row)
+    ? row.summaryOfIssue || row.summaryPreview
+    : row.customerFeedbackPreview || "";
+  if (!full) return <span className="text-xs text-muted-foreground">No summary yet</span>;
+  const display = hasEditableSummary(row) ? row.summaryPreview || row.summaryOfIssue : row.customerFeedbackPreview;
+  return (
+    <p className="line-clamp-2 text-xs leading-snug text-foreground" title={full}>
+      {display}
+    </p>
+  );
 }
 
 function RootCauseCell({ row }: { row: ReviewRow }) {
@@ -517,14 +517,74 @@ function RootCauseCell({ row }: { row: ReviewRow }) {
   const mapped = ROOT_CAUSE_TRACKER_LABEL[row.rootCause];
   const short = mapped?.short ?? row.rootCause;
   const full = mapped?.full ?? row.rootCause;
+  const chip = ROOT_CAUSE_CHIP_STYLE[row.rootCause];
   return (
     <Badge
-      variant="secondary"
+      variant="outline"
       className="max-w-full truncate px-1.5 py-0 text-[10px] font-medium"
+      style={
+        chip
+          ? { backgroundColor: chip.bg, color: chip.text, borderColor: chip.border }
+          : undefined
+      }
       title={full}
     >
       {short}
     </Badge>
+  );
+}
+
+function AckCell({ row }: { row: ReviewRow }) {
+  if (row.supervisorReviewPending) return <span className="text-xs text-muted-foreground">—</span>;
+  if (row.coachingNeeded !== true) return <span className="text-xs text-muted-foreground">—</span>;
+  if (row.acknowledgedByAgent) {
+    return (
+      <Badge className="border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-medium text-emerald-800 dark:text-emerald-200">
+        Yes
+      </Badge>
+    );
+  }
+  return (
+    <Badge className="border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-900 dark:text-amber-100">
+      Pending
+    </Badge>
+  );
+}
+
+function FollowUpCell({ row, onOpen }: { row: ReviewRow; onOpen: () => void }) {
+  if (!row.followUp) return <span className="text-xs text-muted-foreground">—</span>;
+  const fu = row.followUp;
+  return (
+    <button type="button" className="inline-flex max-w-full flex-col items-start gap-0.5 text-left" onClick={onOpen}>
+      {fu.done ? (
+        <>
+          <CheckCircle2 className="size-5 text-emerald-600" aria-hidden />
+          {fu.doneLabel ? (
+            <span className="line-clamp-2 text-[10px] leading-snug text-emerald-800 dark:text-emerald-200">
+              {fu.doneLabel}
+            </span>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <Circle className="size-5 text-muted-foreground" aria-hidden />
+          {fu.slaLabel ? (
+            <span
+              className={cn(
+                "text-[10px] font-medium",
+                fu.slaTone === "red"
+                  ? "text-destructive"
+                  : fu.slaTone === "amber"
+                    ? "text-amber-700 dark:text-amber-300"
+                    : "text-muted-foreground",
+              )}
+            >
+              {fu.slaLabel}
+            </span>
+          ) : null}
+        </>
+      )}
+    </button>
   );
 }
 
@@ -559,48 +619,52 @@ function exclusionTooltip(row: ReviewRow) {
 }
 
 function StatusCell({ row }: { row: ReviewRow }) {
-  if (row.performanceExcluded) {
-    return (
-      <Badge
-        variant="secondary"
-        className="px-1.5 py-0 text-[10px] font-medium"
-        title={exclusionTooltip(row)}
-      >
-        Excluded
-      </Badge>
-    );
-  }
-  if (row.supervisorReviewPending) {
-    const sla = row.supervisorReviewSla;
-    return (
-      <span className="inline-flex max-w-full items-center gap-1 truncate">
-        <Badge className="shrink-0 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-900 dark:text-amber-100">
-          Pending
+  const status = row.reviewStatus ?? (row.supervisorReviewPending ? "pending_review" : "reviewed");
+  const label = row.reviewStatusLabel ?? (status === "pending_review" ? "Pending review" : status === "follow_up_done" ? "Follow-up done" : "Reviewed");
+  const sla = row.supervisorReviewSla;
+  const overdue = status === "pending_review" && sla?.tone === "red";
+
+  const statusBadge = (() => {
+    if (status === "pending_review") {
+      return (
+        <Badge
+          className={cn(
+            "shrink-0 px-1.5 py-0 text-[10px] font-medium",
+            overdue
+              ? "border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-200"
+              : "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-100",
+          )}
+        >
+          {overdue ? "Overdue" : label}
         </Badge>
-        {sla ? (
-          <span
-            className={cn(
-              "truncate text-[10px] font-medium",
-              sla.tone === "red" ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-200",
-            )}
-          >
-            {sla.label}
-          </span>
-        ) : null}
-      </span>
-    );
-  }
-  if (row.coachingNeeded === false) {
+      );
+    }
+    if (status === "follow_up_done") {
+      return (
+        <Badge className="shrink-0 border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-medium text-emerald-800 dark:text-emerald-200">
+          {label}
+        </Badge>
+      );
+    }
     return (
-      <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-medium">
-        Not required
+      <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px] font-medium">
+        {label}
       </Badge>
     );
-  }
+  })();
+
   return (
-    <Badge className="border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0 text-[10px] font-medium text-emerald-800 dark:text-emerald-200">
-      Reviewed
-    </Badge>
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1">
+      {statusBadge}
+      {status === "pending_review" && sla && !overdue ? (
+        <span className="truncate text-[10px] font-medium text-amber-800 dark:text-amber-200">{sla.label}</span>
+      ) : null}
+      {row.performanceExcluded ? (
+        <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] font-medium text-muted-foreground" title={exclusionTooltip(row)}>
+          Excluded
+        </Badge>
+      ) : null}
+    </span>
   );
 }
 

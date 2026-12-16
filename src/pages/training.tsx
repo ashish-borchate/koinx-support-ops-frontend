@@ -7,7 +7,8 @@ import { TrainingCoursePlayerPage } from "@/pages/training-course-player";
 import { TrainingLessonViewPage } from "@/pages/training-lesson-view";
 import { TrainingQuizPage } from "@/pages/training-quiz";
 import { TrainingQuizBuilderPage } from "@/pages/training-quiz-builder";
-import { TrainingManageListPage, TrainingManagePage } from "@/pages/training-manage";
+import { TrainingManageListPage } from "@/pages/training-manage";
+import { TrainingCourseManagerPage } from "@/pages/training-course-manager";
 import { TrainingReportsPage } from "@/pages/training-reports";
 import { TrainingCertificatePage } from "@/pages/training-certificate";
 import { TrainingImportPage } from "@/pages/training-import";
@@ -52,17 +53,17 @@ export function TrainingRoutes() {
         <Route
           path="manage"
           element={
-            <TrainingEditRoute>
+            <TrainingManageRoute>
               <TrainingManageListPage />
-            </TrainingEditRoute>
+            </TrainingManageRoute>
           }
         />
         <Route
           path="manage/:courseId"
           element={
-            <TrainingEditRoute>
-              <TrainingManagePage />
-            </TrainingEditRoute>
+            <TrainingManageRoute>
+              <TrainingCourseManagerPage />
+            </TrainingManageRoute>
           }
         />
         <Route

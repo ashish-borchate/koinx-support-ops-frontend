@@ -139,6 +139,7 @@ export function SupportAnalyticsLiveGroupWorkload({
     const a: LiveGroupRow[] = [];
     const e: LiveGroupRow[] = [];
     for (const g of sorted) {
+      if (g.archived) continue;
       (groupIsEmpty(g) ? e : a).push(g);
     }
     a.sort(

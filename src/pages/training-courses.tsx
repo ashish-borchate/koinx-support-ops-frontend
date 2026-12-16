@@ -51,39 +51,21 @@ export function TrainingCoursesPage() {
 
   const progressByCourse = useMemo(() => new Map(items.map((i) => [i.courseId, i])), [items]);
 
-  const duplicateTitles = useMemo(() => {
-    const courses = catalog.data?.courses || [];
-    const byTitle = new Map<string, string[]>();
-    for (const c of courses) {
-      const t = c.title.trim().toLowerCase();
-      const list = byTitle.get(t) || [];
-      list.push(c.id);
-      byTitle.set(t, list);
-    }
-    return [...byTitle.entries()].filter(([, ids]) => ids.length > 1);
-  }, [catalog.data?.courses]);
-
   return (
     <div className="w-full space-y-10 px-10 py-6">
       <div className="flex items-start justify-between gap-4">
         <PageHeader title="My Training" description="Assigned courses and the training library." />
         {showAdmin ? (
           <div className="flex h-9 items-center gap-2">
-            {catalog.data?.canEdit ? (
+            {catalog.data?.canManage ? (
               <Button asChild variant="outline" className="h-9 rounded-[10px] px-3 text-sm">
-                <Link to="/training/manage">Manage courses</Link>
+                <Link to="/training/manage">Course Manager</Link>
               </Button>
             ) : null}
             <TrainingAdminMenu />
           </div>
         ) : null}
       </div>
-
-      {duplicateTitles.length > 0 ? (
-        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900">
-          Duplicate titles in the library: {duplicateTitles.map(([title, ids]) => `"${catalog.data?.courses.find((c) => c.id === ids[0])?.title || title}" (${ids.length} courses)`).join("; ")}. Common cause is running demo seed and importing Module 1 both creating &quot;KoinX Support Onboarding&quot; — compare IDs in Manage courses; I did not delete anything.
-        </p>
-      ) : null}
 
       {showAssignedSection ? (
         <section className="space-y-4">

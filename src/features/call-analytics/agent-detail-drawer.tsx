@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DataRefreshShell, LoadingBlock } from "@/components/bits";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,10 @@ import { CI } from "@/lib/call-intelligence-colors";
 import { CALL_ANALYTICS_TABLE_TOOLTIPS, CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
 import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
 import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
+import {
+  CallRecordingInlinePlayer,
+  CallRecordingPlayButton,
+} from "@/components/call-recording-inline-player";
 
 type AgentRow = {
   agentPhone: string;
@@ -190,6 +194,7 @@ export function AgentDetailDrawer({
   const [callStatus, setCallStatus] = useState("all");
   const [callDirection, setCallDirection] = useState("all");
   const [callSearch, setCallSearch] = useState("");
+  const [expandedRecordingId, setExpandedRecordingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -215,7 +220,18 @@ export function AgentDetailDrawer({
   const logsQ = useQuery({
     queryKey: ["call-analytics-agent-day-calls", callsQueryParams],
     queryFn: () =>
-      api<{ total: number; items: Array<{ startAt: string; direction: string; customerPhone: string; status: string; talkTimeSec: number }> }>(
+      api<{
+        total: number;
+        items: Array<{
+          startAt: string;
+          direction: string;
+          customerPhone: string;
+          status: string;
+          talkTimeSec: number;
+          exotelId: string;
+          recordingUrl: string | null;
+        }>;
+      }>(
         `/api/call-analytics/calls?${callsQueryParams}`,
       ),
     enabled: open && Boolean(phone),
@@ -337,26 +353,52 @@ export function AgentDetailDrawer({
                       </tr>
                     </thead>
                     <tbody>
-                      {logsQ.data.items.map((r, i) => (
-                        <tr key={`${r.startAt}-${i}`} className="border-b border-border/40">
-                          <td className="px-2 py-1.5 tabular-nums whitespace-nowrap">
-                            {formatCallAnalyticsDateTime(r.startAt)}
-                          </td>
-                          <td className="px-2 py-1.5 capitalize">{r.direction}</td>
-                          <td className="px-2 py-1.5 font-mono">{r.customerPhone}</td>
-                          <td className="px-2 py-1.5">
-                            <CallStatusChip status={r.status} />
-                          </td>
-                          <td className="px-2 py-1.5 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
-                          <td className="px-2 py-1.5 text-right">
-                            <HubCustomerDialIconButton
-                              customerPhone={r.customerPhone}
-                              dialBlockedReason={dialBlockedReason}
-                              disabled={!canDial}
-                            />
-                          </td>
-                        </tr>
-                      ))}
+                      {logsQ.data.items.map((r, i) => {
+                        const playOpen = expandedRecordingId === r.exotelId;
+                        const hasRecording = Boolean(r.recordingUrl?.trim());
+                        return (
+                          <Fragment key={`${r.exotelId || r.startAt}-${i}`}>
+                            <tr className="border-b border-border/40">
+                              <td className="px-2 py-1.5 tabular-nums whitespace-nowrap">
+                                {formatCallAnalyticsDateTime(r.startAt)}
+                              </td>
+                              <td className="px-2 py-1.5 capitalize">{r.direction}</td>
+                              <td className="px-2 py-1.5 font-mono">{r.customerPhone}</td>
+                              <td className="px-2 py-1.5">
+                                <CallStatusChip status={r.status} />
+                              </td>
+                              <td className="px-2 py-1.5 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
+                              <td className="px-2 py-1.5 text-right">
+                                <span className="inline-flex items-center justify-end gap-0.5">
+                                  {r.exotelId ? (
+                                    <CallRecordingPlayButton
+                                      exotelId={r.exotelId}
+                                      hasRecording={hasRecording}
+                                      expanded={playOpen}
+                                      onToggle={() =>
+                                        setExpandedRecordingId(playOpen ? null : r.exotelId)
+                                      }
+                                    />
+                                  ) : null}
+                                  <HubCustomerDialIconButton
+                                    customerPhone={r.customerPhone}
+                                    dialBlockedReason={dialBlockedReason}
+                                    disabled={!canDial}
+                                  />
+                                </span>
+                              </td>
+                            </tr>
+                            {r.exotelId ? (
+                              <CallRecordingInlinePlayer
+                                key={`play-${r.exotelId}`}
+                                exotelId={r.exotelId}
+                                open={playOpen}
+                                onToggle={() => setExpandedRecordingId(null)}
+                              />
+                            ) : null}
+                          </Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Check, X } from "lucide-react";
@@ -46,6 +46,13 @@ export function TrainingQuizPage() {
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<"quiz" | "result" | "review">("quiz");
   const [result, setResult] = useState<AttemptResult | null>(null);
+  const [liveScore, setLiveScore] = useState<{
+    liveOnAnsweredPct: number | null;
+    scoreIfSubmittedNow: number;
+    correctCount: number;
+    gradableCount: number;
+    answeredGradableCount: number;
+  } | null>(null);
 
   const form = useQuery({
     queryKey: ["training", "quiz-form", quizId],
@@ -68,6 +75,39 @@ export function TrainingQuizPage() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  useEffect(() => {
+    const qz = form.data;
+    if (!qz || !quizId || phase !== "quiz" || qz.scope === "lesson") {
+      setLiveScore(null);
+      return;
+    }
+    const hasGradedAnswer = qz.questions.some((q) => {
+      if (q.type === "written") return false;
+      const a = answers[q.questionId];
+      if (q.type === "multi") return Array.isArray(a) && a.length > 0;
+      return a != null && a !== "";
+    });
+    if (!hasGradedAnswer) {
+      setLiveScore(null);
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      void api<{
+        liveOnAnsweredPct: number | null;
+        scoreIfSubmittedNow: number;
+        correctCount: number;
+        gradableCount: number;
+        answeredGradableCount: number;
+      }>(`/api/training/quizzes/${quizId}/preview-score`, {
+        method: "POST",
+        body: JSON.stringify({ answers, questionKeys: qz.questionKeys }),
+      })
+        .then(setLiveScore)
+        .catch(() => setLiveScore(null));
+    }, 400);
+    return () => window.clearTimeout(handle);
+  }, [answers, phase, quizId, form.data]);
 
   if (form.isLoading || !form.data) {
     const loading = <p className="p-6 text-sm text-muted-foreground">Loading quiz…</p>;
@@ -137,7 +177,15 @@ export function TrainingQuizPage() {
     return wrap(
       <div className="space-y-6">
         <QuizHeader scope={qz.scope} title={qz.title} gated={qz.gated} />
-        <QuizProgressBar step={step} total={questions.length} answeredCount={answeredCount} pct={quizPct} passMark={qz.passMark} attemptNo={qz.attemptNo} />
+        <QuizProgressBar
+          step={step}
+          total={questions.length}
+          answeredCount={answeredCount}
+          pct={quizPct}
+          passMark={qz.passMark}
+          attemptNo={qz.attemptNo}
+          liveScore={qz.scope === "lesson" ? null : liveScore}
+        />
         <QuestionCard
           question={current}
           answers={answers}
@@ -166,7 +214,15 @@ export function TrainingQuizPage() {
   return wrap(
     <div className="space-y-6">
       <QuizHeader scope={qz.scope} title={qz.title} gated={qz.gated} />
-      <QuizProgressBar step={step} total={questions.length} answeredCount={answeredCount} pct={quizPct} passMark={qz.passMark} attemptNo={qz.attemptNo} />
+      <QuizProgressBar
+        step={step}
+        total={questions.length}
+        answeredCount={answeredCount}
+        pct={quizPct}
+        passMark={qz.passMark}
+        attemptNo={qz.attemptNo}
+        liveScore={qz.scope === "lesson" ? null : liveScore}
+      />
       <QuestionCard question={current} answers={answers} setAnswers={setAnswers} />
       <div className="flex justify-end gap-3">
         {step < questions.length - 1 ? (
@@ -285,6 +341,7 @@ function QuizProgressBar({
   pct,
   passMark,
   attemptNo,
+  liveScore,
 }: {
   step: number;
   total: number;
@@ -292,6 +349,13 @@ function QuizProgressBar({
   pct: number;
   passMark: number;
   attemptNo: number;
+  liveScore?: {
+    liveOnAnsweredPct: number | null;
+    scoreIfSubmittedNow: number;
+    correctCount: number;
+    gradableCount: number;
+    answeredGradableCount: number;
+  } | null;
 }) {
   return (
     <div className="space-y-2">
@@ -302,6 +366,11 @@ function QuizProgressBar({
         <span>
           Answered {answeredCount}/{total} · <span className="font-semibold text-foreground">{pct}%</span>
         </span>
+        {liveScore?.liveOnAnsweredPct != null ? (
+          <span className="font-medium text-foreground">
+            Live {liveScore.liveOnAnsweredPct}% · {liveScore.scoreIfSubmittedNow}% if submitted now ({liveScore.correctCount}/{liveScore.gradableCount})
+          </span>
+        ) : null}
         <span>
           Attempt {attemptNo} · Pass {passMark}%
         </span>

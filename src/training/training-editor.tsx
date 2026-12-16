@@ -40,6 +40,9 @@ export function TrainingEditor({ initialContent, onChange }: TrainingEditorProps
 
   return (
     <div className="training-editor training-learner-read min-h-[320px]">
+      <p className="mb-2 text-xs text-muted-foreground">
+        Hover between blocks for <span className="font-medium text-foreground">+</span>, or type <kbd className="rounded border px-1">/</kbd> for the insert menu.
+      </p>
       <BlockNoteView editor={editor} slashMenu={false} theme="light">
         <SideMenuController />
         <SuggestionMenuController

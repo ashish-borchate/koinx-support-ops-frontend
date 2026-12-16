@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, Check, CirclePlay, Lightbulb, Video, X } from "lucide-react";
+import { AlertTriangle, Check, CirclePlay, Lightbulb, Plus, Video, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { TrainingRenderer } from "./training-renderer";
 import { blockPlainText } from "@/lib/training-content-utils";
@@ -116,18 +117,56 @@ function RememberList({ blocks }: { blocks: AnyBlock[] }) {
   );
 }
 
-export function TrainingLessonSections({ content, hideEmptyWatch = true }: { content: unknown; hideEmptyWatch?: boolean }) {
+function SectionInsertBar({ onInsert }: { onInsert: () => void }) {
+  return (
+    <div className="group relative my-1 flex h-6 items-center justify-center">
+      <div className="absolute inset-x-0 top-1/2 h-px bg-border opacity-0 transition-opacity group-hover:opacity-100" />
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="relative z-[1] h-7 gap-1 rounded-full bg-card px-2.5 text-xs opacity-50 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100"
+        onClick={onInsert}
+      >
+        <Plus className="size-3.5" />
+        Add block
+      </Button>
+    </div>
+  );
+}
+
+export function TrainingLessonSections({
+  content,
+  hideEmptyWatch = true,
+  canEditContent,
+  onRequestEdit,
+}: {
+  content: unknown;
+  hideEmptyWatch?: boolean;
+  canEditContent?: boolean;
+  onRequestEdit?: () => void;
+}) {
   const blocks = (Array.isArray(content) ? content : []) as AnyBlock[];
   const sections = splitLessonSections(blocks);
+  const insertBar =
+    canEditContent && onRequestEdit ? <SectionInsertBar onInsert={onRequestEdit} /> : null;
 
   if (!sections.length) {
-    return <TrainingRenderer content={blocks} compact />;
+    return (
+      <div>
+        {insertBar}
+        <TrainingRenderer content={blocks} compact />
+        {insertBar}
+      </div>
+    );
   }
 
   return (
     <div className="training-lesson-flow space-y-2">
-      {sections.map((sec) => {
+      {insertBar}
+      {sections.map((sec, si) => {
         const kind = normSectionKey(sec.title);
+        const sectionNode = (() => {
         if (kind === "watch") {
           const hasVideo = sec.blocks.some((b) => b.type === "trainingVideo" && (b.props as { embedUrl?: string })?.embedUrl);
           if (!hasVideo && hideEmptyWatch) return null;
@@ -181,7 +220,15 @@ export function TrainingLessonSections({ content, hideEmptyWatch = true }: { con
             <TrainingRenderer content={sec.blocks} compact />
           </SectionShell>
         );
+        })();
+        return (
+          <div key={sec.key}>
+            {sectionNode}
+            {si < sections.length - 1 ? insertBar : null}
+          </div>
+        );
       })}
+      {insertBar}
     </div>
   );
 }

@@ -88,6 +88,12 @@ export function TrainingLessonViewPage() {
 
   const adjacent = player.data && lessonId ? adjacentLessonTitles(player.data, lessonId) : { prev: null, next: null };
 
+  const startBlockEdit = useCallback(() => {
+    setEditMode(true);
+    toast.message("Use the + handle beside a block, or type / for images, callouts, and more.");
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+  }, []);
+
   const goPrev = useCallback(() => {
     if (adjacent.prev && courseId) navigate(`/training/courses/${courseId}/lessons/${adjacent.prev.id}`);
   }, [adjacent.prev, courseId, navigate]);
@@ -229,8 +235,9 @@ export function TrainingLessonViewPage() {
     <TrainingPlayerShell
       courseId={courseId}
       breadcrumb={breadcrumbRow}
-      rightRail={<LessonOnPageToc headings={headings} />}
+      rightRail={!editMode ? <LessonOnPageToc headings={headings} variant="sidebar" /> : null}
     >
+      {!editMode ? <LessonOnPageToc headings={headings} variant="floating" /> : null}
       <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>
       {!editMode ? <TrainingKeyIdeaCard summary={L.summary60s} /> : null}
       {editMode && L.page ? (
@@ -239,7 +246,12 @@ export function TrainingLessonViewPage() {
         </div>
       ) : L.page ? (
         <div key={lessonId} className="mt-3">
-          <TrainingLessonSections content={learnerContent} hideEmptyWatch />
+          <TrainingLessonSections
+            content={learnerContent}
+            hideEmptyWatch
+            canEditContent={canEdit && !editMode}
+            onRequestEdit={startBlockEdit}
+          />
         </div>
       ) : null}
 

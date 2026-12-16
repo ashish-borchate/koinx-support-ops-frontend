@@ -87,7 +87,7 @@ export function TrainingPlayerShell({
             <main className="min-w-0 flex-1 overflow-y-auto px-10 py-4 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
               <div className="w-full min-[2000px]:max-w-[1280px]">{children}</div>
             </main>
-            {rightRail ? <div className="hidden shrink-0 xl:block">{rightRail}</div> : null}
+            {rightRail ? <div className="hidden shrink-0 lg:block xl:w-[220px]">{rightRail}</div> : null}
           </div>
         </div>
       </div>

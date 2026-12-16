@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
-import { courseProgressPct, moduleProgress, quizForRef } from "@/lib/training-course-utils";
+import { courseProgressPct, moduleProgress, moduleQuizShortLabel, quizForRef } from "@/lib/training-course-utils";
 import { Button } from "@/components/ui/button";
 
 export function TrainingOutlineRail({
@@ -175,7 +175,7 @@ export function TrainingOutlineRail({
                       <QuizRow
                         courseId={courseId}
                         quizId={q.id}
-                        label={q.title || "Module quiz"}
+                        label={moduleQuizShortLabel(mi + 1)}
                         locked={locked}
                         score={att?.score}
                         retakeAvailable={att?.retakeAvailable}

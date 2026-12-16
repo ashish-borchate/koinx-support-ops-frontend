@@ -15,6 +15,7 @@ import { LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
 import { extractLessonHeadings } from "@/lib/training-content-utils";
 import { adjacentLessonTitles, quizForRef } from "@/lib/training-course-utils";
+import { normalizeTrainingInitialContent } from "@/training/normalize-content";
 
 type LessonPayload = {
   lesson: {
@@ -23,7 +24,7 @@ type LessonPayload = {
     title: string;
     summary60s: string;
     estMinutes: number;
-    page: { id: string; title: string; content: unknown } | null;
+    page: { id: string; title: string; content: unknown; draftContent?: unknown | null } | null;
     completed: boolean;
   };
   context: {
@@ -68,15 +69,22 @@ export function TrainingLessonViewPage() {
   });
 
   const savePage = useMutation({
-    mutationFn: (content: unknown) =>
+    mutationFn: ({ content, publish }: { content: unknown; publish: boolean }) =>
       api(`/api/training/lessons/${lessonId}/page`, {
         method: "PUT",
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, publish }),
       }),
-    onSuccess: () => {
-      toast.success("Lesson saved");
-      setEditMode(false);
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: ["training", "lesson", lessonId] });
+      if (vars.publish) {
+        toast.success("Lesson published");
+        setEditMode(false);
+        setDraftContent(null);
+      } else {
+        toast.success("Draft saved");
+      }
     },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const L = lesson.data?.lesson;
@@ -86,13 +94,23 @@ export function TrainingLessonViewPage() {
   );
   const headings = useMemo(() => extractLessonHeadings(learnerContent), [learnerContent]);
 
-  const adjacent = player.data && lessonId ? adjacentLessonTitles(player.data, lessonId) : { prev: null, next: null };
+  const editorSeedContent = useMemo(() => {
+    if (!L?.page) return null;
+    const raw = L.page.draftContent ?? L.page.content;
+    return normalizeTrainingInitialContent(raw);
+  }, [L?.page]);
 
-  const startBlockEdit = useCallback(() => {
+  const enterEditMode = useCallback(() => {
+    if (editorSeedContent) setDraftContent(editorSeedContent);
     setEditMode(true);
-    toast.message("Use the + handle beside a block, or type / for images, callouts, and more.");
-    window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+  }, [editorSeedContent]);
+
+  const cancelEdit = useCallback(() => {
+    setEditMode(false);
+    setDraftContent(null);
   }, []);
+
+  const adjacent = player.data && lessonId ? adjacentLessonTitles(player.data, lessonId) : { prev: null, next: null };
 
   const goPrev = useCallback(() => {
     if (adjacent.prev && courseId) navigate(`/training/courses/${courseId}/lessons/${adjacent.prev.id}`);
@@ -180,8 +198,11 @@ export function TrainingLessonViewPage() {
     sourceHref: `/training/courses/${courseId}/lessons/${lessonId}`,
   };
 
+  const hasDraftOnServer = L.page?.draftContent != null && L.page.draftContent !== undefined;
+  const canSave = draftContent != null;
+
   const breadcrumbRow = (
-    <div className="flex w-full items-center justify-between gap-2 text-[13px] text-muted-foreground">
+    <div className="flex w-full flex-wrap items-center justify-between gap-3 text-[13px] text-muted-foreground">
       {ctx ? (
         <LessonBreadcrumb
           className="min-w-0 flex-1"
@@ -197,30 +218,50 @@ export function TrainingLessonViewPage() {
       ) : (
         <p className="min-w-0 truncate">{L.title}</p>
       )}
-      <div className="flex shrink-0 items-center gap-1">
-        <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!adjacent.prev} onClick={goPrev} aria-label="Previous lesson">
-          <ChevronLeft className="size-4" />
-        </Button>
-        <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!hasNext} onClick={goNext} aria-label="Next lesson">
-          <ChevronRight className="size-4" />
-        </Button>
-        <span className="hidden whitespace-nowrap px-1 sm:inline">~{L.estMinutes} min</span>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        {!editMode ? (
+          <>
+            <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!adjacent.prev} onClick={goPrev} aria-label="Previous lesson">
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!hasNext} onClick={goNext} aria-label="Next lesson">
+              <ChevronRight className="size-4" />
+            </Button>
+            <span className="hidden whitespace-nowrap px-1 sm:inline">~{L.estMinutes} min</span>
+          </>
+        ) : null}
         {canEdit && !editMode ? (
-          <Button type="button" variant="outline" size="sm" className="ml-1 h-8 gap-1 px-2 text-xs" onClick={() => setEditMode(true)}>
+          <Button type="button" variant="outline" size="sm" className="ml-1 h-8 gap-1 px-2 text-xs" onClick={enterEditMode}>
             <Pencil className="size-3" />
             Edit lesson
+            {hasDraftOnServer ? <span className="size-1.5 rounded-full bg-amber-500" title="Unpublished draft" /> : null}
           </Button>
         ) : null}
         {canEdit && editMode ? (
-          <Button
-            type="button"
-            size="sm"
-            className="ml-1 h-8 px-3 text-xs"
-            disabled={savePage.isPending || draftContent == null}
-            onClick={() => draftContent && savePage.mutate(draftContent)}
-          >
-            Save
-          </Button>
+          <>
+            <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" disabled={savePage.isPending} onClick={cancelEdit}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 px-2 text-xs"
+              disabled={savePage.isPending || !canSave}
+              onClick={() => canSave && savePage.mutate({ content: draftContent, publish: false })}
+            >
+              Save draft
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 px-3 text-xs"
+              disabled={savePage.isPending || !canSave}
+              onClick={() => canSave && savePage.mutate({ content: draftContent, publish: true })}
+            >
+              Save
+            </Button>
+          </>
         ) : null}
         {can("reported_issues.create") ? (
           <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" title="Report issue" aria-label="Report issue" onClick={() => setReportOpen(true)}>
@@ -238,25 +279,22 @@ export function TrainingLessonViewPage() {
       rightRail={!editMode ? <LessonOnPageToc headings={headings} variant="sidebar" /> : null}
     >
       {!editMode ? <LessonOnPageToc headings={headings} variant="floating" /> : null}
-      <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>
-      {!editMode ? <TrainingKeyIdeaCard summary={L.summary60s} /> : null}
-      {editMode && L.page ? (
-        <div className="mt-3">
-          <TrainingEditor initialContent={L.page.content} onChange={setDraftContent} />
+      <header className="space-y-4 pb-2 pt-1">
+        <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>
+        {!editMode ? <TrainingKeyIdeaCard summary={L.summary60s} /> : null}
+      </header>
+      {editMode && L.page && editorSeedContent ? (
+        <div className="mt-2">
+          <TrainingEditor key={`${lessonId}-${String(hasDraftOnServer)}`} initialContent={editorSeedContent} onChange={setDraftContent} />
         </div>
       ) : L.page ? (
-        <div key={lessonId} className="mt-3">
-          <TrainingLessonSections
-            content={learnerContent}
-            hideEmptyWatch
-            canEditContent={canEdit && !editMode}
-            onRequestEdit={startBlockEdit}
-          />
+        <div key={lessonId} className="mt-4">
+          <TrainingLessonSections content={learnerContent} hideEmptyWatch />
         </div>
       ) : null}
 
       {!editMode && hasNext ? (
-        <div className="mt-8 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 text-sm text-muted-foreground">
             {adjacent.prev ? (
               <button type="button" className="text-left hover:text-foreground" onClick={goPrev}>
@@ -277,9 +315,7 @@ export function TrainingLessonViewPage() {
                 Next: {adjacent.next?.title || (isLastInSection ? "Quick check" : "Continue")} <ArrowRight className="ml-1 size-4" />
               </>
             ) : (
-              <>
-                Mark complete & continue →
-              </>
+              <>Mark complete & continue →</>
             )}
           </Button>
         </div>

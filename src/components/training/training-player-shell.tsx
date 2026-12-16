@@ -81,10 +81,10 @@ export function TrainingPlayerShell({
               <Menu className="size-4" />
             </Button>
           </div>
-          <div className={cn("flex h-10 shrink-0 items-center border-b border-border px-10", contentClassName)}>{breadcrumb}</div>
+          <div className={cn("flex min-h-12 shrink-0 items-center border-b border-border px-6 py-2 sm:px-10", contentClassName)}>{breadcrumb}</div>
 
           <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1 overflow-y-auto px-10 py-4 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
+            <main className="min-w-0 flex-1 overflow-y-auto px-6 py-6 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 sm:px-10">
               <div className="w-full min-[2000px]:max-w-[1280px]">{children}</div>
             </main>
             {rightRail ? <div className="hidden shrink-0 lg:block xl:w-[220px]">{rightRail}</div> : null}

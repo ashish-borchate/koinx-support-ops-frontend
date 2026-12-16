@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, Check, CirclePlay, Lightbulb, Plus, Video, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AlertTriangle, Check, CirclePlay, Lightbulb, Video, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TrainingRenderer } from "./training-renderer";
 import { blockPlainText } from "@/lib/training-content-utils";
@@ -117,54 +116,27 @@ function RememberList({ blocks }: { blocks: AnyBlock[] }) {
   );
 }
 
-function SectionInsertBar({ onInsert }: { onInsert: () => void }) {
-  return (
-    <div className="group relative my-1 flex h-6 items-center justify-center">
-      <div className="absolute inset-x-0 top-1/2 h-px bg-border opacity-0 transition-opacity group-hover:opacity-100" />
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="relative z-[1] h-7 gap-1 rounded-full bg-card px-2.5 text-xs opacity-50 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100"
-        onClick={onInsert}
-      >
-        <Plus className="size-3.5" />
-        Add block
-      </Button>
-    </div>
-  );
-}
-
 export function TrainingLessonSections({
   content,
   hideEmptyWatch = true,
-  canEditContent,
-  onRequestEdit,
 }: {
   content: unknown;
   hideEmptyWatch?: boolean;
-  canEditContent?: boolean;
-  onRequestEdit?: () => void;
 }) {
   const blocks = (Array.isArray(content) ? content : []) as AnyBlock[];
   const sections = splitLessonSections(blocks);
-  const insertBar =
-    canEditContent && onRequestEdit ? <SectionInsertBar onInsert={onRequestEdit} /> : null;
 
   if (!sections.length) {
     return (
       <div>
-        {insertBar}
         <TrainingRenderer content={blocks} compact />
-        {insertBar}
       </div>
     );
   }
 
   return (
-    <div className="training-lesson-flow space-y-2">
-      {insertBar}
-      {sections.map((sec, si) => {
+    <div className="training-lesson-flow space-y-5">
+      {sections.map((sec) => {
         const kind = normSectionKey(sec.title);
         const sectionNode = (() => {
         if (kind === "watch") {
@@ -221,14 +193,8 @@ export function TrainingLessonSections({
           </SectionShell>
         );
         })();
-        return (
-          <div key={sec.key}>
-            {sectionNode}
-            {si < sections.length - 1 ? insertBar : null}
-          </div>
-        );
+        return <div key={sec.key}>{sectionNode}</div>;
       })}
-      {insertBar}
     </div>
   );
 }
@@ -236,7 +202,7 @@ export function TrainingLessonSections({
 export function TrainingKeyIdeaCard({ summary }: { summary: string }) {
   if (!summary.trim()) return null;
   return (
-    <div className="mb-4 rounded-xl border border-sky-500/25 bg-card p-3">
+    <div className="rounded-xl border border-sky-500/25 bg-card p-3">
       <div className="flex gap-3 rounded-lg border border-sky-500/20 bg-sky-500/8 px-4 py-3.5 border-l-4 border-l-sky-500">
         <span className="flex size-5 shrink-0 items-center justify-center text-[20px] leading-6" aria-hidden>
           💡

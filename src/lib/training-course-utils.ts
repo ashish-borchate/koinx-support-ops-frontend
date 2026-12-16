@@ -105,6 +105,10 @@ export function findContinueTarget(data: TrainingPlayerResponse): { kind: "lesso
   return null;
 }
 
+export function moduleQuizShortLabel(moduleDisplayIndex: number) {
+  return `Module ${moduleDisplayIndex} Quiz`;
+}
+
 export function flattenLessons(data: TrainingPlayerResponse) {
   const flat: { id: string; title: string; moduleId: string }[] = [];
   for (const mod of data.outline) {

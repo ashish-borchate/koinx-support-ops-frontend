@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Check, X } from "lucide-react";
@@ -36,13 +36,20 @@ type AttemptResult = {
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
+function isQuizAnswerFilled(q: { type: string }, value: unknown) {
+  if (q.type === "written") return String(value || "").trim().length > 0;
+  if (q.type === "multi") return Array.isArray(value) && value.length > 0;
+  return value != null && value !== "";
+}
+
 export function TrainingQuizPage() {
   const { quizId } = useParams();
   const [search] = useSearchParams();
   const courseId = search.get("course") || "";
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  /** Locked-in answers (updated on Next / Submit only — prevents option fishing for live score). */
+  const [committedAnswers, setCommittedAnswers] = useState<Record<string, unknown>>({});
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<"quiz" | "result" | "review">("quiz");
   const [result, setResult] = useState<AttemptResult | null>(null);
@@ -53,6 +60,7 @@ export function TrainingQuizPage() {
     gradableCount: number;
     answeredGradableCount: number;
   } | null>(null);
+  const [draftAnswer, setDraftAnswer] = useState<unknown>(undefined);
 
   const form = useQuery({
     queryKey: ["training", "quiz-form", quizId],
@@ -61,10 +69,10 @@ export function TrainingQuizPage() {
   });
 
   const submit = useMutation({
-    mutationFn: () =>
+    mutationFn: (finalAnswers: Record<string, unknown>) =>
       api<AttemptResult>(`/api/training/quizzes/${quizId}/attempt`, {
         method: "POST",
-        body: JSON.stringify({ answers, questionKeys: form.data?.questionKeys || [] }),
+        body: JSON.stringify({ answers: finalAnswers, questionKeys: form.data?.questionKeys || [] }),
       }),
     onSuccess: (data) => {
       setResult(data);
@@ -84,7 +92,7 @@ export function TrainingQuizPage() {
     }
     const hasGradedAnswer = qz.questions.some((q) => {
       if (q.type === "written") return false;
-      const a = answers[q.questionId];
+      const a = committedAnswers[q.questionId];
       if (q.type === "multi") return Array.isArray(a) && a.length > 0;
       return a != null && a !== "";
     });
@@ -101,13 +109,28 @@ export function TrainingQuizPage() {
         answeredGradableCount: number;
       }>(`/api/training/quizzes/${quizId}/preview-score`, {
         method: "POST",
-        body: JSON.stringify({ answers, questionKeys: qz.questionKeys }),
+        body: JSON.stringify({ answers: committedAnswers, questionKeys: qz.questionKeys }),
       })
         .then(setLiveScore)
         .catch(() => setLiveScore(null));
     }, 400);
     return () => window.clearTimeout(handle);
-  }, [answers, phase, quizId, form.data]);
+  }, [committedAnswers, phase, quizId, form.data]);
+
+  const draftQuestions = form.data?.questions ?? [];
+
+  useEffect(() => {
+    const q = draftQuestions[step];
+    if (!q) return;
+    const committed = committedAnswers[q.questionId];
+    if (q.type === "multi") {
+      setDraftAnswer(Array.isArray(committed) ? committed : []);
+    } else if (q.type === "written") {
+      setDraftAnswer(committed != null ? String(committed) : "");
+    } else {
+      setDraftAnswer(committed ?? null);
+    }
+  }, [step, draftQuestions, committedAnswers]);
 
   if (form.isLoading || !form.data) {
     const loading = <p className="p-6 text-sm text-muted-foreground">Loading quiz…</p>;
@@ -124,20 +147,37 @@ export function TrainingQuizPage() {
   const qz = form.data;
   const questions = qz.questions;
   const current = questions[step];
-  const allAnswered = questions.every((q) => {
-    const a = answers[q.questionId];
-    if (q.type === "written") return String(a || "").trim().length > 0;
-    if (q.type === "multi") return Array.isArray(a) && a.length > 0;
-    return a != null && a !== "";
-  });
 
-  const answeredCount = questions.filter((q) => {
-    const a = answers[q.questionId];
-    if (q.type === "written") return String(a || "").trim().length > 0;
-    if (q.type === "multi") return Array.isArray(a) && a.length > 0;
-    return a != null && a !== "";
-  }).length;
+  const setDraftOnlyAnswers: Dispatch<SetStateAction<Record<string, unknown>>> = (action) => {
+    if (!current) return;
+    const base = { ...committedAnswers, [current.questionId]: draftAnswer };
+    const next = typeof action === "function" ? action(base) : action;
+    setDraftAnswer(next[current.questionId]);
+  };
+
+  const displayAnswers = current
+    ? { ...committedAnswers, [current.questionId]: draftAnswer }
+    : committedAnswers;
+
+  const allAnswered = questions.every((q) =>
+    isQuizAnswerFilled(q, q.questionId === current?.questionId ? draftAnswer : committedAnswers[q.questionId]),
+  );
+
+  const answeredCount = questions.filter((q) => isQuizAnswerFilled(q, committedAnswers[q.questionId])).length;
   const quizPct = questions.length ? Math.round((answeredCount / questions.length) * 100) : 0;
+
+  const commitCurrentAndAdvance = () => {
+    if (!current) return;
+    setCommittedAnswers((prev) => ({ ...prev, [current.questionId]: draftAnswer }));
+    setStep((s) => s + 1);
+  };
+
+  const commitAllAndSubmit = () => {
+    if (!current) return;
+    const merged = { ...committedAnswers, [current.questionId]: draftAnswer };
+    setCommittedAnswers(merged);
+    submit.mutate(merged);
+  };
 
   const wrap = (node: React.ReactNode) =>
     courseId && quizId ? (
@@ -156,7 +196,7 @@ export function TrainingQuizPage() {
         onRetry={() => {
           setPhase("quiz");
           setResult(null);
-          setAnswers({});
+          setCommittedAnswers({});
           setStep(0);
           void form.refetch();
         }}
@@ -188,8 +228,8 @@ export function TrainingQuizPage() {
         />
         <QuestionCard
           question={current}
-          answers={answers}
-          setAnswers={setAnswers}
+          answers={committedAnswers}
+          setAnswers={setCommittedAnswers}
           feedback={itemResult}
           showFeedback
         />
@@ -223,19 +263,19 @@ export function TrainingQuizPage() {
         attemptNo={qz.attemptNo}
         liveScore={qz.scope === "lesson" ? null : liveScore}
       />
-      <QuestionCard question={current} answers={answers} setAnswers={setAnswers} />
+      <QuestionCard question={current} answers={displayAnswers} setAnswers={setDraftOnlyAnswers} />
       <div className="flex justify-end gap-3">
         {step < questions.length - 1 ? (
           <Button
             type="button"
             className="h-11 rounded-[10px]"
-            disabled={answers[current.questionId] == null && current.type !== "written"}
-            onClick={() => setStep((s) => s + 1)}
+            disabled={!isQuizAnswerFilled(current, draftAnswer)}
+            onClick={commitCurrentAndAdvance}
           >
             Next question
           </Button>
         ) : (
-          <Button type="button" className="h-11 rounded-[10px]" disabled={!allAnswered || submit.isPending} onClick={() => submit.mutate()}>
+          <Button type="button" className="h-11 rounded-[10px]" disabled={!allAnswered || submit.isPending} onClick={commitAllAndSubmit}>
             Submit
           </Button>
         )}
@@ -367,7 +407,7 @@ function QuizProgressBar({
           Answered {answeredCount}/{total} · <span className="font-semibold text-foreground">{pct}%</span>
         </span>
         {liveScore?.liveOnAnsweredPct != null ? (
-          <span className="font-medium text-foreground">
+          <span className="font-medium text-foreground" title="Updates after you click Next question on each item">
             Live {liveScore.liveOnAnsweredPct}% · {liveScore.scoreIfSubmittedNow}% if submitted now ({liveScore.correctCount}/{liveScore.gradableCount})
           </span>
         ) : null}

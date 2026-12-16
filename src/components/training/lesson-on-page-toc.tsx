@@ -1,12 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { List } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { LessonHeading } from "@/lib/training-content-utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { scrollToLessonHeading } from "@/lib/lesson-heading";
 
+/** Notion-like minimap: thin ticks, tight spacing, scales with section count. */
 export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
   const [active, setActive] = useState(headings[0]?.id ?? "");
+
+  const { gapClass, maxHeightClass } = useMemo(() => {
+    const n = headings.length;
+    if (n > 28) return { gapClass: "gap-[3px]", maxHeightClass: "max-h-[min(52vh,360px)] overflow-y-auto overflow-x-hidden pr-0.5" };
+    if (n > 16) return { gapClass: "gap-1", maxHeightClass: "max-h-[min(58vh,400px)] overflow-y-auto overflow-x-hidden pr-0.5" };
+    return { gapClass: "gap-1.5", maxHeightClass: "" };
+  }, [headings.length]);
 
   useEffect(() => {
     if (!headings.length) return;
@@ -33,24 +41,24 @@ export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
   return (
     <>
       <nav
-        className="pointer-events-none fixed right-4 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-end sm:flex"
+        className="pointer-events-none fixed right-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-end sm:flex"
         aria-label="On this page"
       >
-        <ul className="pointer-events-auto flex flex-col items-end gap-2.5">
+        <ul className={cn("pointer-events-auto flex flex-col items-end", gapClass, maxHeightClass)}>
           {headings.map((h) => (
             <TocLine key={h.id} heading={h} active={active === h.id} />
           ))}
         </ul>
       </nav>
-      <nav className="fixed right-3 top-1/2 z-40 flex -translate-y-1/2 flex-col items-end gap-2 sm:hidden" aria-label="On this page">
+      <nav className="fixed right-2 top-1/2 z-40 flex -translate-y-1/2 flex-col items-end gap-1.5 sm:hidden" aria-label="On this page">
         <Popover>
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="flex size-9 items-center justify-center rounded-full border border-border bg-card/95 shadow-sm backdrop-blur-sm"
+              className="flex size-8 items-center justify-center rounded-full border border-border/60 bg-card/90 shadow-sm backdrop-blur-sm"
               aria-label="Open page contents"
             >
-              <List className="size-4" />
+              <List className="size-3.5" />
             </button>
           </PopoverTrigger>
           <PopoverContent side="left" align="center" className="max-h-[min(60vh,320px)] w-56 overflow-y-auto p-3">
@@ -73,21 +81,10 @@ export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
             </ul>
           </PopoverContent>
         </Popover>
-        <ul className="flex flex-col items-end gap-1.5 rounded-full border border-border/80 bg-card/90 px-1.5 py-2 shadow-sm backdrop-blur-sm">
+        <ul className={cn("flex flex-col items-end rounded-full border border-border/50 bg-card/85 px-1 py-1.5", gapClass)}>
           {headings.map((h) => (
             <li key={h.id}>
-              <button
-                type="button"
-                title={h.text}
-                aria-label={h.text}
-                aria-current={active === h.id}
-                className={cn(
-                  "block h-1 rounded-full bg-muted-foreground/30 transition-all",
-                  h.level >= 3 ? "w-2.5" : "w-4",
-                  active === h.id && "w-5 bg-primary",
-                )}
-                onClick={() => scrollToLessonHeading(h.id)}
-              />
+              <TocTick active={active === h.id} level={h.level} onClick={() => scrollToLessonHeading(h.id)} label={h.text} />
             </li>
           ))}
         </ul>
@@ -98,27 +95,44 @@ export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
 
 function TocLine({ heading, active }: { heading: LessonHeading; active: boolean }) {
   return (
-    <li className="group/toc flex max-w-[min(220px,42vw)] items-center justify-end gap-2">
+    <li className="group/toc flex items-center justify-end gap-1.5">
       <span
         className={cn(
-          "pointer-events-none max-w-0 overflow-hidden whitespace-nowrap rounded-md bg-popover px-2 py-1 text-[12px] text-popover-foreground opacity-0 shadow-md ring-1 ring-border transition-all duration-200",
-          "group-hover/toc:max-w-[200px] group-hover/toc:opacity-100 group-focus-within/toc:max-w-[200px] group-focus-within/toc:opacity-100",
-          active && "font-medium text-primary",
+          "pointer-events-none max-w-0 overflow-hidden whitespace-nowrap text-[11px] leading-none text-muted-foreground opacity-0 transition-all duration-150",
+          "group-hover/toc:max-w-[11rem] group-hover/toc:opacity-100 group-focus-within/toc:max-w-[11rem] group-focus-within/toc:opacity-100",
+          active && "font-medium text-foreground",
         )}
       >
         {heading.text}
       </span>
-      <button
-        type="button"
-        aria-label={heading.text}
-        aria-current={active}
-        className={cn(
-          "h-1 shrink-0 rounded-full bg-muted-foreground/35 transition-all hover:bg-muted-foreground/60",
-          heading.level >= 3 ? "w-3" : "w-5",
-          active && "h-1.5 w-6 bg-primary",
-        )}
-        onClick={() => scrollToLessonHeading(heading.id)}
-      />
+      <TocTick active={active} level={heading.level} label={heading.text} onClick={() => scrollToLessonHeading(heading.id)} />
     </li>
+  );
+}
+
+function TocTick({
+  active,
+  level,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  level: number;
+  label: string;
+  onClick: () => void;
+}) {
+  const width = level >= 3 ? (active ? "w-3" : "w-2") : active ? "w-4" : "w-3";
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-current={active}
+      className={cn(
+        "block h-[2px] shrink-0 rounded-full transition-colors",
+        width,
+        active ? "bg-foreground/85" : "bg-muted-foreground/25 hover:bg-muted-foreground/45",
+      )}
+      onClick={onClick}
+    />
   );
 }

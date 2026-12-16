@@ -176,6 +176,15 @@
   display: none;
 }
 
+/* Read-only lesson renderers: keep toggle bodies visible (BlockNote defaults to collapsed). */
+.training-learner-read.training-renderer .bn-toggle-frame:has(> .bn-toggle-button[aria-expanded="false"]) > .bn-toggle-slot > .bn-block-group {
+  display: block !important;
+}
+
+.training-learner-read.training-renderer .bn-toggle-frame > .bn-toggle-slot > .bn-block-content[data-content-type="toggleListItem"] {
+  cursor: pointer;
+}
+
 .training-learner-read .training-embed-frame {
   margin-top: 0;
 }

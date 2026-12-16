@@ -5,7 +5,10 @@ import { cn } from "@/lib/utils";
 import { ErrorBlock, LoadingBlock, SectionHeader } from "@/components/bits";
 import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
-import { CallRecordingListen } from "@/components/call-recording-listen";
+import {
+  CallRecordingInlinePlayer,
+  CallRecordingPlayButton,
+} from "@/components/call-recording-inline-player";
 import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
 import { callbackDialButtonTitle } from "@/lib/callback-dial";
 import { formatCallAnalyticsDateTime } from "@/lib/format";
@@ -65,6 +68,7 @@ export function CallAnalyticsMyLogs({
   const [filter, setFilter] = useState<"all" | "missed" | "connected" | "failed">("all");
   const [search, setSearch] = useState("");
   const [contextId, setContextId] = useState<string | null>(null);
+  const [expandedRecordingId, setExpandedRecordingId] = useState<string | null>(null);
 
   const q = useQuery({
     queryKey: ["call-analytics-my-logs", from, to],
@@ -160,6 +164,8 @@ export function CallAnalyticsMyLogs({
             <tbody>
               {filtered.map((r) => {
                 const missedOpen = r.outcome === "missed_by_agent" && !r.teamCallback;
+                const playOpen = expandedRecordingId === r.exotelId;
+                const hasRecording = Boolean(r.recordingUrl?.trim());
                 return (
                   <Fragment key={r.id}>
                     <tr
@@ -182,8 +188,13 @@ export function CallAnalyticsMyLogs({
                       <td className="px-2 py-2 capitalize">{outcomeLabel(r)}</td>
                       <td className="px-2 py-2 tabular-nums">{fmtDuration(r.talkTimeSec)}</td>
                       <td className="px-2 py-2">
-                        {r.recordingUrl && r.exotelId ? (
-                          <CallRecordingListen exotelId={r.exotelId} />
+                        {r.exotelId ? (
+                          <CallRecordingPlayButton
+                            exotelId={r.exotelId}
+                            hasRecording={hasRecording}
+                            expanded={playOpen}
+                            onToggle={() => setExpandedRecordingId(playOpen ? null : r.exotelId)}
+                          />
                         ) : (
                           "—"
                         )}
@@ -230,6 +241,14 @@ export function CallAnalyticsMyLogs({
                         </div>
                       </td>
                     </tr>
+                    {r.exotelId ? (
+                      <CallRecordingInlinePlayer
+                        exotelId={r.exotelId}
+                        open={playOpen}
+                        colSpan={7}
+                        onToggle={() => setExpandedRecordingId(null)}
+                      />
+                    ) : null}
                     {r.exotelId && contextId === r.exotelId ? (
                       <tr>
                         <td colSpan={7} className="px-2 pb-2">

@@ -24,6 +24,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
+import { TrainingImportPanel } from "@/components/training/training-import-panel";
+import { useAuth } from "@/lib/auth";
 
 type ManagerCourse = {
   id: string;
@@ -65,6 +67,7 @@ const ROLE_OPTIONS = [
 
 export function TrainingCourseManagerPage() {
   const { courseId } = useParams();
+  const { readOnly } = useAuth();
   const qc = useQueryClient();
   const nav = useNavigate();
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -285,11 +288,19 @@ export function TrainingCourseManagerPage() {
 
         <TabsContent value="import" className="pt-4">
           <p className="mb-4 text-sm text-muted-foreground">
-            Import a module package into this course. Match by externalId; tick remove-missing on the global import page when applying.
+            Import a module package into this course. Items match by externalId. Preview shows New, Updated, and content only in the course (removed if you tick remove-missing).
           </p>
-          <Button asChild>
-            <Link to={`/training/import?courseId=${courseId}`}>Open import package</Link>
-          </Button>
+          {courseId ? (
+            <TrainingImportPanel
+              previewPath={`/api/training/manage/courses/${courseId}/import/preview`}
+              commitPath={`/api/training/manage/courses/${courseId}/import/commit`}
+              disabled={readOnly}
+              showRemoveMissing
+              onCommitted={() => {
+                void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
+              }}
+            />
+          ) : null}
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-6 pt-4">

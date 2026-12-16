@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AnalyticsCharts } from "@/components/call-analytics-charts";
 import { Download, Phone } from "lucide-react";
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
-import { CallRecordingListen } from "@/components/call-recording-listen";
+import {
+  CallRecordingInlinePlayer,
+  CallRecordingPlayButton,
+} from "@/components/call-recording-inline-player";
 import { toast } from "sonner";
 import { CallAnalyticsExotelSyncPanel, type ExotelSyncStatus } from "@/components/call-analytics-exotel-sync-panel";
 import { CallAnalyticsCompareSheet } from "@/components/call-analytics-compare-panel";
@@ -240,6 +243,7 @@ export function CallAnalyticsPage() {
   const [drillStatus, setDrillStatus] = useState("all");
   const [drillAgent, setDrillAgent] = useState("all");
   const [drillDirection, setDrillDirection] = useState("all");
+  const [drillRecordingId, setDrillRecordingId] = useState<string | null>(null);
   const dialGuardRef = useRef<Map<string, number>>(new Map());
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [callsGuideOpen, setCallsGuideOpen] = useState(false);
@@ -519,6 +523,7 @@ export function CallAnalyticsPage() {
     setDrillStatus("all");
     setDrillAgent("all");
     setDrillDirection("all");
+    setDrillRecordingId(null);
   }, [drill?.key, drill?.chartDate, drill?.hour, drill?.title]);
 
   const drillFilterOptions = useMemo(() => {
@@ -951,8 +956,12 @@ export function CallAnalyticsPage() {
                           </td>
                         </tr>
                       ))
-                    : filteredDrillItems.map((r) => (
-                        <tr key={r.id} className="border-b border-border/40">
+                    : filteredDrillItems.map((r) => {
+                        const playOpen = drillRecordingId === r.exotelId;
+                        const hasRecording = Boolean(r.recordingUrl?.trim());
+                        return (
+                        <Fragment key={r.id}>
+                        <tr className="border-b border-border/40">
                           <td className="px-3 py-2 align-top">
                             {drillShowsCallbackLag ? (
                               <CallbackClosureSummary r={r} />
@@ -985,8 +994,13 @@ export function CallAnalyticsPage() {
                           ) : null}
                           <td className="px-3 py-2 text-xs">{r.appName || "—"}</td>
                           <td className="px-3 py-2">
-                            {r.recordingUrl && r.exotelId ? (
-                              <CallRecordingListen exotelId={r.exotelId} />
+                            {r.exotelId ? (
+                              <CallRecordingPlayButton
+                                exotelId={r.exotelId}
+                                hasRecording={hasRecording}
+                                expanded={playOpen}
+                                onToggle={() => setDrillRecordingId(playOpen ? null : r.exotelId ?? null)}
+                              />
                             ) : (
                               "—"
                             )}
@@ -999,7 +1013,17 @@ export function CallAnalyticsPage() {
                             />
                           </td>
                         </tr>
-                      ))}
+                        {r.exotelId ? (
+                          <CallRecordingInlinePlayer
+                            exotelId={r.exotelId}
+                            open={playOpen}
+                            colSpan={drillShowsCallbackLag ? 10 : 9}
+                            onToggle={() => setDrillRecordingId(null)}
+                          />
+                        ) : null}
+                        </Fragment>
+                        );
+                      })}
                 </tbody>
               </table>
             ) : null}

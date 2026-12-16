@@ -90,7 +90,12 @@ export function TrainingOutlineRail({
                               title={st?.locked ? "Complete the previous lesson to unlock" : les.title}
                             >
                               <LessonStatusIcon completed={st?.completed} locked={st?.locked} active={active} />
-                              <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-5">{les.title}</span>
+                              <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-5">
+                                {les.title}
+                                {st?.contentUpdated ? (
+                                  <span className="ml-1.5 inline-block size-1.5 shrink-0 rounded-full bg-amber-500 align-middle" title="Lesson updated — review again" />
+                                ) : null}
+                              </span>
                             </Link>
                           </li>
                         );
@@ -107,6 +112,7 @@ export function TrainingOutlineRail({
                             label={q.title || "Section quiz"}
                             locked={locked}
                             score={att?.score}
+                            retakeAvailable={att?.retakeAvailable}
                             active={location.pathname === `/training/quizzes/${q.id}`}
                           />
                         );
@@ -127,6 +133,7 @@ export function TrainingOutlineRail({
                     label={q.title || "Module quiz"}
                     locked={locked}
                     score={att?.score}
+                    retakeAvailable={att?.retakeAvailable}
                     active={location.pathname === `/training/quizzes/${q.id}`}
                     className="ml-4 mt-2"
                   />
@@ -168,6 +175,7 @@ function QuizRow({
   score,
   active,
   className,
+  retakeAvailable,
 }: {
   courseId: string;
   quizId: string;
@@ -176,6 +184,7 @@ function QuizRow({
   score?: number;
   active?: boolean;
   className?: string;
+  retakeAvailable?: boolean;
 }) {
   const href = `/training/quizzes/${quizId}?course=${courseId}`;
   return (
@@ -192,7 +201,12 @@ function QuizRow({
       )}
     >
       <ClipboardList className="mt-0.5 size-4 shrink-0 opacity-80" />
-      <span className="line-clamp-2 min-w-0 flex-1">{label}</span>
+      <span className="line-clamp-2 min-w-0 flex-1">
+        {label}
+        {retakeAvailable ? (
+          <span className="ml-1 text-[10px] font-semibold uppercase text-amber-700">Retake</span>
+        ) : null}
+      </span>
       {score != null ? <span className="shrink-0 text-xs font-semibold tabular-nums">{score}%</span> : null}
     </Link>
   );

@@ -3,7 +3,7 @@ export type TrainingPlayerResponse = {
   enrollment: { progressPct: number; status: string; dueDate: string } | null;
   stats: { moduleCount: number; lessonCount: number; estMinutes: number; quizCount: number };
   quizzes: { id: string; scope: string; refId: string; title: string; gated: boolean }[];
-  quizAttempts: Record<string, { score: number; passed: boolean }>;
+  quizAttempts: Record<string, { score: number; passed: boolean; retakeAvailable?: boolean }>;
   outline: {
     id: string;
     title: string;
@@ -16,7 +16,7 @@ export type TrainingPlayerResponse = {
       lessons: { id: string; title: string; estMinutes: number }[];
     }[];
   }[];
-  lessonStates: Record<string, { locked: boolean; completed: boolean }>;
+  lessonStates: Record<string, { locked: boolean; completed: boolean; contentUpdated?: boolean }>;
   sectionStates: Record<
     string,
     { locked: boolean; quizPassed: boolean; quizId?: string; lessonsComplete: boolean }

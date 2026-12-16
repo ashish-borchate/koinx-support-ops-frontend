@@ -15,11 +15,13 @@ export function CallRecordingInlinePlayer({
   open,
   onToggle,
   className,
+  colSpan = 6,
 }: {
   exotelId: string;
   open: boolean;
   onToggle: () => void;
   className?: string;
+  colSpan?: number;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +111,7 @@ export function CallRecordingInlinePlayer({
 
   return (
     <tr className={cn("bg-muted/20", className)}>
-      <td colSpan={6} className="px-2 py-3">
+      <td colSpan={colSpan} className="px-2 py-3">
         <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3">
           {loading ? <span className="text-xs text-muted-foreground">Loading audio…</span> : null}
           {error ? <span className="text-xs text-destructive">{error}</span> : null}

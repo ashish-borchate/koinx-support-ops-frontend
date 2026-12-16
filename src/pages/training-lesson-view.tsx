@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowRight, Pencil } from "lucide-react";
@@ -265,7 +266,7 @@ export function TrainingLessonViewPage() {
       ) : L.page ? (
         <TrainingLessonCommentProvider pageId={L.page.id}>
           <LessonCommentDeepLink pageId={L.page.id} />
-          <div key={lessonId} className="mt-4 pb-14">
+          <div key={lessonId} className="mt-4 pb-16">
             <TrainingLessonSections content={learnerContent} hideEmptyWatch />
             {!editMode && hasNext ? (
               <div className="mt-8 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -296,33 +297,35 @@ export function TrainingLessonViewPage() {
               </div>
             ) : null}
           </div>
-          {!editMode ? (
-            <div className="sticky bottom-0 z-30 -mx-6 border-t border-border bg-background px-6 sm:-mx-10 sm:px-10">
-              <div className="flex h-12 items-center">{lessonBottomBar}</div>
-            </div>
-          ) : null}
+          {!editMode ? <LessonViewportFooter>{lessonBottomBar}</LessonViewportFooter> : null}
         </TrainingLessonCommentProvider>
       ) : null}
-      {editMode ? (
-        <footer className="sticky bottom-0 z-30 -mx-6 mt-8 border-t border-border bg-background px-6 sm:-mx-10 sm:px-10">
-          <div className="flex h-12 items-center">{lessonBottomBar}</div>
-        </footer>
-      ) : null}
+      {editMode ? <LessonViewportFooter>{lessonBottomBar}</LessonViewportFooter> : null}
 
       <ReportIssueDialog open={reportOpen} onOpenChange={setReportOpen} source={reportSource} />
     </TrainingPlayerShell>
   );
 }
 
+function LessonViewportFooter({ children }: { children: ReactNode }) {
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="fixed inset-x-0 bottom-0 z-[50] flex h-12 items-center border-t border-border bg-white px-6 shadow-[0_-1px_0_0_rgb(0_0_0/0.04)] sm:px-10 dark:bg-background">
+      <div className="w-full">{children}</div>
+    </div>,
+    document.body,
+  );
+}
+
 function LessonCommentDeepLink({ pageId }: { pageId: string }) {
   const [params] = useSearchParams();
   const ui = useLessonCommentsUi();
+  const commentId = params.get("comment");
   useEffect(() => {
-    const id = params.get("comment");
-    if (!id || !ui) return;
-    const t = window.setTimeout(() => ui.scrollToComment(id), 400);
+    if (!commentId || !ui) return;
+    const t = window.setTimeout(() => ui.scrollToComment(commentId), 400);
     return () => window.clearTimeout(t);
-  }, [params, ui, pageId]);
+  }, [commentId, ui, pageId]);
   return null;
 }
 
@@ -362,7 +365,7 @@ function LessonBottomBar({
   onReport: () => void;
 }) {
   return (
-    <div className="flex h-full w-full flex-wrap items-center justify-between gap-3 bg-background text-[12px] text-muted-foreground">
+    <div className="flex h-12 w-full flex-wrap items-center justify-between gap-3 bg-white text-[12px] text-muted-foreground dark:bg-background">
       {ctx ? (
         <LessonBreadcrumb
           className="min-w-0 flex-1"

@@ -168,13 +168,13 @@ export function TrainingLessonCommentProvider({
     }
   }, []);
 
-  const refreshAnchors = useCallback(() => {
+  const commentsKey = useMemo(() => `${comments.length}:${showResolved}:${comments.map((c) => c.id).join(",")}`, [comments, showResolved]);
+
+  const updateMarginBubbles = useCallback(() => {
     const root = rootRef.current?.querySelector(lessonRootSelector);
     const rail = railRef.current;
-    if (!root) return;
-    applyCommentAnchors(root, comments, { showResolved });
+    if (!root || !rail) return;
     const byBlock = commentsByBlockId(comments, showResolved);
-    if (!rail) return;
     const railRect = rail.getBoundingClientRect();
     const next: { blockId: string; top: number; count: number }[] = [];
     for (const [blockId, count] of byBlock) {
@@ -183,11 +183,31 @@ export function TrainingLessonCommentProvider({
       const br = block.getBoundingClientRect();
       next.push({ blockId, top: br.top - railRect.top + 4, count });
     }
-    setMarginBubbles(next);
+    setMarginBubbles((prev) => {
+      if (
+        prev.length === next.length &&
+        prev.every(
+          (p, i) =>
+            p.blockId === next[i]?.blockId &&
+            p.count === next[i]?.count &&
+            Math.abs(p.top - (next[i]?.top ?? 0)) < 2,
+        )
+      ) {
+        return prev;
+      }
+      return next;
+    });
   }, [comments, lessonRootSelector, showResolved]);
 
   useLayoutEffect(() => {
-    refreshAnchors();
+    const root = rootRef.current?.querySelector(lessonRootSelector);
+    if (!root) return;
+    applyCommentAnchors(root, comments, { showResolved });
+    updateMarginBubbles();
+    return () => clearCommentAnchors(root);
+  }, [commentsKey, lessonRootSelector, comments, showResolved, updateMarginBubbles]);
+
+  useLayoutEffect(() => {
     const root = rootRef.current?.querySelector(lessonRootSelector);
     if (!root) return;
     const onMarkClick = (e: Event) => {
@@ -199,22 +219,25 @@ export function TrainingLessonCommentProvider({
       openThreadAt(mark.dataset.commentId, mark.getBoundingClientRect());
     };
     root.addEventListener("click", onMarkClick);
-    return () => {
-      root.removeEventListener("click", onMarkClick);
-      clearCommentAnchors(root);
-    };
-  }, [lessonRootSelector, refreshAnchors, openThreadAt]);
+    return () => root.removeEventListener("click", onMarkClick);
+  }, [lessonRootSelector, openThreadAt]);
 
   useEffect(() => {
-    const onScroll = () => refreshAnchors();
-    window.addEventListener("resize", onScroll);
-    const root = rootRef.current?.querySelector(lessonRootSelector);
-    root?.closest("main")?.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("resize", onScroll);
-      root?.closest("main")?.removeEventListener("scroll", onScroll);
+    let raf = 0;
+    const schedule = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => updateMarginBubbles());
     };
-  }, [lessonRootSelector, refreshAnchors]);
+    window.addEventListener("resize", schedule);
+    const root = rootRef.current?.querySelector(lessonRootSelector);
+    const main = root?.closest("main");
+    main?.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", schedule);
+      main?.removeEventListener("scroll", schedule);
+    };
+  }, [lessonRootSelector, updateMarginBubbles]);
 
   const onMouseUp = useCallback(() => {
     if (composerOpen) return;

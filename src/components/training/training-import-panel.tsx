@@ -312,6 +312,7 @@ export function TrainingImportPanel({
 }
 
 export function TrainingImportReportView({ report }: { report: TrainingImportReport }) {
+  const [notInOpen, setNotInOpen] = useState(false);
   return (
     <div className="space-y-4 rounded-xl border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -387,8 +388,11 @@ export function TrainingImportReportView({ report }: { report: TrainingImportRep
       </div>
 
       {report.notInPackage.length ? (
-        <div className="text-xs text-muted-foreground">
-          <p className="font-semibold text-foreground">In course but not in this package</p>
+        <details className="text-xs text-muted-foreground" open={notInOpen} onToggle={(e) => setNotInOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer font-semibold text-foreground">
+            In course but not in this package ({report.notInPackage.length})
+          </summary>
+          <p className="mt-1 text-[11px]">These stay as they are unless you tick Remove content not in package.</p>
           <ul className="mt-1 list-disc pl-5">
             {report.notInPackage.map((row) => (
               <li key={`${row.kind}-${row.externalId}`}>
@@ -396,7 +400,7 @@ export function TrainingImportReportView({ report }: { report: TrainingImportRep
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       ) : null}
     </div>
   );

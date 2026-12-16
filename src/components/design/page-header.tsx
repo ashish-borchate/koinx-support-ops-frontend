@@ -20,7 +20,7 @@ export function PageHeader({
 }) {
   return (
     <div className={cn("mb-8 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between", className)}>
-      <div className="min-w-0 flex-1 max-w-2xl">
+      <div className="min-w-0 flex-1">
         {eyebrow ? (
           <p className="overflow-visible text-[11px] font-semibold leading-normal tracking-[0.12em] text-primary/80 uppercase">
             {eyebrow}

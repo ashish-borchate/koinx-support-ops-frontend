@@ -129,7 +129,16 @@ export function TrainingManageListPage() {
       </div>
 
       <DataTableShell className="overflow-x-auto">
-        <table className="w-full min-w-[64rem] text-sm">
+        <table className="w-full min-w-[64rem] table-fixed text-sm">
+          <colgroup>
+            <col className="w-[34%]" />
+            <col className="w-[11%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[8%]" />
+            <col className="w-[14%]" />
+            <col className="w-[17%]" />
+          </colgroup>
           <thead className="border-b bg-muted/20 text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-3 text-left font-medium">Course</th>

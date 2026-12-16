@@ -1,6 +1,6 @@
 import { List, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TrainingProgressRing } from "@/components/training/training-progress-ring";
+import { TrainingProgressBar } from "@/components/training/training-progress-bar";
 import { courseProgressPct } from "@/lib/training-course-utils";
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
 import { cn } from "@/lib/utils";
@@ -46,21 +46,13 @@ export function TrainingCoursePlayerBar({
       <span className="hidden text-muted-foreground sm:inline" aria-hidden>
         ·
       </span>
-      <p className="min-w-0 flex-1 truncate font-medium text-foreground" title={data.course.title}>
-        {data.course.title}
-      </p>
-      <button
-        type="button"
-        className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={onOpenOutline}
-        aria-label={`Course progress ${Math.round(pct)} percent`}
-      >
-        <TrainingProgressRing pct={pct} size={36} stroke={4} />
-      </button>
+      <p className="min-w-0 flex-1 whitespace-nowrap font-medium text-foreground">{data.course.title}</p>
+      <div className="hidden shrink-0 items-center gap-2 sm:flex">
+        <span className="whitespace-nowrap text-muted-foreground">Progress {Math.round(pct)}%</span>
+        <TrainingProgressBar pct={pct} />
+      </div>
       {subtitle ? (
-        <p className="hidden min-w-0 max-w-[min(40vw,320px)] truncate text-muted-foreground lg:block" title={subtitle}>
-          {subtitle}
-        </p>
+        <p className="hidden min-w-0 whitespace-nowrap text-muted-foreground lg:block">{subtitle}</p>
       ) : null}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2 text-xs" disabled={prevDisabled} onClick={onPrev}>

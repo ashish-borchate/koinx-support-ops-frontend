@@ -171,7 +171,7 @@ export function FeatureImpactDetailPage() {
         <div className="min-w-0 space-y-1">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Feature impact</p>
           <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{impact.name}</h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{impact.reason}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{impact.reason}</p>
         </div>
         {canMutate("feature_impact.manage") ? (
           <Link

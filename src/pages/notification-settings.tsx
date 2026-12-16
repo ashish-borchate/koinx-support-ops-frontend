@@ -428,7 +428,7 @@ export function NotificationSettingsPage() {
       <header className="flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Notification Settings</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Manage automated reminders, alerts, and team notifications.
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

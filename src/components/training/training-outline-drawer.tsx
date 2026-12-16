@@ -12,7 +12,7 @@ import {
   quizForRef,
   sectionProgress,
 } from "@/lib/training-course-utils";
-import { TrainingProgressRing } from "@/components/training/training-progress-ring";
+import { TrainingProgressBar } from "@/components/training/training-progress-bar";
 import { Button } from "@/components/ui/button";
 import {
   lessonHref,
@@ -71,14 +71,17 @@ export function TrainingOutlineDrawer({
 
   const body = (
     <div className={cn("flex h-full flex-col bg-background", asPanel ? "w-[300px] border-r border-border" : "w-[360px]")}>
-      <div className="flex items-start gap-2 border-b border-border px-4 py-3">
+      <div className="flex items-start gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0 flex-1">
           <p className="text-base font-semibold leading-snug">{data.course.title}</p>
-          <p className="mt-1 text-[12px] text-muted-foreground">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="whitespace-nowrap text-[12px] text-muted-foreground">Progress {Math.round(pct)}%</span>
+            <TrainingProgressBar pct={pct} />
+          </div>
+          <p className="mt-2 whitespace-nowrap text-[12px] text-muted-foreground">
             {lessonDone} of {data.stats.lessonCount} lessons · {quizStats.passed} of {quizStats.total} quizzes passed
           </p>
         </div>
-        <TrainingProgressRing pct={pct} size={52} stroke={5} className="shrink-0" />
         <Button
           type="button"
           variant="ghost"

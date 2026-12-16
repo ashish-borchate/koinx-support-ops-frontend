@@ -1,14 +1,10 @@
-import { useEffect, useState } from "react";
-import { List } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { LessonHeading } from "@/lib/training-content-utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { scrollToLessonHeading } from "@/lib/lesson-heading";
 
-/** Wide-layout sidebar TOC — only shown ≥1800px via parent wrapper. */
-export function LessonOnPageSidebar({ headings }: { headings: LessonHeading[] }) {
+function useActiveHeading(headings: LessonHeading[]) {
   const [active, setActive] = useState(headings[0]?.id ?? "");
-
   useEffect(() => {
     if (!headings.length) return;
     const els = headings
@@ -28,80 +24,61 @@ export function LessonOnPageSidebar({ headings }: { headings: LessonHeading[] })
     els.forEach((el) => obs.observe(el));
     return () => obs.disconnect();
   }, [headings]);
-
-  if (!headings.length) return null;
-
-  return (
-    <aside className="sticky top-24 hidden max-h-[calc(100svh-8rem)] w-[200px] overflow-y-auto pl-4 min-[1440px]:block">
-      <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">On this page</p>
-      <ul className="space-y-2 border-l border-border/60">
-        {headings.map((h) => (
-          <li key={h.id}>
-            <button
-              type="button"
-              className={cn(
-                "block w-full border-l-2 py-0.5 pl-3 text-left text-[13px] leading-snug text-muted-foreground hover:text-foreground",
-                h.level >= 3 && "pl-5 text-[12px]",
-                active === h.id ? "border-l-primary font-medium text-primary" : "border-l-transparent",
-              )}
-              onClick={() => scrollToLessonHeading(h.id)}
-            >
-              {h.text}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </aside>
-  );
+  return active;
 }
 
-/** Mobile / tablet: popover only — no floating tick labels on desktop. */
-export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
-  const [active, setActive] = useState(headings[0]?.id ?? "");
-
-  useEffect(() => {
-    if (!headings.length) return;
-    const els = headings
-      .map((h) => document.querySelector(`[data-lesson-heading="${h.id}"]`))
-      .filter(Boolean) as HTMLElement[];
-    if (!els.length) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible[0]?.target) {
-          const id = visible[0].target.getAttribute("data-lesson-heading");
-          if (id) setActive(id);
-        }
-      },
-      { rootMargin: "-20% 0px -55% 0px", threshold: [0, 0.2, 0.5] },
-    );
-    els.forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
-  }, [headings]);
+/** Notion-style edge dashes + hover card; fixed, no layout width. */
+export function NotionLessonNav({ headings }: { headings: LessonHeading[] }) {
+  const active = useActiveHeading(headings);
+  const [hover, setHover] = useState(false);
+  const leaveTimer = useRef<number | null>(null);
 
   if (!headings.length) return null;
 
+  const open = () => {
+    if (leaveTimer.current) window.clearTimeout(leaveTimer.current);
+    setHover(true);
+  };
+  const scheduleClose = () => {
+    leaveTimer.current = window.setTimeout(() => setHover(false), 120);
+  };
+
   return (
-    <nav className="fixed right-2 top-1/2 z-40 flex -translate-y-1/2 min-[1440px]:hidden" aria-label="On this page">
-      <Popover>
-        <PopoverTrigger asChild>
+    <div
+      className="fixed right-3 top-1/2 z-40 hidden -translate-y-1/2 min-[1024px]:block"
+      onMouseEnter={open}
+      onMouseLeave={scheduleClose}
+      aria-label="On this page"
+    >
+      <div className="flex flex-col items-end gap-2 py-2">
+        {headings.map((h) => (
           <button
+            key={h.id}
             type="button"
-            className="flex size-8 items-center justify-center rounded-full border border-border/60 bg-card/90 shadow-sm backdrop-blur-sm lg:hidden"
-            aria-label="Open page contents"
-          >
-            <List className="size-3.5" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent side="left" align="center" className="max-h-[min(60vh,320px)] w-56 overflow-y-auto p-3">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">On this page</p>
+            title={h.text}
+            className={cn(
+              "h-0.5 shrink-0 rounded-full bg-muted-foreground/35 transition-colors hover:bg-muted-foreground/60",
+              h.level >= 3 ? "w-3 mr-2" : "w-5",
+              active === h.id && "bg-primary",
+            )}
+            onClick={() => scrollToLessonHeading(h.id)}
+          />
+        ))}
+      </div>
+      {hover ? (
+        <div
+          className="absolute right-6 top-1/2 max-h-[min(70vh,420px)] w-56 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border/80 bg-card p-3 shadow-lg"
+          onMouseEnter={open}
+          onMouseLeave={scheduleClose}
+        >
           <ul className="space-y-1">
             {headings.map((h) => (
               <li key={h.id}>
                 <button
                   type="button"
                   className={cn(
-                    "block w-full py-0.5 text-left text-[13px] text-muted-foreground hover:text-foreground",
+                    "block w-full py-1 text-left text-[13px] leading-snug text-muted-foreground hover:text-foreground",
+                    h.level >= 3 && "pl-3",
                     active === h.id && "font-medium text-primary",
                   )}
                   onClick={() => scrollToLessonHeading(h.id)}
@@ -111,8 +88,17 @@ export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
               </li>
             ))}
           </ul>
-        </PopoverContent>
-      </Popover>
-    </nav>
+        </div>
+      ) : null}
+    </div>
   );
+}
+
+/** @deprecated use NotionLessonNav */
+export function LessonOnPageSidebar() {
+  return null;
+}
+
+export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
+  return <NotionLessonNav headings={headings} />;
 }

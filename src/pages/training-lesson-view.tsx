@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowRight, ChevronLeft, ChevronRight, Flag, Pencil } from "lucide-react";
+import { ArrowRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { TrainingEditor } from "@/training/training-editor";
@@ -11,13 +11,17 @@ import { TrainingPlayerShell, useTrainingPlayer } from "@/components/training/tr
 import { TrainingKeyIdeaCard, TrainingLessonSections } from "@/training/training-lesson-sections";
 import { prepareLearnerContent } from "@/training/prepare-learner-content";
 import { ReportIssueDialog, type ReportIssueSource } from "@/components/report-issue-dialog";
-import { LessonOnPageSidebar, LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
+import { NotionLessonNav } from "@/components/training/lesson-on-page-toc";
+import {
+  TrainingLessonCommentProvider,
+  LessonCommentsBottomButton,
+  LessonReportButton,
+} from "@/components/training/training-lesson-inline-comments";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
 import { adjacentLessonTitles, lessonPositionInCourse, quizForRef } from "@/lib/training-course-utils";
 import { TrainingCoursePlayerBar } from "@/components/training/training-course-player-bar";
 import { normalizeTrainingInitialContent } from "@/training/normalize-content";
 import { extractLessonSectionHeadings, keyIdeaDisplaySummary } from "@/lib/lesson-heading";
-import { TrainingLessonComments } from "@/components/training/training-lesson-comments";
 
 type LessonPayload = {
   lesson: {
@@ -204,76 +208,25 @@ export function TrainingLessonViewPage() {
   const hasDraftOnServer = L.page?.draftContent != null && L.page.draftContent !== undefined;
   const canSave = draftContent != null;
 
-  const lessonToolbar = (
-    <div className="flex w-full flex-wrap items-center justify-between gap-3 text-[12px] text-muted-foreground">
-      {ctx ? (
-        <LessonBreadcrumb
-          className="min-w-0 flex-1"
-          courseId={courseId}
-          courseTitle={courseTitle}
-          moduleOrder={ctx.moduleOrder}
-          moduleId={ctx.moduleId}
-          sectionTitle={ctx.sectionTitle}
-          sectionId={ctx.sectionId}
-          lessonIndexInSection={ctx.lessonIndexInSection}
-          lessonCountInSection={ctx.lessonCountInSection}
-        />
-      ) : (
-        <p className="min-w-0 truncate">{L.title}</p>
-      )}
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-        {!editMode ? (
-          <>
-            <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!adjacent.prev} onClick={goPrev} aria-label="Previous lesson">
-              <ChevronLeft className="size-4" />
-            </Button>
-            <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" disabled={!hasNext} onClick={goNext} aria-label="Next lesson">
-              <ChevronRight className="size-4" />
-            </Button>
-            <span className="hidden whitespace-nowrap px-1 sm:inline">~{L.estMinutes} min</span>
-          </>
-        ) : null}
-        {canEdit && !editMode ? (
-          <Button type="button" variant="outline" size="sm" className="ml-1 h-8 gap-1 px-2 text-xs" onClick={enterEditMode}>
-            <Pencil className="size-3" />
-            Edit lesson
-            {hasDraftOnServer ? <span className="size-1.5 rounded-full bg-amber-500" title="Unpublished draft" /> : null}
-          </Button>
-        ) : null}
-        {canEdit && editMode ? (
-          <>
-            <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" disabled={savePage.isPending} onClick={cancelEdit}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 px-2 text-xs"
-              disabled={savePage.isPending || !canSave}
-              onClick={() => canSave && savePage.mutate({ content: draftContent, publish: false })}
-            >
-              Save draft
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 px-3 text-xs"
-              disabled={savePage.isPending || !canSave}
-              onClick={() => canSave && savePage.mutate({ content: draftContent, publish: true })}
-            >
-              Save
-            </Button>
-          </>
-        ) : null}
-        {L.page?.id ? <TrainingLessonComments pageId={L.page.id} headings={headings} /> : null}
-        {can("reported_issues.create") ? (
-          <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" title="Report issue" aria-label="Report issue" onClick={() => setReportOpen(true)}>
-            <Flag className="size-3.5" />
-          </Button>
-        ) : null}
-      </div>
-    </div>
+  const lessonBottomBar = (
+    <LessonBottomBar
+      ctx={ctx}
+      courseId={courseId}
+      courseTitle={courseTitle}
+      estMinutes={L.estMinutes}
+      editMode={editMode}
+      canEdit={canEdit}
+      hasDraftOnServer={hasDraftOnServer}
+      savePending={savePage.isPending}
+      canSave={canSave}
+      onEnterEdit={enterEditMode}
+      onCancelEdit={cancelEdit}
+      onSaveDraft={() => canSave && savePage.mutate({ content: draftContent, publish: false })}
+      onPublish={() => canSave && savePage.mutate({ content: draftContent, publish: true })}
+      pageId={L.page?.id}
+      canReport={can("reported_issues.create")}
+      onReport={() => setReportOpen(true)}
+    />
   );
 
   const lessonPos = player.data ? lessonPositionInCourse(player.data, lessonId) : null;
@@ -298,10 +251,8 @@ export function TrainingLessonViewPage() {
           />
         ) : null
       }
-      toolbar={lessonToolbar}
-      rightRail={!editMode ? <LessonOnPageSidebar headings={headings} /> : undefined}
     >
-      {!editMode ? <LessonOnPageToc headings={headings} /> : null}
+      {!editMode ? <NotionLessonNav headings={headings} /> : null}
       <header className="space-y-4 pb-2 pt-2">
         <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>
         {!editMode ? <TrainingKeyIdeaCard summary={keyIdea} /> : null}
@@ -311,13 +262,12 @@ export function TrainingLessonViewPage() {
           <TrainingEditor key={`${lessonId}-${String(hasDraftOnServer)}`} initialContent={editorSeedContent} onChange={setDraftContent} />
         </div>
       ) : L.page ? (
-        <div key={lessonId} className="mt-4">
-          <TrainingLessonSections content={learnerContent} hideEmptyWatch />
-        </div>
-      ) : null}
-
-      {!editMode && hasNext ? (
-        <div className="mt-10 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <TrainingLessonCommentProvider pageId={L.page.id}>
+          <div key={lessonId} className="mt-4">
+            <TrainingLessonSections content={learnerContent} hideEmptyWatch />
+          </div>
+          {!editMode && hasNext ? (
+        <div className="mt-8 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 text-sm text-muted-foreground">
             {adjacent.prev ? (
               <button type="button" className="text-left hover:text-foreground" onClick={goPrev}>
@@ -342,9 +292,92 @@ export function TrainingLessonViewPage() {
             )}
           </Button>
         </div>
+          ) : null}
+          {!editMode ? <footer className="mt-10 border-t border-border pt-4">{lessonBottomBar}</footer> : null}
+        </TrainingLessonCommentProvider>
       ) : null}
+      {editMode ? <footer className="mt-10 border-t border-border pt-4">{lessonBottomBar}</footer> : null}
 
       <ReportIssueDialog open={reportOpen} onOpenChange={setReportOpen} source={reportSource} />
     </TrainingPlayerShell>
+  );
+}
+
+function LessonBottomBar({
+  ctx,
+  courseId,
+  courseTitle,
+  estMinutes,
+  editMode,
+  canEdit,
+  hasDraftOnServer,
+  savePending,
+  canSave,
+  onEnterEdit,
+  onCancelEdit,
+  onSaveDraft,
+  onPublish,
+  pageId,
+  canReport,
+  onReport,
+}: {
+  ctx: NonNullable<LessonPayload["context"]> | null;
+  courseId: string;
+  courseTitle: string;
+  estMinutes: number;
+  editMode: boolean;
+  canEdit: boolean;
+  hasDraftOnServer: boolean;
+  savePending: boolean;
+  canSave: boolean;
+  onEnterEdit: () => void;
+  onCancelEdit: () => void;
+  onSaveDraft: () => void;
+  onPublish: () => void;
+  pageId?: string;
+  canReport: boolean;
+  onReport: () => void;
+}) {
+  return (
+    <div className="flex w-full flex-wrap items-center justify-between gap-3 text-[12px] text-muted-foreground">
+      {ctx ? (
+        <LessonBreadcrumb
+          className="min-w-0 flex-1"
+          courseId={courseId}
+          courseTitle={courseTitle}
+          moduleOrder={ctx.moduleOrder}
+          moduleId={ctx.moduleId}
+          sectionTitle={ctx.sectionTitle}
+          sectionId={ctx.sectionId}
+          lessonIndexInSection={ctx.lessonIndexInSection}
+          lessonCountInSection={ctx.lessonCountInSection}
+        />
+      ) : null}
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        {!editMode ? <span className="whitespace-nowrap">~{estMinutes} min</span> : null}
+        {canEdit && !editMode ? (
+          <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2 text-xs" onClick={onEnterEdit}>
+            <Pencil className="size-3" />
+            Edit lesson
+            {hasDraftOnServer ? <span className="size-1.5 rounded-full bg-amber-500" title="Unpublished draft" /> : null}
+          </Button>
+        ) : null}
+        {canEdit && editMode ? (
+          <>
+            <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" disabled={savePending} onClick={onCancelEdit}>
+              Cancel
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" disabled={savePending || !canSave} onClick={onSaveDraft}>
+              Save draft
+            </Button>
+            <Button type="button" size="sm" className="h-8 px-3 text-xs" disabled={savePending || !canSave} onClick={onPublish}>
+              Save
+            </Button>
+          </>
+        ) : null}
+        {pageId && !editMode ? <LessonCommentsBottomButton pageId={pageId} /> : null}
+        {canReport && !editMode ? <LessonReportButton onClick={onReport} /> : null}
+      </div>
+    </div>
   );
 }

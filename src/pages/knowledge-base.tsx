@@ -105,7 +105,7 @@ export function KnowledgeBaseLibraryPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <PageHeader eyebrow="Internal reference" title="Knowledge Base" />
-          <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+          <p className="mt-2 text-sm text-muted-foreground">
             Internal learning and reference material for the Support team.
           </p>
         </div>

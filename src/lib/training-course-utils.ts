@@ -24,6 +24,34 @@ export function quizForRef(data: TrainingPlayerResponse, scope: string, refId: s
   return data.quizzes.find((q) => q.scope === scope && q.refId === refId);
 }
 
+export function courseQuizPassStats(data: TrainingPlayerResponse) {
+  let total = 0;
+  let passed = 0;
+  for (const q of data.quizzes) {
+    if (q.scope === "lesson") continue;
+    total += 1;
+    const st =
+      q.scope === "module"
+        ? data.moduleStates[q.refId]?.quizPassed
+        : data.sectionStates[q.refId]?.quizPassed;
+    if (st) passed += 1;
+  }
+  return { passed, total };
+}
+
+export function lessonPositionInCourse(data: TrainingPlayerResponse, lessonId: string) {
+  let index = 0;
+  for (const mod of data.outline) {
+    for (const sec of mod.sections) {
+      for (const les of sec.lessons) {
+        index += 1;
+        if (les.id === lessonId) return { index, total: data.stats.lessonCount, title: les.title };
+      }
+    }
+  }
+  return null;
+}
+
 export function courseProgressPct(data: TrainingPlayerResponse) {
   let total = 0;
   let done = 0;

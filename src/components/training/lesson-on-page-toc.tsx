@@ -32,7 +32,7 @@ export function LessonOnPageSidebar({ headings }: { headings: LessonHeading[] })
   if (!headings.length) return null;
 
   return (
-    <aside className="sticky top-24 hidden max-h-[calc(100svh-8rem)] w-[200px] overflow-y-auto pl-4 min-[1800px]:block">
+    <aside className="sticky top-24 hidden max-h-[calc(100svh-8rem)] w-[200px] overflow-y-auto pl-4 min-[1440px]:block">
       <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">On this page</p>
       <ul className="space-y-2 border-l border-border/60">
         {headings.map((h) => (
@@ -82,7 +82,7 @@ export function LessonOnPageToc({ headings }: { headings: LessonHeading[] }) {
   if (!headings.length) return null;
 
   return (
-    <nav className="fixed right-2 top-1/2 z-40 flex -translate-y-1/2 min-[1800px]:hidden" aria-label="On this page">
+    <nav className="fixed right-2 top-1/2 z-40 flex -translate-y-1/2 min-[1440px]:hidden" aria-label="On this page">
       <Popover>
         <PopoverTrigger asChild>
           <button

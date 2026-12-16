@@ -77,7 +77,7 @@ export function TrainingCoursePlayerPage() {
           My Training
         </Link>
         <span className="mx-2">/</span>
-        <span className="truncate font-medium text-foreground">{data.course.title}</span>
+        <span className="font-medium text-foreground">{data.course.title}</span>
       </div>
 
       <section className="mb-8 overflow-hidden rounded-2xl border border-border bg-card">
@@ -129,9 +129,7 @@ export function TrainingCoursePlayerPage() {
             {bullets.map((b) => (
               <li key={b} className="flex gap-2 text-[15px] leading-6">
                 <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span className="min-w-0 truncate" title={b}>
-                  {b}
-                </span>
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{b}</span>
               </li>
             ))}
           </ul>

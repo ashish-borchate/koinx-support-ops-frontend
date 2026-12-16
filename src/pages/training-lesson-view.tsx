@@ -13,7 +13,8 @@ import { prepareLearnerContent } from "@/training/prepare-learner-content";
 import { ReportIssueDialog, type ReportIssueSource } from "@/components/report-issue-dialog";
 import { LessonOnPageSidebar, LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
-import { adjacentLessonTitles, quizForRef } from "@/lib/training-course-utils";
+import { adjacentLessonTitles, lessonPositionInCourse, quizForRef } from "@/lib/training-course-utils";
+import { TrainingCoursePlayerBar } from "@/components/training/training-course-player-bar";
 import { normalizeTrainingInitialContent } from "@/training/normalize-content";
 import { extractLessonSectionHeadings, keyIdeaDisplaySummary } from "@/lib/lesson-heading";
 import { TrainingLessonComments } from "@/components/training/training-lesson-comments";
@@ -174,10 +175,7 @@ export function TrainingLessonViewPage() {
 
   if (lesson.isLoading || !lesson.data || !L) {
     return (
-      <TrainingPlayerShell
-        courseId={courseId}
-        breadcrumb={<span className="text-[13px] text-muted-foreground">Loading…</span>}
-      >
+      <TrainingPlayerShell courseId={courseId}>
         <div className="h-40 animate-pulse rounded-xl bg-muted" />
       </TrainingPlayerShell>
     );
@@ -206,7 +204,7 @@ export function TrainingLessonViewPage() {
   const hasDraftOnServer = L.page?.draftContent != null && L.page.draftContent !== undefined;
   const canSave = draftContent != null;
 
-  const lessonFooter = (
+  const lessonToolbar = (
     <div className="flex w-full flex-wrap items-center justify-between gap-3 text-[12px] text-muted-foreground">
       {ctx ? (
         <LessonBreadcrumb
@@ -278,10 +276,29 @@ export function TrainingLessonViewPage() {
     </div>
   );
 
+  const lessonPos = player.data ? lessonPositionInCourse(player.data, lessonId) : null;
+  const barSubtitle =
+    lessonPos && ctx
+      ? `Lesson ${lessonPos.index} of ${lessonPos.total} · ${L.title}`
+      : L.title;
+
   return (
     <TrainingPlayerShell
       courseId={courseId}
-      footer={lessonFooter}
+      courseBar={({ openOutline }) =>
+        player.data ? (
+          <TrainingCoursePlayerBar
+            data={player.data}
+            onOpenOutline={openOutline}
+            subtitle={barSubtitle}
+            onPrev={goPrev}
+            onNext={goNext}
+            prevDisabled={!adjacent.prev}
+            nextDisabled={!hasNext}
+          />
+        ) : null
+      }
+      toolbar={lessonToolbar}
       rightRail={!editMode ? <LessonOnPageSidebar headings={headings} /> : undefined}
     >
       {!editMode ? <LessonOnPageToc headings={headings} /> : null}

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { FileArchive, Upload } from "lucide-react";
+import { FileArchive, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { api, apiFormData } from "@/lib/api";
-import { toast } from "sonner";
+import { ApiError, api, apiFormDataImport } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { TrainingImportProgressPanel, type ImportProgressUi } from "@/components/training/training-import-progress";
 
 type ImportRowAction = "create" | "update" | "skip";
 
@@ -80,6 +80,30 @@ function buildForm(
   return form;
 }
 
+function importStats(report: TrainingImportReport) {
+  let lessons = 0;
+  let quizzes = 0;
+  for (const mod of report.modules) {
+    if (mod.quiz?.action !== "skip") quizzes += 1;
+    for (const sec of mod.sections) {
+      if (sec.quiz?.action !== "skip") quizzes += 1;
+      lessons += sec.lessons.length;
+    }
+  }
+  return { lessons, quizzes, screenshots: report.screenshots.found.length };
+}
+
+function applyTargetFromReport(
+  report: TrainingImportReport,
+  courses: { id: string; externalId?: string }[],
+  setSelectedCourseId: (id: string) => void,
+) {
+  const match = courses.find((c) => c.externalId && c.externalId === report.course.externalId);
+  if (match) setSelectedCourseId(match.id);
+  else if (report.course.id) setSelectedCourseId(report.course.id);
+  else if (report.course.action === "create") setSelectedCourseId("__new__");
+}
+
 export function TrainingImportPanel({
   previewPath,
   commitPath,
@@ -109,10 +133,18 @@ export function TrainingImportPanel({
   const [selectedCourseId, setSelectedCourseId] = useState(defaultCourseId || targetCourseId || "__new__");
   const [importMode, setImportMode] = useState<"append" | "replace">("append");
   const [replaceModuleId, setReplaceModuleId] = useState<string>("");
+  const [progress, setProgress] = useState<ImportProgressUi>({ uploadPercent: 0, job: null });
+  const [failedStep, setFailedStep] = useState<string | undefined>();
+  const [banner, setBanner] = useState<
+    | { kind: "success"; message: string; courseId?: string }
+    | { kind: "error"; message: string; step?: string }
+    | null
+  >(null);
 
   const coursesQuery = useQuery({
     queryKey: ["training-manage", "courses", "import-picker"],
-    queryFn: () => api<{ courses: { id: string; title: string }[] }>("/api/training/manage/courses?filter=active"),
+    queryFn: () =>
+      api<{ courses: { id: string; title: string; externalId?: string }[] }>("/api/training/manage/courses?filter=active"),
     enabled: !lockTargetCourse,
   });
 
@@ -130,38 +162,74 @@ export function TrainingImportPanel({
     replaceModuleId: importMode === "replace" && replaceModuleId ? replaceModuleId : undefined,
   };
 
+  const courses = coursesQuery.data?.courses || [];
+
   const preview = useMutation({
     mutationFn: async () => {
+      setBanner(null);
+      setFailedStep(undefined);
+      setProgress({ uploadPercent: 0, job: null });
       const form = buildForm(files, formOpts);
-      return apiFormData<TrainingImportReport>(previewPath, form);
+      return apiFormDataImport<TrainingImportReport>(previewPath, form, {
+        onUploadProgress: (pct) => setProgress((p) => ({ ...p, uploadPercent: pct })),
+        onJobUpdate: (job) => setProgress({ uploadPercent: 100, job }),
+      });
     },
     onSuccess: (r) => {
       setReport(r);
-      if (r.errors.length) toast.error("Fix validation errors before importing");
-      else toast.success("Preview ready");
+      setProgress((p) => ({ ...p, job: { phase: "done", message: "Done" } }));
+      if (!lockTargetCourse) applyTargetFromReport(r, courses, setSelectedCourseId);
+      if (r.errors.length) setBanner({ kind: "error", message: "Fix validation errors before importing.", step: "converting" });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Preview failed"),
+    onError: (e) => {
+      const step = e instanceof ApiError ? String(e.payload?.failedStep || "") : undefined;
+      setFailedStep(step || "converting");
+      setBanner({ kind: "error", message: e instanceof Error ? e.message : "Preview failed", step });
+    },
   });
 
   const commit = useMutation({
     mutationFn: async () => {
+      setBanner(null);
+      setFailedStep(undefined);
+      setProgress({ uploadPercent: 0, job: null });
       const form = buildForm(files, formOpts);
-      return apiFormData<TrainingImportReport>(commitPath, form);
+      return apiFormDataImport<TrainingImportReport>(commitPath, form, {
+        onUploadProgress: (pct) => setProgress((p) => ({ ...p, uploadPercent: pct })),
+        onJobUpdate: (job) => setProgress({ uploadPercent: 100, job }),
+      });
     },
     onSuccess: (r) => {
       setReport(r);
+      setProgress((p) => ({ ...p, job: { phase: "done", message: "Done" } }));
       if (r.ok) {
-        toast.success("Package imported");
+        const stats = importStats(r);
+        const modTitle = r.modules[0]?.title || r.course.title;
+        setBanner({
+          kind: "success",
+          message: `Imported ${modTitle}: ${stats.lessons} lessons, ${stats.quizzes} quizzes, ${stats.screenshots} screenshots`,
+          courseId: r.course.id,
+        });
         onCommitted?.();
-      } else toast.error("Import failed");
+      } else {
+        setBanner({ kind: "error", message: r.errors[0]?.message || "Import failed", step: "saving" });
+        setFailedStep("saving");
+      }
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Import failed"),
+    onError: (e) => {
+      const step = e instanceof ApiError ? String(e.payload?.failedStep || "saving") : "saving";
+      setFailedStep(step);
+      setBanner({ kind: "error", message: e instanceof Error ? e.message : "Import failed", step });
+    },
   });
 
   const onFiles = useCallback((list: FileList | null) => {
     if (!list?.length) return;
     setFiles((prev) => [...prev, ...Array.from(list)]);
     setReport(null);
+    setBanner(null);
+    setFailedStep(undefined);
+    setProgress({ uploadPercent: 0, job: null });
   }, []);
 
   const onDrop = useCallback(
@@ -173,8 +241,18 @@ export function TrainingImportPanel({
   );
 
   const hasErrors = Boolean(report?.errors.length);
-  const canCommit = Boolean(report && report.ok && !hasErrors && !disabled);
+  const busy = preview.isPending || commit.isPending;
+  const pkgMatch = report ? courses.find((c) => c.externalId && c.externalId === report.course.externalId) : undefined;
+  const targetConflict = Boolean(
+    report &&
+      !lockTargetCourse &&
+      ((selectedCourseId === "__new__" && pkgMatch) ||
+        (resolvedTarget && report.course.id && resolvedTarget !== report.course.id) ||
+        (resolvedTarget && pkgMatch && resolvedTarget !== pkgMatch.id)),
+  );
+  const canCommit = Boolean(report && report.ok && !hasErrors && !disabled && !targetConflict && !busy);
   const hasFiles = files.length > 0;
+  const controlsDisabled = disabled || busy;
 
   return (
     <div className="space-y-4">
@@ -237,11 +315,11 @@ export function TrainingImportPanel({
         tabIndex={0}
         onDragOver={(e) => e.preventDefault()}
         onDrop={onDrop}
-        onClick={() => !disabled && inputRef.current?.click()}
-        onKeyDown={(e) => e.key === "Enter" && !disabled && inputRef.current?.click()}
+        onClick={() => !controlsDisabled && inputRef.current?.click()}
+        onKeyDown={(e) => e.key === "Enter" && !controlsDisabled && inputRef.current?.click()}
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-6 py-10 text-center hover:bg-muted/40",
-          disabled && "pointer-events-none opacity-60",
+          controlsDisabled && "pointer-events-none opacity-60",
         )}
       >
         <Upload className="h-7 w-7 text-muted-foreground" />
@@ -273,7 +351,7 @@ export function TrainingImportPanel({
             type="checkbox"
             checked={overwritePublished}
             onChange={(e) => setOverwritePublished(e.target.checked)}
-            disabled={disabled}
+            disabled={controlsDisabled}
           />
           Overwrite published items
         </label>
@@ -283,7 +361,7 @@ export function TrainingImportPanel({
               type="checkbox"
               checked={removeMissing}
               onChange={(e) => setRemoveMissing(e.target.checked)}
-              disabled={disabled}
+              disabled={controlsDisabled}
             />
             Remove content not in package
           </label>
@@ -291,20 +369,53 @@ export function TrainingImportPanel({
         <Button
           variant={hasFiles ? "secondary" : "outline"}
           className={cn(!hasFiles && "opacity-50")}
-          disabled={!hasFiles || disabled || preview.isPending}
+          disabled={!hasFiles || controlsDisabled}
           onClick={() => preview.mutate()}
         >
-          Preview
+          {preview.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+          {preview.isPending ? "Previewing…" : "Preview"}
         </Button>
         <Button
           variant="default"
           className={cn(!canCommit && "opacity-50")}
-          disabled={!canCommit || commit.isPending}
+          disabled={!canCommit}
           onClick={() => commit.mutate()}
         >
-          Import
+          {commit.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+          {commit.isPending ? "Importing…" : "Import"}
         </Button>
       </div>
+
+      {targetConflict ? (
+        <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-950">
+          <p className="font-semibold">Import target mismatch</p>
+          <p className="mt-1 text-xs">
+            This package belongs to course <strong>{report?.course.title}</strong> ({report?.course.externalId}). Choose that
+            course in the target dropdown before importing.
+          </p>
+        </div>
+      ) : null}
+
+      {busy || progress.uploadPercent > 0 || progress.job ? (
+        <TrainingImportProgressPanel progress={progress} failedStep={failedStep} />
+      ) : null}
+
+      {banner?.kind === "success" ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-900">
+          <p className="font-medium">{banner.message}</p>
+          {banner.courseId ? (
+            <Button asChild size="sm" variant="secondary">
+              <Link to={`/training/manage/courses/${banner.courseId}`}>Open course</Link>
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {banner?.kind === "error" ? (
+        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-900">
+          <p className="font-semibold">Import failed{banner.step ? ` at ${banner.step}` : ""}</p>
+          <p className="mt-1">{banner.message}</p>
+        </div>
+      ) : null}
 
       {report ? <TrainingImportReportView report={report} /> : null}
     </div>

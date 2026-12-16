@@ -106,7 +106,7 @@ function AccountMenu() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex max-w-[220px] items-center gap-2.5 rounded-xl border border-border/60 bg-card px-2 py-1.5 text-left shadow-[var(--shadow-card)] motion-safe:transition-[border-color,box-shadow] motion-safe:duration-200 hover:border-primary/20 hover:shadow-[var(--shadow-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="my-1 flex max-w-[220px] items-center gap-2.5 rounded-xl border border-border/60 bg-card px-2 py-1.5 text-left shadow-[var(--shadow-card)] motion-safe:transition-[border-color,box-shadow] motion-safe:duration-200 hover:border-primary/20 hover:shadow-[var(--shadow-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground">
             {user.name.slice(0, 1)}
@@ -258,9 +258,9 @@ function ShellInner({ children }: { children: ReactNode }) {
         ) : null}
         <header
           className={cn(
-            "sticky top-0 z-30 flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background pl-4 pr-4 md:pl-6",
+            "sticky top-0 z-30 flex h-16 min-h-[64px] shrink-0 items-center gap-3 border-b border-border bg-background px-4 md:px-6",
             !trainingFocus &&
-              "border-border/70 bg-card/80 py-2.5 shadow-[0_1px_0_0_rgb(0_0_0/0.03)] backdrop-blur-md supports-[backdrop-filter]:bg-card/75 dark:shadow-none",
+              "border-border/70 bg-card/80 shadow-[0_1px_0_0_rgb(0_0_0/0.03)] backdrop-blur-md supports-[backdrop-filter]:bg-card/75 dark:shadow-none",
           )}
         >
           <Button variant="outline" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
@@ -269,7 +269,9 @@ function ShellInner({ children }: { children: ReactNode }) {
           <div className="min-w-0 flex-1">
             {!trainingFocus ? <p className="truncate text-xs text-muted-foreground">Support Operations</p> : null}
           </div>
-          <NotificationBell />
+          <div className="my-1 flex items-center">
+            <NotificationBell />
+          </div>
           <AccountMenu />
         </header>
         {!trainingFocus ? <HubGroupTabStrip /> : null}

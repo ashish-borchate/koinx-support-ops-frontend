@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Check, ChevronDown, ChevronRight, Clock, GraduationCap, Layers, PlayCircle } from "lucide-react";
+import { BookOpen, Check, Clock, GraduationCap, Layers, PlayCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTrainingPlayer } from "@/components/training/training-player-shell";
 import { TrainingProgressRing } from "@/components/training/training-progress-ring";
@@ -9,11 +9,12 @@ import {
   courseProgressPct,
   findContinueTarget,
   formatEstDuration,
-  learningBullets,
+  moduleLearningOutcome,
   moduleProgress,
   moduleQuizCount,
   moduleStatus,
   moduleUnlockHint,
+  progressionLocked,
 } from "@/lib/training-course-utils";
 import { pluralize } from "@/lib/training-content-utils";
 import { cn } from "@/lib/utils";
@@ -25,32 +26,17 @@ export function TrainingCoursePlayerPage() {
   const navigate = useNavigate();
   const { data, isLoading } = useTrainingPlayer(courseId);
   const [searchParams] = useSearchParams();
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
-    if (!courseId) return {};
-    try {
-      const raw = localStorage.getItem(`training-module-expanded:${courseId}`);
-      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
-  const setModuleExpanded = (modId: string, open: boolean) => {
-    setExpanded((e) => {
-      const next = { ...e, [modId]: open };
-      if (courseId) localStorage.setItem(`training-module-expanded:${courseId}`, JSON.stringify(next));
-      return next;
-    });
+  const toggleModule = (modId: string) => {
+    setExpanded((e) => ({ ...e, [modId]: !(e[modId] ?? false) }));
   };
 
   useEffect(() => {
-    if (!data) return;
     const fromUrl = searchParams.get("module");
-    if (!fromUrl) return;
-    const modId = fromUrl;
-    setModuleExpanded(modId, true);
+    if (!fromUrl || !data) return;
     const t = window.setTimeout(() => {
-      document.getElementById(`training-module-${modId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById(`training-module-${fromUrl}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 120);
     return () => window.clearTimeout(t);
   }, [searchParams, data]);
@@ -68,7 +54,6 @@ export function TrainingCoursePlayerPage() {
   const cont = findContinueTarget(data);
   const started = pct > 0 || data.enrollment?.status === "in_progress" || data.enrollment?.status === "completed";
   const gradient = courseCoverGradient(data.course.id);
-  const bullets = learningBullets(data);
 
   return (
     <div className="w-full px-10 pb-6 pt-2">
@@ -88,6 +73,9 @@ export function TrainingCoursePlayerPage() {
           <div className="min-w-0 flex-1">
             <h1 className="text-[32px] font-semibold leading-10">{data.course.title}</h1>
             <p className="mt-1 line-clamp-2 text-sm text-white/90">{data.course.description || "Build skills at your own pace."}</p>
+            {data.progressionLocksOff ? (
+              <p className="mt-2 text-xs text-white/75">Locks are off for your role.</p>
+            ) : null}
             <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-white/90">
               <div className="flex items-center gap-1.5">
                 <Layers className="size-3.5" />
@@ -122,20 +110,6 @@ export function TrainingCoursePlayerPage() {
         </div>
       </section>
 
-      {bullets.length > 0 ? (
-        <section className="mb-8 w-full">
-          <h2 className="mb-3 text-lg font-semibold">What you&apos;ll learn</h2>
-          <ul className="grid gap-x-8 gap-y-2 md:grid-cols-2">
-            {bullets.map((b) => (
-              <li key={b} className="flex gap-2 text-[15px] leading-6">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{b}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Modules</h2>
         {data.outline.map((mod, mi) => {
@@ -146,21 +120,34 @@ export function TrainingCoursePlayerPage() {
           const qCount = moduleQuizCount(data, mod.id);
           const open = expanded[mod.id] ?? false;
           const target = mod.sections[0]?.lessons[0];
+          const outcome = moduleLearningOutcome(mod.description);
+          const moduleLocked = progressionLocked(data, data.moduleStates[mod.id]?.locked);
           return (
             <article key={mod.id} id={`training-module-${mod.id}`} className="rounded-xl border border-border bg-card scroll-mt-20">
               <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <button
                   type="button"
-                  className="flex size-8 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-sm font-semibold text-primary"
-                  onClick={() => setModuleExpanded(mod.id, !open)}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => toggleModule(mod.id)}
                 >
-                  {mi + 1}
-                </button>
-                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setModuleExpanded(mod.id, !open)}>
-                  <p className="font-semibold">{mod.title}</p>
-                  <p className="text-[13px] text-muted-foreground">
-                    {lessonCount} lessons · {est} min · {qCount} quizzes
-                  </p>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-sm font-semibold text-primary">
+                    {mi + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{mod.title}</p>
+                    {outcome && !open ? (
+                      <p className="truncate text-[13px] text-muted-foreground" title={outcome}>
+                        {outcome}
+                      </p>
+                    ) : (
+                      <p className="text-[13px] text-muted-foreground">
+                        {lessonCount} lessons · {est} min · {qCount} quizzes
+                      </p>
+                    )}
+                  </div>
+                  <span className="shrink-0 px-1 text-lg leading-none text-muted-foreground" aria-hidden>
+                    {open ? "▾" : "▸"}
+                  </span>
                 </button>
                 <div className="hidden min-w-[120px] flex-1 sm:block">
                   <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">
@@ -173,22 +160,34 @@ export function TrainingCoursePlayerPage() {
                 <StatusChip status={status} hint={moduleUnlockHint(data, mi)} />
                 <Button
                   size="sm"
-                  variant={status === "locked" ? "outline" : "default"}
-                  className="h-9"
-                  disabled={status === "locked"}
-                  onClick={() => {
-                    if (prog.done < prog.total && target && !data.lessonStates[target.id]?.locked) {
+                  variant={moduleLocked ? "outline" : "default"}
+                  className={cn("h-9", moduleLocked && "pointer-events-auto cursor-not-allowed opacity-50")}
+                  disabled={moduleLocked}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (moduleLocked) return;
+                    if (prog.done < prog.total && target && !progressionLocked(data, data.lessonStates[target.id]?.locked)) {
                       navigate(`/training/courses/${courseId}/lessons/${target.id}`);
                     } else if (cont?.kind === "lesson") navigate(`/training/courses/${courseId}/lessons/${cont.lessonId}`);
                   }}
                 >
                   {prog.done === 0 ? "Start" : "Continue"}
                 </Button>
-                <button type="button" className="p-1 text-muted-foreground" onClick={() => setModuleExpanded(mod.id, !open)}>
-                  {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                </button>
               </div>
-              {open ? <TrainingCourseHomeLessons courseId={courseId} mod={mod} data={data} /> : null}
+              {open ? (
+                <div className="border-t border-border">
+                  {outcome ? (
+                    <div className="flex gap-2 px-4 pb-1 pt-3 text-[15px] leading-6">
+                      <Check className="mt-0.5 size-4 shrink-0 text-primary" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">What you&apos;ll learn</p>
+                        <p className="[overflow-wrap:anywhere]">{outcome}</p>
+                      </div>
+                    </div>
+                  ) : null}
+                  <TrainingCourseHomeLessons courseId={courseId} mod={mod} data={data} />
+                </div>
+              ) : null}
             </article>
           );
         })}

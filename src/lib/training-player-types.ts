@@ -1,4 +1,5 @@
 export type TrainingPlayerResponse = {
+  progressionLocksOff?: boolean;
   course: { id: string; title: string; description: string; isReference: boolean };
   enrollment: { progressPct: number; status: string; dueDate: string } | null;
   stats: { moduleCount: number; lessonCount: number; estMinutes: number; quizCount: number };

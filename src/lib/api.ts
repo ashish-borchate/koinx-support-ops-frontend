@@ -92,13 +92,17 @@ export async function fetchApiBlob(path: string): Promise<Blob> {
   return response.blob();
 }
 
-export async function apiFormData<T>(path: string, formData: FormData): Promise<T> {
-  const headers = new Headers();
+function authHeaderRecord(): Record<string, string> {
+  const headers: Record<string, string> = {};
   const token = getToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (token) headers.Authorization = `Bearer ${token}`;
   const viewAs = getViewAs();
-  if (viewAs) headers.set("X-View-As", viewAs);
-  const response = await fetch(apiUrl(path), { method: "POST", body: formData, headers });
+  if (viewAs) headers["X-View-As"] = viewAs;
+  return headers;
+}
+
+export async function apiFormData<T>(path: string, formData: FormData): Promise<T> {
+  const response = await fetch(apiUrl(path), { method: "POST", body: formData, headers: authHeaders() });
   const text = await response.text();
   let data: { error?: string } = {};
   if (text) {
@@ -112,6 +116,81 @@ export async function apiFormData<T>(path: string, formData: FormData): Promise<
     throw new ApiError(response.status, data.error || "Upload failed.");
   }
   return JSON.parse(text) as T;
+}
+
+export type ImportJobPollState = {
+  id: string;
+  kind: "preview" | "commit";
+  phase: string;
+  message: string;
+  current?: number;
+  total?: number;
+  report?: unknown;
+  error?: string;
+  failedStep?: string;
+};
+
+async function sleep(ms: number) {
+  await new Promise((r) => setTimeout(r, ms));
+}
+
+export async function pollImportJob<T>(
+  jobId: string,
+  onJobUpdate?: (job: ImportJobPollState) => void,
+): Promise<T> {
+  for (;;) {
+    const job = await api<ImportJobPollState & { report?: T }>(`/api/training/import/jobs/${jobId}`);
+    onJobUpdate?.(job);
+    if (job.phase === "done" && job.report !== undefined) return job.report;
+    if (job.phase === "error") {
+      throw new ApiError(400, job.error || job.message || "Import failed", { failedStep: job.failedStep, report: job.report });
+    }
+    await sleep(1000);
+  }
+}
+
+export async function apiFormDataImport<T>(
+  path: string,
+  formData: FormData,
+  opts?: { onUploadProgress?: (pct: number) => void; onJobUpdate?: (job: ImportJobPollState) => void },
+): Promise<T> {
+  const urlObj = new URL(apiUrl(path));
+  urlObj.searchParams.set("async", "1");
+  const url = urlObj.toString();
+  const result = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    const headers = authHeaderRecord();
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && opts?.onUploadProgress) {
+        opts.onUploadProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      let body: unknown = {};
+      const text = xhr.responseText || "";
+      if (text) {
+        try {
+          body = JSON.parse(text);
+        } catch {
+          reject(new ApiError(xhr.status, "Upload failed — unexpected server response."));
+          return;
+        }
+      }
+      resolve({ status: xhr.status, body });
+    };
+    xhr.onerror = () => reject(new ApiError(0, apiUnreachableMessage()));
+    xhr.send(formData);
+  });
+
+  if (result.status === 202 && result.body && typeof result.body === "object" && "jobId" in result.body) {
+    const jobId = String((result.body as { jobId: string }).jobId);
+    return pollImportJob<T>(jobId, opts?.onJobUpdate);
+  }
+  if (result.status >= 200 && result.status < 300) return result.body as T;
+  const err = result.body as { error?: string };
+  throw new ApiError(result.status, err?.error || "Upload failed.");
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {

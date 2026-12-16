@@ -7,7 +7,7 @@ import {
   Lock,
 } from "lucide-react";
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
-import { findContinueTarget, quizForRef, sectionProgress } from "@/lib/training-course-utils";
+import { findContinueTarget, progressionLocked, quizForRef, sectionProgress } from "@/lib/training-course-utils";
 import { cn } from "@/lib/utils";
 
 export function TrainingCourseHomeLessons({
@@ -37,7 +37,7 @@ export function TrainingCourseHomeLessons({
             <ul className="divide-y divide-border/50">
               {sec.lessons.map((les) => {
                 const st = data.lessonStates[les.id];
-                const locked = Boolean(st?.locked);
+                const locked = progressionLocked(data, st?.locked);
                 const current =
                   !locked && continueTarget?.kind === "lesson" && continueTarget.lessonId === les.id;
                 const mins = les.estMinutes ?? 5;
@@ -72,7 +72,9 @@ export function TrainingCourseHomeLessons({
                 if (!q) return null;
                 const att = data.quizAttempts[q.id];
                 const ss = data.sectionStates[sec.id];
-                const locked = Boolean(ss?.locked) || (!ss?.lessonsComplete && !att?.passed);
+                const locked =
+                  progressionLocked(data, ss?.locked) ||
+                  (!data.progressionLocksOff && !ss?.lessonsComplete && !att?.passed);
                 return (
                   <li>
                     <button

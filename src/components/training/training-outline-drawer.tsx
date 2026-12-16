@@ -9,6 +9,7 @@ import {
   courseQuizPassStats,
   moduleProgress,
   moduleQuizShortLabel,
+  progressionLocked,
   quizForRef,
   sectionProgress,
 } from "@/lib/training-course-utils";
@@ -70,7 +71,7 @@ export function TrainingOutlineDrawer({
   }, [open, asPanel, nav.activePlacement.lessonId, nav.activePlacement.quizId]);
 
   const body = (
-    <div className={cn("flex h-full flex-col bg-background", asPanel ? "w-[300px] border-r border-border" : "w-[360px]")}>
+    <div className={cn("flex h-full flex-col bg-background", asPanel ? "w-[400px] border-r border-border" : "w-[400px]")}>
       <div className="flex items-start gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0 flex-1">
           <p className="text-base font-semibold leading-snug">{data.course.title}</p>
@@ -107,7 +108,7 @@ export function TrainingOutlineDrawer({
       <nav className="min-h-0 flex-1 overflow-y-auto p-3">
         {data.outline.map((mod, mi) => {
           const ms = data.moduleStates[mod.id];
-          const modLocked = Boolean(ms?.locked);
+          const modLocked = progressionLocked(data, ms?.locked);
           const isCurrentModule = nav.activePlacement.moduleId === mod.id;
           const modOpen = isCurrentModule || Boolean(nav.openModules[mod.id]);
           const mprog = moduleProgress(data, mod.id);
@@ -119,7 +120,9 @@ export function TrainingOutlineDrawer({
                 onClick={() => nav.setOpenModules((m) => ({ ...m, [mod.id]: !modOpen }))}
               >
                 {modOpen ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
-                <span className="min-w-0 flex-1 text-sm font-semibold">{mod.title}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={mod.title}>
+                  {mod.title}
+                </span>
                 <span className="text-[11px] tabular-nums text-muted-foreground">
                   {mprog.done}/{mprog.total}
                 </span>
@@ -128,7 +131,7 @@ export function TrainingOutlineDrawer({
                 <div className="space-y-2 border-t border-border px-2 pb-2 pt-1">
                   {mod.sections.map((sec) => {
                     const secProg = sectionProgress(data, sec);
-                    const secLocked = Boolean(data.sectionStates[sec.id]?.locked);
+                    const secLocked = progressionLocked(data, data.sectionStates[sec.id]?.locked);
                     return (
                       <div key={sec.id} className="rounded-lg bg-muted/20 px-2 py-1.5">
                         <p className="mb-1 flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -140,7 +143,8 @@ export function TrainingOutlineDrawer({
                         <ul className="space-y-0.5">
                           {sec.lessons.map((les) => {
                             const ls = data.lessonStates[les.id];
-                            const locked = secLocked || modLocked || Boolean(ls?.locked);
+                            const locked =
+                              secLocked || modLocked || progressionLocked(data, ls?.locked);
                             const current = nav.isLessonActive(les.id);
                             const row = (
                               <div

@@ -94,9 +94,13 @@ export function moduleProgress(data: TrainingPlayerResponse, moduleId: string) {
 
 export type ModuleStatus = "locked" | "not_started" | "in_progress" | "completed";
 
+export function progressionLocked(data: TrainingPlayerResponse, locked?: boolean) {
+  return Boolean(locked && !data.progressionLocksOff);
+}
+
 export function moduleStatus(data: TrainingPlayerResponse, moduleId: string): ModuleStatus {
   const ms = data.moduleStates[moduleId];
-  if (ms?.locked) return "locked";
+  if (progressionLocked(data, ms?.locked)) return "locked";
   const { done, pct } = moduleProgress(data, moduleId);
   if (pct >= 100 && ms?.quizPassed !== false) return "completed";
   if (done === 0) return "not_started";
@@ -117,13 +121,13 @@ export function moduleUnlockHint(data: TrainingPlayerResponse, moduleIndex: numb
 export function findContinueTarget(data: TrainingPlayerResponse): { kind: "lesson"; lessonId: string; title: string } | { kind: "quiz"; quizId: string; title: string } | null {
   for (const mod of data.outline) {
     const ms = data.moduleStates[mod.id];
-    if (ms?.locked) continue;
+    if (progressionLocked(data, ms?.locked)) continue;
     for (const sec of mod.sections) {
       const ss = data.sectionStates[sec.id];
-      if (ss?.locked) continue;
+      if (progressionLocked(data, ss?.locked)) continue;
       for (const les of sec.lessons) {
         const ls = data.lessonStates[les.id];
-        if (!ls?.locked && !ls?.completed) {
+        if (!progressionLocked(data, ls?.locked) && !ls?.completed) {
           return { kind: "lesson", lessonId: les.id, title: les.title };
         }
       }
@@ -139,7 +143,7 @@ export function findContinueTarget(data: TrainingPlayerResponse): { kind: "lesso
     }
   }
   const first = data.outline[0]?.sections[0]?.lessons[0];
-  if (first && !data.lessonStates[first.id]?.locked) {
+  if (first && !progressionLocked(data, data.lessonStates[first.id]?.locked)) {
     return { kind: "lesson", lessonId: first.id, title: first.title };
   }
   return null;
@@ -176,6 +180,16 @@ export function moduleQuizCount(data: TrainingPlayerResponse, moduleId: string) 
     if (quizForRef(data, "section", sec.id)) n += 1;
   }
   return n;
+}
+
+export function moduleLearningOutcome(description?: string): string {
+  const d = description?.trim();
+  if (!d) return "";
+  const line = d
+    .split(/\n+/)
+    .map((s) => s.trim())
+    .find((s) => s.length > 0 && !/^estimated module time/i.test(s));
+  return line || "";
 }
 
 export function learningBullets(data: TrainingPlayerResponse, max = 8): string[] {

@@ -1,7 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-export type MentionScope = "coaching" | "reported_issue" | "product_guide" | "integration_step" | "training_page";
+export type MentionScope =
+  | "coaching"
+  | "reported_issue"
+  | "product_guide"
+  | "integration_step"
+  | "training_page"
+  | "training_quiz";
 
 export function mentionablesUrl(scope: MentionScope, recordId: string, query = "") {
   const params = new URLSearchParams({ scope, recordId });

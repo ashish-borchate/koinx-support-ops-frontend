@@ -32,17 +32,40 @@ function TrainingRendererInner({ blocks, compact }: { blocks: TrainingBlock[]; c
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const frames = root.querySelectorAll(".bn-toggle-frame");
+    frames.forEach((f, i) => {
+      f.setAttribute("data-first-toggle", i === 0 ? "true" : "false");
+      const btn = f.querySelector(".bn-toggle-button");
+      if (btn instanceof HTMLButtonElement && btn.getAttribute("aria-expanded") == null) {
+        btn.setAttribute("aria-expanded", "false");
+      }
+    });
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       const title = target.closest('[data-content-type="toggleListItem"]');
-      if (!title || !root.contains(title)) return;
+      const frame = target.closest(".bn-toggle-frame");
+      if ((!title && !frame) || !root.contains(target)) return;
       if (target.closest(".bn-toggle-button")) return;
+      const f = frame || title?.closest(".bn-toggle-frame");
+      const btn = f?.querySelector(".bn-toggle-button");
+      if (btn instanceof HTMLButtonElement) btn.click();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const target = e.target as HTMLElement;
+      const title = target.closest('[data-content-type="toggleListItem"]');
+      if (!title || !root.contains(title)) return;
+      e.preventDefault();
       const frame = title.closest(".bn-toggle-frame");
       const btn = frame?.querySelector(".bn-toggle-button");
       if (btn instanceof HTMLButtonElement) btn.click();
     };
     root.addEventListener("click", onClick);
-    return () => root.removeEventListener("click", onClick);
+    root.addEventListener("keydown", onKey);
+    return () => {
+      root.removeEventListener("click", onClick);
+      root.removeEventListener("keydown", onKey);
+    };
   }, [mountKey]);
 
   return (

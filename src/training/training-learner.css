@@ -100,6 +100,12 @@
   border-radius: 12px;
   overflow: hidden;
   background: #ffffff;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.training-learner-read .bn-toggle-frame:hover {
+  background: hsl(var(--muted) / 0.22);
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-button {
@@ -123,18 +129,27 @@
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-button::after {
-  content: "";
+  content: "▾";
   display: block;
-  width: 7px;
-  height: 7px;
-  border-right: 2px solid hsl(var(--muted-foreground));
-  border-bottom: 2px solid hsl(var(--muted-foreground));
-  transform: rotate(45deg);
+  font-size: 14px;
+  line-height: 1;
+  color: hsl(var(--muted-foreground));
+  transform: rotate(-90deg);
   transition: transform 200ms ease-out;
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-button[aria-expanded="true"]::after {
-  transform: rotate(-135deg);
+  content: "▴";
+  transform: none;
+}
+
+.training-learner-read .bn-toggle-frame[data-first-toggle="true"] > .bn-toggle-slot > .bn-block-content::after {
+  content: "Click to expand";
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
 }
 
 .training-learner-read .bn-toggle-frame > .bn-toggle-slot > .bn-block-content,
@@ -208,8 +223,42 @@
   background: #ffffff !important;
 }
 
+mark.training-comment-anchor {
+  background: rgba(250, 204, 21, 0.35);
+  text-decoration: underline;
+  text-decoration-color: rgba(234, 179, 8, 0.65);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+mark.training-comment-anchor.is-resolved {
+  background: transparent;
+  text-decoration: none;
+}
+
+mark.training-comment-anchor.training-comment-flash {
+  animation: training-comment-flash 2s ease-out;
+}
+
+@keyframes training-comment-flash {
+  0%,
+  30% {
+    background: rgba(250, 204, 21, 0.7);
+    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35);
+  }
+  100% {
+    background: rgba(250, 204, 21, 0.35);
+    box-shadow: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .training-learner-read .bn-toggle-frame > .bn-toggle-button {
     transition: none;
+  }
+  mark.training-comment-anchor.training-comment-flash {
+    animation: none;
+    background: rgba(250, 204, 21, 0.7);
   }
 }

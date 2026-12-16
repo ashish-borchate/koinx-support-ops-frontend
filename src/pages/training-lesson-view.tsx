@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   TrainingLessonCommentProvider,
   LessonCommentsBottomButton,
   LessonReportButton,
+  useLessonCommentsUi,
 } from "@/components/training/training-lesson-inline-comments";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
 import { adjacentLessonTitles, lessonPositionInCourse, quizForRef } from "@/lib/training-course-utils";
@@ -263,44 +264,66 @@ export function TrainingLessonViewPage() {
         </div>
       ) : L.page ? (
         <TrainingLessonCommentProvider pageId={L.page.id}>
-          <div key={lessonId} className="mt-4">
+          <LessonCommentDeepLink pageId={L.page.id} />
+          <div key={lessonId} className="mt-4 pb-14">
             <TrainingLessonSections content={learnerContent} hideEmptyWatch />
+            {!editMode && hasNext ? (
+              <div className="mt-8 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 text-sm text-muted-foreground">
+                  {adjacent.prev ? (
+                    <button type="button" className="text-left hover:text-foreground" onClick={goPrev}>
+                      ← Previous: {adjacent.prev.title}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  className="h-9 shrink-0 px-4 text-sm"
+                  disabled={complete.isPending}
+                  onClick={() => void continueAfterComplete()}
+                >
+                  {L.completed ? (
+                    <>
+                      Next: {adjacent.next?.title || (isLastInSection ? "Quick check" : "Continue")}{" "}
+                      <ArrowRight className="ml-1 size-4" />
+                    </>
+                  ) : (
+                    <>Mark complete & continue →</>
+                  )}
+                </Button>
+              </div>
+            ) : null}
           </div>
-          {!editMode && hasNext ? (
-        <div className="mt-8 flex flex-col gap-3 rounded-xl border border-border bg-muted/20 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 text-sm text-muted-foreground">
-            {adjacent.prev ? (
-              <button type="button" className="text-left hover:text-foreground" onClick={goPrev}>
-                ← Previous: {adjacent.prev.title}
-              </button>
-            ) : (
-              <span />
-            )}
-          </div>
-          <Button
-            type="button"
-            className="h-9 shrink-0 px-4 text-sm"
-            disabled={complete.isPending}
-            onClick={() => void continueAfterComplete()}
-          >
-            {L.completed ? (
-              <>
-                Next: {adjacent.next?.title || (isLastInSection ? "Quick check" : "Continue")} <ArrowRight className="ml-1 size-4" />
-              </>
-            ) : (
-              <>Mark complete & continue →</>
-            )}
-          </Button>
-        </div>
+          {!editMode ? (
+            <div className="sticky bottom-0 z-30 -mx-6 border-t border-border bg-background px-6 sm:-mx-10 sm:px-10">
+              <div className="flex h-12 items-center">{lessonBottomBar}</div>
+            </div>
           ) : null}
-          {!editMode ? <footer className="mt-10 border-t border-border pt-4">{lessonBottomBar}</footer> : null}
         </TrainingLessonCommentProvider>
       ) : null}
-      {editMode ? <footer className="mt-10 border-t border-border pt-4">{lessonBottomBar}</footer> : null}
+      {editMode ? (
+        <footer className="sticky bottom-0 z-30 -mx-6 mt-8 border-t border-border bg-background px-6 sm:-mx-10 sm:px-10">
+          <div className="flex h-12 items-center">{lessonBottomBar}</div>
+        </footer>
+      ) : null}
 
       <ReportIssueDialog open={reportOpen} onOpenChange={setReportOpen} source={reportSource} />
     </TrainingPlayerShell>
   );
+}
+
+function LessonCommentDeepLink({ pageId }: { pageId: string }) {
+  const [params] = useSearchParams();
+  const ui = useLessonCommentsUi();
+  useEffect(() => {
+    const id = params.get("comment");
+    if (!id || !ui) return;
+    const t = window.setTimeout(() => ui.scrollToComment(id), 400);
+    return () => window.clearTimeout(t);
+  }, [params, ui, pageId]);
+  return null;
 }
 
 function LessonBottomBar({
@@ -339,7 +362,7 @@ function LessonBottomBar({
   onReport: () => void;
 }) {
   return (
-    <div className="flex w-full flex-wrap items-center justify-between gap-3 text-[12px] text-muted-foreground">
+    <div className="flex h-full w-full flex-wrap items-center justify-between gap-3 bg-background text-[12px] text-muted-foreground">
       {ctx ? (
         <LessonBreadcrumb
           className="min-w-0 flex-1"

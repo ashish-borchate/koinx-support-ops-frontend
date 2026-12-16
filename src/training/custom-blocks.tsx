@@ -5,6 +5,7 @@ import mermaid from "mermaid";
 import { isAllowedEmbedUrl, parseTrainingVideoInput } from "./video-embed";
 import { uploadMediaToR2 } from "./media-upload";
 import { TrainingLearnerImage } from "@/components/training/training-image-lightbox";
+import { TrainingMindmapLearnerCard } from "@/components/training/training-mindmap-interactive";
 import { CalloutVariantMenu } from "./callout-variant-menu";
 
 async function pickFile(accept: string) {
@@ -210,6 +211,8 @@ export const TrainingMindmapBlock = createReactBlockSpec(
     propSchema: {
       mode: { default: "mermaid", values: ["mermaid", "image"] as const },
       imageUrl: { default: "" },
+      treeData: { default: "" },
+      caption: { default: "" },
       mermaidText: { default: "flowchart LR\n  A[Start] --> B[End]" },
       ...defaultProps,
     },
@@ -237,7 +240,13 @@ export const TrainingMindmapBlock = createReactBlockSpec(
           </div>
         ) : null}
         {block.props.mode === "image" ? (
-          block.props.imageUrl ? (
+          block.props.imageUrl && !editor.isEditable ? (
+            <TrainingMindmapLearnerCard
+              imageUrl={block.props.imageUrl}
+              treeData={block.props.treeData}
+              caption={block.props.caption}
+            />
+          ) : block.props.imageUrl ? (
             <img src={block.props.imageUrl} alt="Mindmap" className="max-h-[480px] w-full rounded-md border object-contain" />
           ) : (
             <UploadPlaceholder

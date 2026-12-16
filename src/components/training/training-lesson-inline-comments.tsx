@@ -1,15 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MessageSquare, Flag, Trash2, Check } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { MessageSquare, Flag, Trash2, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { HubMentionTextarea, useMentionDraft } from "@/components/hub-mention-textarea";
 import { renderMentionText } from "@/lib/mention-display";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { scrollToLessonHeading } from "@/lib/lesson-heading";
+import {
+  applyCommentAnchors,
+  clearCommentAnchors,
+  commentsByBlockId,
+  flashCommentAnchor,
+} from "@/lib/lesson-comment-anchors";
 
 export type LessonCommentRow = {
   id: string;
@@ -36,6 +41,8 @@ type SelAnchor = {
   quote: string;
   rect: DOMRect;
 };
+
+type ThreadAnchor = { commentId: string; rect: DOMRect };
 
 const LessonCommentsCtx = createContext<{
   openPanel: () => void;
@@ -68,27 +75,42 @@ function offsetInBlock(blockId: string, range: Range): { start: number; end: num
   return { start, end };
 }
 
+function formatCommentTime(iso: string) {
+  try {
+    return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(
+      new Date(iso),
+    );
+  } catch {
+    return "";
+  }
+}
+
+function authorInitial(name: string) {
+  return (name.trim()[0] || "?").toUpperCase();
+}
+
 export function TrainingLessonCommentProvider({
   pageId,
   lessonRootSelector = ".training-learner-read",
   children,
-  bottomActions,
 }: {
   pageId: string;
   lessonRootSelector?: string;
   children: ReactNode;
-  bottomActions?: ReactNode;
 }) {
   const qc = useQueryClient();
   const { can, effective } = useAuth();
   const userId = effective?.id;
   const canResolve = can("training.edit");
   const [panelOpen, setPanelOpen] = useState(false);
-  const [activeThread, setActiveThread] = useState<string | null>(null);
+  const [showResolved, setShowResolved] = useState(false);
+  const [threadAnchor, setThreadAnchor] = useState<ThreadAnchor | null>(null);
   const [sel, setSel] = useState<SelAnchor | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [marginBubbles, setMarginBubbles] = useState<{ blockId: string; top: number; count: number }[]>([]);
   const draft = useMentionDraft();
   const rootRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
 
   const list = useQuery({
     queryKey: ["training", "page-comments", pageId],
@@ -117,9 +139,9 @@ export function TrainingLessonCommentProvider({
       setComposerOpen(false);
       setSel(null);
       void qc.invalidateQueries({ queryKey: ["training", "page-comments", pageId] });
-      toast.success("Comment added");
+      toast.success("Comment added", { id: "training-comment-post" });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(e.message, { id: "training-comment-post" }),
   });
 
   const resolve = useMutation({
@@ -131,10 +153,68 @@ export function TrainingLessonCommentProvider({
   const del = useMutation({
     mutationFn: (id: string) => api(`/api/training/page-comments/${id}`, { method: "DELETE" }),
     onSuccess: () => {
-      setActiveThread(null);
+      setThreadAnchor(null);
       void qc.invalidateQueries({ queryKey: ["training", "page-comments", pageId] });
     },
   });
+
+  const openThreadAt = useCallback((commentId: string, rect?: DOMRect) => {
+    if (rect) setThreadAnchor({ commentId, rect });
+    else {
+      const mark = document.querySelector(`mark.training-comment-anchor[data-comment-id="${commentId}"]`);
+      const r = mark?.getBoundingClientRect();
+      if (r) setThreadAnchor({ commentId, rect: r });
+      else setThreadAnchor({ commentId, rect: new DOMRect(window.innerWidth / 2, 120, 0, 0) });
+    }
+  }, []);
+
+  const refreshAnchors = useCallback(() => {
+    const root = rootRef.current?.querySelector(lessonRootSelector);
+    const rail = railRef.current;
+    if (!root) return;
+    applyCommentAnchors(root, comments, { showResolved });
+    const byBlock = commentsByBlockId(comments, showResolved);
+    if (!rail) return;
+    const railRect = rail.getBoundingClientRect();
+    const next: { blockId: string; top: number; count: number }[] = [];
+    for (const [blockId, count] of byBlock) {
+      const block = root.querySelector(`[data-id="${blockId}"]`);
+      if (!block) continue;
+      const br = block.getBoundingClientRect();
+      next.push({ blockId, top: br.top - railRect.top + 4, count });
+    }
+    setMarginBubbles(next);
+  }, [comments, lessonRootSelector, showResolved]);
+
+  useLayoutEffect(() => {
+    refreshAnchors();
+    const root = rootRef.current?.querySelector(lessonRootSelector);
+    if (!root) return;
+    const onMarkClick = (e: Event) => {
+      const t = e.target as HTMLElement;
+      const mark = t.closest("mark.training-comment-anchor") as HTMLElement | null;
+      if (!mark?.dataset.commentId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openThreadAt(mark.dataset.commentId, mark.getBoundingClientRect());
+    };
+    root.addEventListener("click", onMarkClick);
+    return () => {
+      root.removeEventListener("click", onMarkClick);
+      clearCommentAnchors(root);
+    };
+  }, [lessonRootSelector, refreshAnchors, openThreadAt]);
+
+  useEffect(() => {
+    const onScroll = () => refreshAnchors();
+    window.addEventListener("resize", onScroll);
+    const root = rootRef.current?.querySelector(lessonRootSelector);
+    root?.closest("main")?.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("resize", onScroll);
+      root?.closest("main")?.removeEventListener("scroll", onScroll);
+    };
+  }, [lessonRootSelector, refreshAnchors]);
 
   const onMouseUp = useCallback(() => {
     if (composerOpen) return;
@@ -165,17 +245,6 @@ export function TrainingLessonCommentProvider({
     setSel({ blockId, start: off.start, end: off.end, quote, rect });
   }, [composerOpen, lessonRootSelector]);
 
-  useEffect(() => {
-    const root = rootRef.current?.querySelector(lessonRootSelector);
-    if (!root) return;
-    for (const c of comments) {
-      if (c.resolved || !c.anchorBlockId || c.anchorStart == null || c.anchorEnd == null) continue;
-      if (c.detached) continue;
-      const block = root.querySelector(`[data-id="${c.anchorBlockId}"]`);
-      if (!block) continue;
-    }
-  }, [comments, lessonRootSelector]);
-
   const submitInline = () => {
     const payload = draft.buildPayload(1);
     if (!payload || !sel) return;
@@ -190,6 +259,7 @@ export function TrainingLessonCommentProvider({
   };
 
   const openCount = roots.filter((c) => !c.resolved).length;
+  const activeThreadId = threadAnchor?.commentId ?? null;
 
   const ctx = useMemo(
     () => ({
@@ -197,16 +267,40 @@ export function TrainingLessonCommentProvider({
       scrollToComment: (id: string) => {
         const c = comments.find((x) => x.id === id);
         if (c?.anchorHeadingId) scrollToLessonHeading(c.anchorHeadingId);
-        setActiveThread(id);
+        setPanelOpen(false);
+        window.setTimeout(() => {
+          flashCommentAnchor(id);
+          openThreadAt(id);
+        }, 200);
       },
     }),
-    [comments],
+    [comments, openThreadAt],
   );
 
   return (
     <LessonCommentsCtx.Provider value={ctx}>
       <div ref={rootRef} className="relative" onMouseUp={onMouseUp}>
-        {children}
+        <div ref={railRef} className="relative pr-10">
+          {children}
+          <div className="pointer-events-none absolute right-0 top-0 h-full w-8" aria-hidden>
+            {marginBubbles.map((b) => (
+              <button
+                key={b.blockId}
+                type="button"
+                style={{ top: b.top }}
+                className="pointer-events-auto absolute right-0 flex size-7 items-center justify-center rounded-full border border-border bg-background text-xs shadow-sm hover:bg-muted/40"
+                title={`${b.count} comment${b.count === 1 ? "" : "s"}`}
+                onClick={() => {
+                  const match = roots.find((r) => r.anchorBlockId === b.blockId);
+                  if (match) ctx.scrollToComment(match.id);
+                }}
+              >
+                💬
+                <span className="sr-only">{b.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         {sel && !composerOpen ? (
           <SelectionToolbar
             rect={sel.rect}
@@ -230,46 +324,47 @@ export function TrainingLessonCommentProvider({
             pending={post.isPending}
           />
         ) : null}
-        {activeThread ? (
+        {activeThreadId ? (
           <ThreadPopover
-            thread={comments.find((c) => c.id === activeThread) ?? comments.find((c) => c.id === activeThread)}
-            replies={replies.get(activeThread) ?? []}
-            onClose={() => setActiveThread(null)}
+            pageId={pageId}
+            anchor={threadAnchor}
+            thread={comments.find((c) => c.id === activeThreadId)}
+            replies={replies.get(activeThreadId) ?? []}
+            onClose={() => setThreadAnchor(null)}
             canResolve={canResolve}
             canDelete={(c) => c.authorId === userId || can("training.edit")}
-            onResolve={(resolved) => resolve.mutate({ id: activeThread, resolved })}
+            onResolve={(resolved) => resolve.mutate({ id: activeThreadId, resolved })}
             onDelete={(id) => del.mutate(id)}
-            pageId={pageId}
             onReply={(body, mentions) =>
               post.mutate({
                 body,
                 mentions,
-                parentCommentId: activeThread,
-                anchorBlockId: comments.find((c) => c.id === activeThread)?.anchorBlockId ?? "",
-                anchorQuote: comments.find((c) => c.id === activeThread)?.anchorQuote ?? "",
+                parentCommentId: activeThreadId,
+                anchorBlockId: comments.find((c) => c.id === activeThreadId)?.anchorBlockId ?? "",
+                anchorQuote: comments.find((c) => c.id === activeThreadId)?.anchorQuote ?? "",
               })
             }
           />
         ) : null}
       </div>
 
-      {bottomActions}
-
-      <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
-        <SheetContent side="right" className="flex w-[min(100vw,400px)] flex-col p-0">
-          <SheetHeader className="border-b px-4 py-3 text-left">
-            <SheetTitle>Comments ({openCount} open)</SheetTitle>
-          </SheetHeader>
-          <CommentThreadList
-            roots={roots}
-            replies={replies}
-            onSelect={(id: string) => {
-              setPanelOpen(false);
-              ctx.scrollToComment(id);
-            }}
-          />
-        </SheetContent>
-      </Sheet>
+      {panelOpen ? (
+        <aside className="fixed right-0 top-0 z-[60] flex h-svh w-[min(100vw,400px)] flex-col border-l border-border bg-background shadow-xl">
+          <div className="flex items-center justify-between border-b px-4 py-3">
+            <p className="text-sm font-semibold">Comments ({openCount} open)</p>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} />
+                Show resolved
+              </label>
+              <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => setPanelOpen(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+          <CommentThreadList roots={roots} replies={replies} showResolved={showResolved} onSelect={ctx.scrollToComment} />
+        </aside>
+      ) : null}
     </LessonCommentsCtx.Provider>
   );
 }
@@ -318,7 +413,7 @@ function InlineComposer({
         onValueChange={draft.setValue}
         mentionRefs={draft.mentionRefs}
         onMentionRefsChange={draft.setMentionRefs}
-        placeholder="Add a comment…"
+        placeholder="Add a comment… Use @ to mention"
         className="min-h-[72px] text-sm"
       />
       <div className="mt-2 flex justify-end gap-2">
@@ -326,7 +421,7 @@ function InlineComposer({
           Cancel
         </Button>
         <Button type="button" size="sm" className="h-7" disabled={pending} onClick={onSubmit}>
-          Post
+          {pending ? <Loader2 className="size-3.5 animate-spin" /> : "Post"}
         </Button>
       </div>
     </div>
@@ -335,6 +430,7 @@ function InlineComposer({
 
 function ThreadPopover({
   pageId,
+  anchor,
   thread,
   replies,
   onClose,
@@ -345,6 +441,7 @@ function ThreadPopover({
   onReply,
 }: {
   pageId: string;
+  anchor: ThreadAnchor | null;
   thread?: LessonCommentRow;
   replies: LessonCommentRow[];
   onClose: () => void;
@@ -355,18 +452,28 @@ function ThreadPopover({
   onReply: (body: string, mentions: { userId: string }[]) => void;
 }) {
   const draft = useMentionDraft();
-  if (!thread) return null;
+  if (!thread || !anchor) return null;
+  const left = Math.min(anchor.rect.right + 12, window.innerWidth - 340);
+  const top = Math.max(72, anchor.rect.top);
   return (
-    <aside className="fixed right-6 top-28 z-50 w-80 rounded-2xl border border-border bg-card p-3 shadow-xl">
+    <aside
+      className="fixed z-[70] w-80 rounded-2xl border border-border bg-card p-3 shadow-xl"
+      style={{ left, top }}
+    >
       <div className="mb-2 flex items-start justify-between gap-2">
         <p className="text-xs font-medium">{thread.authorName}</p>
         <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={onClose}>
           Close
         </button>
       </div>
+      {thread.anchorQuote ? (
+        <p className="mb-2 line-clamp-3 border-l-2 border-muted-foreground/40 pl-2 text-[11px] text-muted-foreground">
+          {thread.anchorQuote}
+        </p>
+      ) : null}
       <p className="text-sm">{renderMentionText(thread.body, thread.mentions)}</p>
       {thread.detached ? <p className="mt-1 text-[10px] text-amber-700">Detached from edited text</p> : null}
-      <div className="mt-2 space-y-2 border-t pt-2">
+      <div className="mt-2 max-h-40 space-y-2 overflow-y-auto border-t pt-2">
         {replies.map((r) => (
           <div key={r.id} className="text-xs">
             <span className="font-medium">{r.authorName}: </span>
@@ -382,7 +489,7 @@ function ThreadPopover({
         mentionRefs={draft.mentionRefs}
         onMentionRefsChange={draft.setMentionRefs}
         className="mt-2 min-h-[60px] text-xs"
-        placeholder="Reply…"
+        placeholder="Reply… @mention"
       />
       <div className="mt-2 flex gap-1">
         <Button
@@ -415,26 +522,41 @@ function ThreadPopover({
 function CommentThreadList({
   roots,
   replies,
+  showResolved,
   onSelect,
 }: {
   roots: LessonCommentRow[];
   replies: Map<string, LessonCommentRow[]>;
+  showResolved: boolean;
   onSelect: (id: string) => void;
 }) {
+  const visible = roots.filter((c) => showResolved || !c.resolved);
   return (
     <ul className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
-      {roots.map((c) => (
+      {visible.map((c) => (
         <li key={c.id}>
           <button
             type="button"
-            className={cn("w-full rounded-lg border border-border p-3 text-left text-sm hover:bg-muted/30", c.resolved && "opacity-60")}
+            className={cn("w-full rounded-lg border border-border p-3 text-left text-sm hover:bg-muted/30", c.resolved && "opacity-70")}
             onClick={() => onSelect(c.id)}
           >
-            <p className="text-xs font-medium">{c.authorName}</p>
-            <p className="mt-1 line-clamp-2">{c.anchorQuote || c.anchorLabel || c.body}</p>
-            {(replies.get(c.id)?.length ?? 0) > 0 ? (
-              <p className="mt-1 text-[10px] text-muted-foreground">{replies.get(c.id)!.length} replies</p>
+            {c.anchorQuote ? (
+              <p className="line-clamp-2 border-l-2 border-muted-foreground/50 pl-2 text-[11px] text-muted-foreground">
+                {c.anchorQuote}
+              </p>
             ) : null}
+            <p className="mt-2 line-clamp-3 text-sm">{renderMentionText(c.body, c.mentions)}</p>
+            <div className="mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+              <span className="flex size-6 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
+                {authorInitial(c.authorName)}
+              </span>
+              <span className="font-medium text-foreground">{c.authorName}</span>
+              <span>·</span>
+              <span>{formatCommentTime(c.createdAt)}</span>
+              {(replies.get(c.id)?.length ?? 0) > 0 ? (
+                <span className="ml-auto">{replies.get(c.id)!.length} replies</span>
+              ) : null}
+            </div>
           </button>
         </li>
       ))}

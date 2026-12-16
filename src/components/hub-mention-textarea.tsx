@@ -68,7 +68,7 @@ export function HubMentionTextarea({
         const data = await api<{ users: MentionableUser[] }>(mentionablesUrl(scope, recordId, q));
         setUsers(data.users);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not load mention suggestions");
+        toast.error(e instanceof Error ? e.message : "Could not load mention suggestions", { id: "hub-mention-suggestions" });
         setUsers([]);
       } finally {
         setLoadingUsers(false);
@@ -146,6 +146,18 @@ export function HubMentionTextarea({
 
   return (
     <div className="relative min-w-0 flex-1">
+      {mentionRefs.length > 0 ? (
+        <div className="mb-1.5 flex flex-wrap gap-1">
+          {mentionRefs.map((r) => (
+            <span
+              key={r.userId}
+              className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+            >
+              @{r.displayName}
+            </span>
+          ))}
+        </div>
+      ) : null}
       <Textarea
         ref={textareaRef}
         value={value}

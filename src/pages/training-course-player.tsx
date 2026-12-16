@@ -29,7 +29,11 @@ export function TrainingCoursePlayerPage() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const toggleModule = (modId: string) => {
-    setExpanded((e) => ({ ...e, [modId]: !(e[modId] ?? false) }));
+    setExpanded((e) => {
+      const open = e[modId] ?? false;
+      if (open) return { ...e, [modId]: false };
+      return { [modId]: true };
+    });
   };
 
   useEffect(() => {
@@ -145,9 +149,6 @@ export function TrainingCoursePlayerPage() {
                       </p>
                     )}
                   </div>
-                  <span className="shrink-0 px-1 text-lg leading-none text-muted-foreground" aria-hidden>
-                    {open ? "▾" : "▸"}
-                  </span>
                 </button>
                 <div className="hidden min-w-[120px] flex-1 sm:block">
                   <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">
@@ -173,6 +174,15 @@ export function TrainingCoursePlayerPage() {
                 >
                   {prog.done === 0 ? "Start" : "Continue"}
                 </Button>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-label={open ? "Collapse module" : "Expand module"}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg text-lg text-muted-foreground hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => toggleModule(mod.id)}
+                >
+                  {open ? "▾" : "▸"}
+                </button>
               </div>
               {open ? (
                 <div className="border-t border-border">

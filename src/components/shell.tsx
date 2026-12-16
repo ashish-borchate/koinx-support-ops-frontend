@@ -277,7 +277,7 @@ function ShellInner({ children }: { children: ReactNode }) {
         <main
           className={cn(
             "w-full flex-1",
-            trainingFocus ? "max-w-none p-0" : "mx-auto max-w-[1440px] px-4 py-6 md:px-8 md:py-8",
+            trainingFocus ? "max-w-none p-0 pt-6" : "mx-auto max-w-[1440px] px-4 py-6 md:px-8 md:py-8",
           )}
         >
           {children}

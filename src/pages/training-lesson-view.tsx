@@ -11,7 +11,7 @@ import { TrainingPlayerShell, useTrainingPlayer } from "@/components/training/tr
 import { TrainingKeyIdeaCard, TrainingLessonSections } from "@/training/training-lesson-sections";
 import { prepareLearnerContent } from "@/training/prepare-learner-content";
 import { ReportIssueDialog, type ReportIssueSource } from "@/components/report-issue-dialog";
-import { LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
+import { LessonOnPageSidebar, LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
 import { adjacentLessonTitles, quizForRef } from "@/lib/training-course-utils";
 import { normalizeTrainingInitialContent } from "@/training/normalize-content";
@@ -279,7 +279,11 @@ export function TrainingLessonViewPage() {
   );
 
   return (
-    <TrainingPlayerShell courseId={courseId} footer={lessonFooter}>
+    <TrainingPlayerShell
+      courseId={courseId}
+      footer={lessonFooter}
+      rightRail={!editMode ? <LessonOnPageSidebar headings={headings} /> : undefined}
+    >
       {!editMode ? <LessonOnPageToc headings={headings} /> : null}
       <header className="space-y-4 pb-2 pt-2">
         <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>

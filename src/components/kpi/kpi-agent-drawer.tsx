@@ -12,6 +12,7 @@ type Scorecard = {
   compositeScore: number | null;
   compositeDisplay: string;
   statusMessage?: string | null;
+  compositeRenormalizedWithoutSla?: boolean;
   metrics: Array<{
     id: string;
     label: string;

@@ -54,25 +54,33 @@ export function TrainingOutlineCollapsed({
                       sec.lessons.map((les) => {
                         const st = data.lessonStates[les.id];
                         const href = `/training/courses/${courseId}/lessons/${les.id}`;
+                        const icon = st?.completed ? (
+                          <CheckCircle2 className="size-4 text-emerald-600" />
+                        ) : st?.locked ? (
+                          <Lock className="size-4 text-muted-foreground" />
+                        ) : (
+                          <Circle className="size-3 fill-muted text-muted" />
+                        );
                         return (
                           <li key={les.id}>
-                            <Link
-                              to={st?.locked ? "#" : href}
-                              className={cn(
-                                "flex h-8 items-center gap-2 rounded-md px-2 hover:bg-muted",
-                                st?.locked && "pointer-events-none opacity-50",
-                              )}
-                              title={st?.locked ? "Complete the previous lesson to unlock" : les.title}
-                            >
-                              {st?.completed ? (
-                                <CheckCircle2 className="size-4 text-emerald-600" />
-                              ) : st?.locked ? (
-                                <Lock className="size-4 text-muted-foreground" />
-                              ) : (
-                                <Circle className="size-3 fill-muted text-muted" />
-                              )}
-                              <span className="truncate">{les.title}</span>
-                            </Link>
+                            {st?.locked ? (
+                              <span
+                                className="flex h-8 items-center gap-2 rounded-md px-2 opacity-50"
+                                title="Complete the previous lesson to unlock"
+                              >
+                                {icon}
+                                <span className="truncate">{les.title}</span>
+                              </span>
+                            ) : (
+                              <Link
+                                to={href}
+                                className="flex h-8 items-center gap-2 rounded-md px-2 hover:bg-muted"
+                                title={les.title}
+                              >
+                                {icon}
+                                <span className="truncate">{les.title}</span>
+                              </Link>
+                            )}
                           </li>
                         );
                       }),

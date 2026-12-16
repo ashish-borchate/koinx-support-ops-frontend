@@ -49,7 +49,7 @@ export function TrainingPlayerShell({
   if (player.isLoading || !player.data) {
     return (
       <div className="flex min-h-[calc(100svh-3rem)] flex-col lg:flex-row">
-        <div className="hidden w-[260px] shrink-0 border-r border-border lg:block" />
+        <div className="hidden w-[280px] shrink-0 border-r border-border lg:block" />
         <div className="min-w-0 flex-1 px-10 py-4">
           <TrainingSkeleton className="mb-3 h-10 w-full max-w-xl" />
           <TrainingSkeleton className="h-9 w-2/3 max-w-md" />
@@ -71,7 +71,7 @@ export function TrainingPlayerShell({
             data={data}
             collapsed={false}
             onToggleCollapse={() => setRailCollapsed(true)}
-            className="max-h-[calc(100svh-3rem)]"
+            className="max-h-[calc(100svh-3rem)] lg:sticky lg:top-0"
           />
         )}
       </div>
@@ -102,7 +102,7 @@ export function TrainingPlayerShell({
           </div>
 
           {footer ? (
-            <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur-md sm:px-6 lg:left-[var(--training-rail-width,260px)]">
+            <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur-md sm:px-6 lg:left-[var(--training-rail-width,280px)]">
               <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-2">{footer}</div>
             </div>
           ) : null}

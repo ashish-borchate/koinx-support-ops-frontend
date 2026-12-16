@@ -25,15 +25,30 @@ export function TrainingCoursePlayerPage() {
   const navigate = useNavigate();
   const { data, isLoading } = useTrainingPlayer(courseId);
   const [searchParams] = useSearchParams();
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
+    if (!courseId) return {};
+    try {
+      const raw = localStorage.getItem(`training-module-expanded:${courseId}`);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const setModuleExpanded = (modId: string, open: boolean) => {
+    setExpanded((e) => {
+      const next = { ...e, [modId]: open };
+      if (courseId) localStorage.setItem(`training-module-expanded:${courseId}`, JSON.stringify(next));
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!data) return;
     const fromUrl = searchParams.get("module");
-    const modId = fromUrl || data.outline[0]?.id;
-    if (!modId) return;
-    setExpanded((e) => ({ ...e, [modId]: true }));
     if (!fromUrl) return;
+    const modId = fromUrl;
+    setModuleExpanded(modId, true);
     const t = window.setTimeout(() => {
       document.getElementById(`training-module-${modId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 120);
@@ -56,8 +71,8 @@ export function TrainingCoursePlayerPage() {
   const bullets = learningBullets(data);
 
   return (
-    <div className="w-full px-10 py-6">
-      <div className="mb-4 flex h-10 items-center border-b border-border text-[13px] text-muted-foreground">
+    <div className="w-full px-10 pb-6 pt-2">
+      <div className="mb-4 mt-2 flex h-10 items-center border-b border-border text-[13px] text-muted-foreground">
         <Link to="/training" className="hover:text-primary">
           My Training
         </Link>
@@ -110,11 +125,13 @@ export function TrainingCoursePlayerPage() {
       {bullets.length > 0 ? (
         <section className="mb-8 w-full">
           <h2 className="mb-3 text-lg font-semibold">What you&apos;ll learn</h2>
-          <ul className="grid gap-2 md:grid-cols-2">
+          <ul className="grid gap-x-8 gap-y-2 md:grid-cols-2">
             {bullets.map((b) => (
               <li key={b} className="flex gap-2 text-[15px] leading-6">
                 <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span>{b}</span>
+                <span className="min-w-0 truncate" title={b}>
+                  {b}
+                </span>
               </li>
             ))}
           </ul>
@@ -137,11 +154,11 @@ export function TrainingCoursePlayerPage() {
                 <button
                   type="button"
                   className="flex size-8 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-sm font-semibold text-primary"
-                  onClick={() => setExpanded((e) => ({ ...e, [mod.id]: !open }))}
+                  onClick={() => setModuleExpanded(mod.id, !open)}
                 >
                   {mi + 1}
                 </button>
-                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setExpanded((e) => ({ ...e, [mod.id]: !open }))}>
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setModuleExpanded(mod.id, !open)}>
                   <p className="font-semibold">{mod.title}</p>
                   <p className="text-[13px] text-muted-foreground">
                     {lessonCount} lessons · {est} min · {qCount} quizzes
@@ -169,7 +186,7 @@ export function TrainingCoursePlayerPage() {
                 >
                   {prog.done === 0 ? "Start" : "Continue"}
                 </Button>
-                <button type="button" className="p-1 text-muted-foreground" onClick={() => setExpanded((e) => ({ ...e, [mod.id]: !open }))}>
+                <button type="button" className="p-1 text-muted-foreground" onClick={() => setModuleExpanded(mod.id, !open)}>
                   {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                 </button>
               </div>

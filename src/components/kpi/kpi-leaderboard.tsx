@@ -6,6 +6,9 @@ import { compareKpiTone, kpiToneBorder, type KpiMetricTone } from "@/lib/kpi-met
 import { cn } from "@/lib/utils";
 import type { KpiLeaderboardRow } from "@/components/kpi/kpi-agent-drawer";
 import { KpiTimingApproxBadge } from "@/components/kpi/kpi-timing-approx-badge";
+import { TEAM_KPI_COMPOSITE_TOOLTIP } from "@/lib/kpi-team-composite";
+
+export const KPI_SLA_PENDING_COMPOSITE_TOOLTIP = "SLA pending Freshdesk weekly report";
 
 type KpiScoringConfig = {
   scoringConfigured: boolean;
@@ -49,6 +52,10 @@ export function KpiLeaderboard({
   qaByAgent,
   scoringConfig,
   workloadLabel,
+  teamCompositeScore,
+  teamKpiTarget,
+  teamCompositeApprox = false,
+  teamCompositeSlaPending = false,
   timingMetricsAvailable = true,
   timingApprox = false,
   timingApproxUpdatedAt,
@@ -61,6 +68,10 @@ export function KpiLeaderboard({
   qaByAgent: Record<string, number>;
   scoringConfig: KpiScoringConfig;
   workloadLabel: string | null;
+  teamCompositeScore?: number | null;
+  teamKpiTarget?: number | null;
+  teamCompositeApprox?: boolean;
+  teamCompositeSlaPending?: boolean;
   timingMetricsAvailable?: boolean;
   timingApprox?: boolean;
   timingApproxUpdatedAt?: string | null;
@@ -137,9 +148,43 @@ export function KpiLeaderboard({
     return m.actualLabel;
   }
 
+  const teamMet =
+    teamCompositeScore != null && teamKpiTarget != null ? teamCompositeScore >= teamKpiTarget : null;
+  const teamHeader =
+    teamCompositeScore != null && teamKpiTarget != null ? (
+      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 whitespace-nowrap text-xs text-muted-foreground">
+        <span className="cursor-help tabular-nums text-foreground" title={TEAM_KPI_COMPOSITE_TOOLTIP}>
+          Team KPI {formatNumber(teamCompositeScore, 1)}/100 · target {teamKpiTarget}
+        </span>
+        <span
+          className={cn(
+            "inline-block size-2 shrink-0 rounded-full",
+            teamMet === true && "bg-emerald-500",
+            teamMet === false && "bg-rose-500",
+            teamMet == null && "bg-muted-foreground/40",
+          )}
+          aria-hidden
+        />
+        {teamCompositeApprox || teamCompositeSlaPending ? (
+          <KpiTimingApproxBadge
+            periodType={periodType}
+            timingApproxUpdatedAt={timingApproxUpdatedAt}
+            timingExportDelayed={timingExportDelayed}
+            tooltipOverride={
+              teamCompositeSlaPending ? KPI_SLA_PENDING_COMPOSITE_TOOLTIP : overallApproxTooltip
+            }
+            size="sm"
+          />
+        ) : null}
+        {workloadLabel ? <span>· {workloadLabel}</span> : null}
+      </div>
+    ) : workloadLabel ? (
+      <span className="whitespace-nowrap text-xs text-muted-foreground">{workloadLabel}</span>
+    ) : null;
+
   return (
-    <section>
-      <SectionHeader title="Agent leaderboard" action={workloadLabel ? <span className="text-xs text-muted-foreground">{workloadLabel}</span> : null} />
+    <section className="mt-8">
+      <SectionHeader title="Agent leaderboard" action={teamHeader} className="mb-3" />
       <DataTableShell className="overflow-x-auto">
         <table className="w-full min-w-[56rem] text-sm">
           <thead className="border-b bg-muted/20 text-xs text-muted-foreground">
@@ -207,20 +252,28 @@ export function KpiLeaderboard({
                   <td className="whitespace-nowrap px-3 py-2.5 font-medium">{row.agentName}</td>
                   {showTiming ? (
                     <td className="px-3 py-2.5 text-right">
-                      <span
-                        className="mr-2 inline-block h-2 w-16 overflow-hidden rounded-full bg-muted align-middle"
-                        aria-hidden
-                      >
+                      <span className="inline-flex items-center justify-end gap-1.5">
                         <span
-                          className={cn("block h-full rounded-full", score != null ? "bg-emerald-500" : "bg-muted-foreground/20")}
-                          style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%` }}
-                        />
-                      </span>
-                      <span
-                        className="ml-2 tabular-nums"
-                        title={row.scorecard?.statusMessage ?? undefined}
-                      >
-                        {score != null ? formatNumber(score, 1) : row.scorecard?.compositeDisplay === "—" ? "—" : row.scorecard?.compositeDisplay ?? "—"}
+                          className="mr-1 inline-block h-2 w-16 overflow-hidden rounded-full bg-muted align-middle"
+                          aria-hidden
+                        >
+                          <span
+                            className={cn("block h-full rounded-full", score != null ? "bg-emerald-500" : "bg-muted-foreground/20")}
+                            style={{ width: `${Math.min(100, Math.max(0, score ?? 0))}%` }}
+                          />
+                        </span>
+                        <span className="tabular-nums" title={row.scorecard?.statusMessage ?? undefined}>
+                          {score != null ? formatNumber(score, 1) : row.scorecard?.compositeDisplay === "—" ? "—" : row.scorecard?.compositeDisplay ?? "—"}
+                        </span>
+                        {row.scorecard?.compositeRenormalizedWithoutSla ? (
+                          <KpiTimingApproxBadge
+                            periodType={periodType}
+                            timingApproxUpdatedAt={timingApproxUpdatedAt}
+                            timingExportDelayed={timingExportDelayed}
+                            tooltipOverride={KPI_SLA_PENDING_COMPOSITE_TOOLTIP}
+                            size="sm"
+                          />
+                        ) : null}
                       </span>
                     </td>
                   ) : null}

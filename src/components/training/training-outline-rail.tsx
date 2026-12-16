@@ -21,6 +21,8 @@ export function TrainingOutlineRail({
 }) {
   const location = useLocation();
   const pct = Math.max(data.enrollment?.progressPct ?? 0, courseProgressPct(data));
+  const doneLessons = data.outline.reduce((n, m) => n + moduleProgress(data, m.id).done, 0);
+  const totalLessons = data.stats.lessonCount;
 
   const activePlacement = useMemo(() => {
     for (const mod of data.outline) {
@@ -59,27 +61,34 @@ export function TrainingOutlineRail({
   if (collapsed) return null;
 
   return (
-    <aside className={cn("flex w-[260px] shrink-0 flex-col overflow-hidden border-r border-border bg-muted/15", className)}>
-      <div className="border-b border-border px-3 py-3">
-        <div className="mb-2 flex items-center justify-between gap-1">
-          <Link to={`/training/courses/${courseId}/play`} className="line-clamp-1 text-[13px] font-semibold text-primary hover:underline" title={data.course.title}>
-            {data.course.title}
-          </Link>
-          <Button type="button" variant="ghost" size="sm" className="h-7 w-7 shrink-0 px-0" onClick={onToggleCollapse} aria-label="Collapse outline">
-            <PanelLeftClose className="size-3.5" />
-          </Button>
-        </div>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[13px] text-muted-foreground">
-            <span>Course progress</span>
-            <span className="font-semibold tabular-nums text-foreground">{pct}%</span>
+    <aside
+      className={cn(
+        "sticky top-0 flex w-[280px] shrink-0 flex-col overflow-hidden border-r border-border bg-muted/15 self-start",
+        className,
+      )}
+    >
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
+        <Link to="/training" className="text-sm text-muted-foreground hover:text-primary">
+          ← All courses
+        </Link>
+        <Button type="button" variant="ghost" size="sm" className="h-8 w-8 shrink-0 px-0" onClick={onToggleCollapse} aria-label="Collapse outline">
+          <PanelLeftClose className="size-4" />
+        </Button>
+      </div>
+      <div className="border-b border-border px-3 py-2">
+        <p className="line-clamp-1 text-[15px] font-semibold leading-5" title={data.course.title}>
+          {data.course.title}
+        </p>
+        <div className="mt-1.5 flex items-center gap-2 text-[12px] text-muted-foreground">
+          <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+            <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
           </div>
-          <div className="h-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary transition-all duration-300" style={{ width: `${pct}%` }} />
-          </div>
+          <span className="shrink-0 whitespace-nowrap tabular-nums text-foreground">
+            {pct}% · {doneLessons}/{totalLessons}
+          </span>
         </div>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2 py-2 text-sm">
+      <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2 text-sm">
         {data.outline.map((mod, mi) => {
           const ms = data.moduleStates[mod.id];
           const modLocked = Boolean(ms?.locked);
@@ -89,11 +98,11 @@ export function TrainingOutlineRail({
             <div key={mod.id} className="mb-2">
               <button
                 type="button"
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/50"
+                className="flex h-11 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => setOpenModules((m) => ({ ...m, [mod.id]: !modOpen }))}
               >
                 {modOpen ? <ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
-                <ModuleStepDot locked={modLocked} index={mi + 1} />
+                <ModuleStepDot locked={modLocked} index={mi + 1} size="lg" />
                 <p className={cn("line-clamp-2 min-w-0 flex-1 text-[14px] font-semibold leading-5", modLocked && "text-muted-foreground")}>{mod.title}</p>
                 <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
                   {prog.done}/{prog.total}
@@ -108,39 +117,53 @@ export function TrainingOutlineRail({
                       <div key={sec.id} className="mt-2">
                         <button
                           type="button"
-                          className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left hover:bg-muted/40"
+                          className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left uppercase hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           onClick={() => setOpenSections((s) => ({ ...s, [sec.id]: !secOpen }))}
                         >
                           {secOpen ? <ChevronDown className="size-3 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-3 shrink-0 text-muted-foreground" />}
                           <p className="line-clamp-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{sec.title}</p>
                         </button>
                         {secOpen ? (
-                          <ul className="flex flex-col gap-0.5 pb-1 pl-1">
+                          <ul className="relative flex flex-col gap-1 pb-1 pl-7 before:absolute before:bottom-1 before:left-5 before:top-1 before:w-px before:bg-border/80">
                             {sec.lessons.map((les) => {
                               const st = data.lessonStates[les.id];
                               const href = `/training/courses/${courseId}/lessons/${les.id}`;
                               const active = location.pathname === href;
+                              const rowClass = cn(
+                                "flex min-h-9 w-full items-start gap-2 rounded-md py-2 pl-2 pr-2 text-left text-[14px] leading-5 transition-colors",
+                                active && "border-l-[3px] border-l-primary bg-sky-500/10 font-medium text-primary",
+                                !active && !st?.locked && "hover:bg-muted/60",
+                                st?.locked && "cursor-default text-muted-foreground opacity-50",
+                              );
+                              const inner = (
+                                <>
+                                  <LessonStatusIcon completed={st?.completed} locked={st?.locked} active={active} />
+                                  <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-5">
+                                    {les.title}
+                                    {st?.contentUpdated ? (
+                                      <span className="ml-1.5 inline-block size-1.5 shrink-0 rounded-full bg-amber-500 align-middle" title="Lesson updated — review again" />
+                                    ) : null}
+                                  </span>
+                                </>
+                              );
                               return (
                                 <li key={les.id}>
-                                  <Link
-                                    to={st?.locked ? "#" : href}
-                                    onClick={(e) => st?.locked && e.preventDefault()}
-                                    className={cn(
-                                      "flex min-h-8 w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-5 transition-colors duration-150",
-                                      active && "bg-primary/10 font-medium text-primary",
-                                      !active && !st?.locked && "hover:bg-muted/60",
-                                      st?.locked && "text-muted-foreground opacity-80",
-                                    )}
-                                    title={st?.locked ? "Complete the previous lesson or pass the section quiz to unlock" : les.title}
-                                  >
-                                    <LessonStatusIcon completed={st?.completed} locked={st?.locked} active={active} />
-                                    <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-5">
-                                      {les.title}
-                                      {st?.contentUpdated ? (
-                                        <span className="ml-1.5 inline-block size-1.5 shrink-0 rounded-full bg-amber-500 align-middle" title="Lesson updated — review again" />
-                                      ) : null}
+                                  {st?.locked ? (
+                                    <span
+                                      className={rowClass}
+                                      title="Complete previous lesson"
+                                    >
+                                      {inner}
                                     </span>
-                                  </Link>
+                                  ) : (
+                                    <Link
+                                      to={href}
+                                      className={rowClass}
+                                      title={les.title}
+                                    >
+                                      {inner}
+                                    </Link>
+                                  )}
                                 </li>
                               );
                             })}
@@ -175,29 +198,41 @@ export function TrainingOutlineRail({
                     const href = `/training/quizzes/${q.id}?course=${courseId}`;
                     const active = location.pathname === `/training/quizzes/${q.id}`;
                     const label = moduleQuizShortLabel(mi + 1);
-                    return (
-                      <div className="mt-2">
-                        <Link
-                          to={locked ? "#" : href}
-                          onClick={(e) => locked && e.preventDefault()}
-                          title={locked ? "Complete module lessons first" : label}
+                    const mqInner = (
+                      <>
+                        <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                        <p
                           className={cn(
-                            "flex w-full items-center gap-1 rounded-md px-2 py-1 text-left hover:bg-muted/40",
-                            active && "bg-primary/10",
-                            locked && "pointer-events-none opacity-50",
+                            "line-clamp-2 min-w-0 flex-1 text-[11px] font-medium uppercase tracking-wide",
+                            active ? "text-primary" : "text-muted-foreground",
                           )}
                         >
-                          <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                          <p
+                          {label}
+                        </p>
+                        <QuizStatusDot passed={att?.passed || ms?.quizPassed} attempted={att != null} score={att?.score} />
+                      </>
+                    );
+                    return (
+                      <div className="mt-2">
+                        {locked ? (
+                          <div
+                            title="Complete module lessons first"
+                            className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left uppercase opacity-50"
+                          >
+                            {mqInner}
+                          </div>
+                        ) : (
+                          <Link
+                            to={href}
+                            title={label}
                             className={cn(
-                              "line-clamp-2 min-w-0 flex-1 text-[11px] font-medium uppercase tracking-wide",
-                              active ? "text-primary" : "text-muted-foreground",
+                              "flex h-8 w-full items-center gap-1 rounded-md px-2 text-left uppercase hover:bg-muted/40",
+                              active && "bg-sky-500/10 text-primary",
                             )}
                           >
-                            {label}
-                          </p>
-                          <QuizStatusDot passed={att?.passed || ms?.quizPassed} attempted={att != null} score={att?.score} />
-                        </Link>
+                            {mqInner}
+                          </Link>
+                        )}
                       </div>
                     );
                   })()}
@@ -211,11 +246,12 @@ export function TrainingOutlineRail({
   );
 }
 
-function ModuleStepDot({ index, locked }: { index: number; locked?: boolean }) {
+function ModuleStepDot({ index, locked, size }: { index: number; locked?: boolean; size?: "lg" }) {
   return (
     <span
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
+        "flex shrink-0 items-center justify-center rounded-full border font-semibold",
+        size === "lg" ? "size-6 text-[11px]" : "size-6 text-[11px]",
         locked ? "border-muted bg-muted text-muted-foreground" : "border-primary/30 bg-primary/10 text-primary",
       )}
     >
@@ -253,26 +289,38 @@ function QuizRow({
   retakeAvailable?: boolean;
 }) {
   const href = `/training/quizzes/${quizId}?course=${courseId}`;
-  return (
-    <Link
-      to={locked ? "#" : href}
-      onClick={(e) => locked && e.preventDefault()}
-      title={locked ? "Complete all lessons in this section first" : label}
-      className={cn(
-        "flex min-h-8 items-start gap-2 rounded-md px-2 py-1.5 text-[14px] leading-5",
-        active && "bg-primary/10 text-primary",
-        !locked && !active && "hover:bg-muted/60",
-        locked && "opacity-50",
-        className,
-      )}
-    >
-      <ClipboardList className="mt-0.5 size-4 shrink-0 opacity-80" />
+  const body = (
+    <>
+      <ClipboardList className="mt-0.5 size-4 shrink-0 text-violet-600 opacity-90" />
       <span className="line-clamp-2 min-w-0 flex-1">
         {label}
         {retakeAvailable ? <span className="ml-1 text-[10px] font-semibold uppercase text-amber-700">Retake</span> : null}
       </span>
       <QuizStatusDot passed={passed} attempted={score != null} score={score} />
-    </Link>
+    </>
+  );
+  const rowClass = cn(
+    "flex min-h-9 items-start gap-2 rounded-md px-2 py-2 text-[14px] leading-5",
+    active && "border-l-[3px] border-l-primary bg-sky-500/10 text-primary",
+    !locked && !active && "hover:bg-muted/60",
+    locked && "cursor-default opacity-50",
+    className,
+  );
+  if (locked) {
+    return (
+      <li>
+        <span className={rowClass} title="Complete all lessons in this section first">
+          {body}
+        </span>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <Link to={href} title={label} className={rowClass}>
+        {body}
+      </Link>
+    </li>
   );
 }
 

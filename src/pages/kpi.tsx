@@ -102,6 +102,7 @@ type KpiScorecard = {
   compositeScore: number | null;
   compositeDisplay: string;
   statusMessage: string | null;
+  compositeRenormalizedWithoutSla?: boolean;
   qaEvaluationCount: number;
   qaAverage: number | null;
   metrics: KpiScoreMetricRow[];
@@ -229,6 +230,8 @@ type KpiPayload = {
   qaTeamAgentCount?: number;
   qaReviewCount?: number;
   scorecardsByAgent?: Record<string, KpiScorecard>;
+  teamScorecard?: KpiScorecard | null;
+  teamKpiTarget?: number | null;
   records: RecordRow[];
   agents?: AgentDirectoryEntry[];
   kpiTimingNote?: string;
@@ -984,7 +987,7 @@ export function KpiPage() {
         ? query.data.teamSummary?.ticketsHandled ?? totalChats(query.data.records)
         : selectedRecord?.ticketsHandled.value;
     if (chats == null) return null;
-    return `${formatNumber(chats, 0)} chats handled`;
+    return `${formatNumber(chats, 0)} chats`;
   }, [agentFilter, periodSynced, query.data, selectedRecord]);
 
   const agents = useMemo(() => (periodSynced ? query.data?.agents ?? [] : []), [periodSynced, query.data]);
@@ -1292,6 +1295,10 @@ export function KpiPage() {
                   qaByAgent={query.data.qaByAgent}
                   scoringConfig={query.data.scoringConfig}
                   workloadLabel={workloadLabel}
+                  teamCompositeScore={query.data.teamScorecard?.compositeScore ?? null}
+                  teamKpiTarget={query.data.teamKpiTarget ?? null}
+                  teamCompositeApprox={isKpiOverallApprox(kpiApproxContext(query.data))}
+                  teamCompositeSlaPending={Boolean(query.data.teamScorecard?.compositeRenormalizedWithoutSla)}
                   timingMetricsAvailable={query.data.timingMetricsAvailable}
                   timingApprox={isKpiOverallApprox(kpiApproxContext(query.data))}
                   timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}

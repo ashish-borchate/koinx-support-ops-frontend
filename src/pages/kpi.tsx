@@ -1205,10 +1205,6 @@ export function KpiPage() {
       {query.data && periodSynced ? (
         <DataRefreshShell refreshing={kpiRefreshing} label="Updating KPI data…" banner bannerLabel="Refreshing KPI data — please wait…">
         <>
-          {query.data.scoringConfig?.configurationLabel ? (
-            <p className="text-xs text-muted-foreground">Scoring: {query.data.scoringConfig.configurationLabel}</p>
-          ) : null}
-
           {query.data.timingMetricsAvailable === false ? (
             <KpiTimingPendingCard message={query.data.timingPendingMessage} />
           ) : null}
@@ -1268,11 +1264,7 @@ export function KpiPage() {
             })}
           </div>
 
-          {canViewTeamAggregate && agentFilter === "all" ? (
-            <p className="text-xs text-muted-foreground">
-              Select an agent to view an individual overall KPI score. Team composite scores are not shown.
-            </p>
-          ) : query.data.scoringConfig && !query.data.scoringConfig.scoringConfigured ? (
+          {query.data.scoringConfig && !query.data.scoringConfig.scoringConfigured && !(canViewTeamAggregate && agentFilter === "all") ? (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-900 dark:text-amber-100">
               KPI scoring not configured — an admin must set all six targets and weights.
             </p>

@@ -21,6 +21,7 @@ import {
 type LiveGroupRow = LiveWorkloadCounts & {
   groupFreshdeskId: number | null;
   groupName: string;
+  archived?: boolean;
 };
 
 type LiveGroupWorkload = {
@@ -29,6 +30,7 @@ type LiveGroupWorkload = {
   totals: LiveWorkloadCounts & { unassignedGroupBacklog: number };
   unassignedGroupBacklog: number;
   groups: LiveGroupRow[];
+  archivedGroups?: LiveGroupRow[];
 };
 
 function openGroupExplorer(
@@ -127,8 +129,13 @@ export function SupportAnalyticsLiveGroupWorkload({
   });
 
   const data = workload.data;
+  const archived = useMemo(
+    () => (data?.archivedGroups ? sortLiveGroupRows(data.archivedGroups) : []),
+    [data?.archivedGroups],
+  );
+
   const { active, empty } = useMemo(() => {
-    const sorted = data ? sortLiveGroupRows(data.groups) : [];
+    const sorted = data ? sortLiveGroupRows(data.groups.filter((g) => !g.archived)) : [];
     const a: LiveGroupRow[] = [];
     const e: LiveGroupRow[] = [];
     for (const g of sorted) {
@@ -174,6 +181,16 @@ export function SupportAnalyticsLiveGroupWorkload({
                     : null}
                 </Fragment>
               ) : null}
+              {archived.length ? (
+                <Fragment>
+                  <p className="px-2 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Archived groups
+                  </p>
+                  {archived.map((g) => (
+                    <GroupRow key={String(g.groupFreshdeskId)} group={g} onExplore={onExplore} archived />
+                  ))}
+                </Fragment>
+              ) : null}
             </div>
           )}
         </>
@@ -186,14 +203,22 @@ function GroupRow({
   group: g,
   onExplore,
   dimmed,
+  archived,
 }: {
   group: LiveGroupRow;
   onExplore: (req: SupportAnalyticsTicketExplorerRequest) => void;
   dimmed?: boolean;
+  archived?: boolean;
 }) {
   const dot = groupActivityDot(g);
   return (
-    <div className={cn("grid gap-2 rounded-lg px-2 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(6rem,10rem)_auto]", dimmed && "opacity-50")}>
+    <div
+      className={cn(
+        "grid gap-2 rounded-lg px-2 py-2 sm:grid-cols-[minmax(0,1fr)_minmax(6rem,10rem)_auto]",
+        dimmed && "opacity-50",
+        archived && "opacity-75",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-2">
         {dot ? (
           <span
@@ -210,6 +235,11 @@ function GroupRow({
         >
           {g.groupName}
         </button>
+        {archived ? (
+          <span className="shrink-0 rounded-full border border-border bg-muted/50 px-1.5 py-0 text-[10px] font-medium text-muted-foreground">
+            Archived
+          </span>
+        ) : null}
       </div>
       <StackedWorkloadBar g={g} />
       <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums sm:justify-end">

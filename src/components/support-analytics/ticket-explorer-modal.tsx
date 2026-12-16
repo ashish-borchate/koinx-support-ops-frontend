@@ -273,7 +273,8 @@ export function SupportAnalyticsTicketExplorerModal({
   }, [activeQueryParams, groupFilter, request?.source]);
 
   type LiveGroupCatalog = {
-    groups: { groupFreshdeskId: number | null; groupName: string }[];
+    groups: { groupFreshdeskId: number | null; groupName: string; archived?: boolean }[];
+    archivedGroups?: { groupFreshdeskId: number | null; groupName: string; archived?: boolean }[];
   };
 
   const groupsCatalog = useQuery({
@@ -306,7 +307,7 @@ export function SupportAnalyticsTicketExplorerModal({
   const { field: sortField, direction: sortDirection } = parseSortKey(sortKey);
 
   const sortedGroupOptions = useMemo(
-    () => sortLiveGroupRows(groupsCatalog.data?.groups ?? []),
+    () => sortLiveGroupRows((groupsCatalog.data?.groups ?? []).filter((g) => !g.archived)),
     [groupsCatalog.data?.groups],
   );
 

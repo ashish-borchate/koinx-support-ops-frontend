@@ -1762,7 +1762,7 @@ export function ProductGuideFormPage() {
   return (
     <>
       <form
-        className="mx-auto max-w-4xl space-y-4"
+        className="w-full space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();

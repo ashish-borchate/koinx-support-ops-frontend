@@ -38,6 +38,18 @@ export function courseProgressPct(data: TrainingPlayerResponse) {
   return total ? Math.round((done / total) * 100) : 0;
 }
 
+export function sectionProgress(
+  data: TrainingPlayerResponse,
+  section: { id: string; lessons: { id: string }[] },
+) {
+  let total = section.lessons.length;
+  let done = 0;
+  for (const les of section.lessons) {
+    if (data.lessonStates[les.id]?.completed) done += 1;
+  }
+  return { done, total };
+}
+
 export function moduleProgress(data: TrainingPlayerResponse, moduleId: string) {
   const mod = data.outline.find((m) => m.id === moduleId);
   if (!mod) return { done: 0, total: 0, pct: 0 };

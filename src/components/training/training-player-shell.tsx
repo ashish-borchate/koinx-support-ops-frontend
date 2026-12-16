@@ -69,9 +69,8 @@ export function TrainingPlayerShell({
           <TrainingOutlineRail
             courseId={courseId}
             data={data}
-            collapsed={false}
             onToggleCollapse={() => setRailCollapsed(true)}
-            className="max-h-[calc(100svh-3rem)] lg:sticky lg:top-0"
+            className="max-h-[calc(100svh-3rem)]"
           />
         )}
       </div>
@@ -117,7 +116,7 @@ export function TrainingPlayerShell({
             data={data}
             collapsed={false}
             onToggleCollapse={() => setDrawerOpen(false)}
-            className="h-full w-full border-0"
+            className="h-full max-h-[calc(100svh-3rem)] w-full border-0"
           />
         </SheetContent>
       </Sheet>

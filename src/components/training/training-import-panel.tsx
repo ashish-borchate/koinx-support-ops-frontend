@@ -1,9 +1,10 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { FileArchive, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiFormData } from "@/lib/api";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { api, apiFormData } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -52,12 +53,18 @@ function ActionBadge({ action }: { action: ImportRowAction }) {
 
 function buildForm(
   files: File[],
-  opts: { overwritePublished: boolean; removeMissingFromPackage?: boolean; targetCourseId?: string },
+  opts: {
+    overwritePublished: boolean;
+    removeMissingFromPackage?: boolean;
+    targetCourseId?: string;
+    replaceModuleId?: string;
+  },
 ) {
   const form = new FormData();
   form.append("overwritePublished", opts.overwritePublished ? "true" : "false");
   if (opts.removeMissingFromPackage) form.append("removeMissingFromPackage", "true");
   if (opts.targetCourseId) form.append("targetCourseId", opts.targetCourseId);
+  if (opts.replaceModuleId) form.append("replaceModuleId", opts.replaceModuleId);
   const zip = files.find((f) => f.name.toLowerCase().endsWith(".zip"));
   const json = files.find((f) => f.name.toLowerCase().endsWith(".json"));
   if (zip) {
@@ -79,6 +86,9 @@ export function TrainingImportPanel({
   disabled,
   showRemoveMissing,
   targetCourseId,
+  defaultCourseId,
+  lockTargetCourse,
+  outline,
   onCommitted,
 }: {
   previewPath: string;
@@ -86,6 +96,9 @@ export function TrainingImportPanel({
   disabled?: boolean;
   showRemoveMissing?: boolean;
   targetCourseId?: string;
+  defaultCourseId?: string;
+  lockTargetCourse?: boolean;
+  outline?: { id: string; title: string }[];
   onCommitted?: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -93,11 +106,28 @@ export function TrainingImportPanel({
   const [overwritePublished, setOverwritePublished] = useState(false);
   const [removeMissing, setRemoveMissing] = useState(false);
   const [report, setReport] = useState<TrainingImportReport | null>(null);
+  const [selectedCourseId, setSelectedCourseId] = useState(defaultCourseId || targetCourseId || "__new__");
+  const [importMode, setImportMode] = useState<"append" | "replace">("append");
+  const [replaceModuleId, setReplaceModuleId] = useState<string>("");
+
+  const coursesQuery = useQuery({
+    queryKey: ["training-manage", "courses", "import-picker"],
+    queryFn: () => api<{ courses: { id: string; title: string }[] }>("/api/training/manage/courses?filter=active"),
+    enabled: !lockTargetCourse,
+  });
+
+  useEffect(() => {
+    if (defaultCourseId) setSelectedCourseId(defaultCourseId);
+  }, [defaultCourseId]);
+
+  const resolvedTarget =
+    lockTargetCourse ? defaultCourseId || targetCourseId : selectedCourseId === "__new__" ? undefined : selectedCourseId;
 
   const formOpts = {
     overwritePublished,
     removeMissingFromPackage: removeMissing,
-    targetCourseId,
+    targetCourseId: resolvedTarget,
+    replaceModuleId: importMode === "replace" && replaceModuleId ? replaceModuleId : undefined,
   };
 
   const preview = useMutation({
@@ -144,9 +174,64 @@ export function TrainingImportPanel({
 
   const hasErrors = Boolean(report?.errors.length);
   const canCommit = Boolean(report && report.ok && !hasErrors && !disabled);
+  const hasFiles = files.length > 0;
 
   return (
     <div className="space-y-4">
+      {!lockTargetCourse ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Target course</p>
+            <Select value={selectedCourseId} onValueChange={setSelectedCourseId}>
+              <SelectTrigger className="h-10">
+                <SelectValue placeholder="Select course" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__new__">Create new course</SelectItem>
+                {(coursesQuery.data?.courses || []).map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      ) : null}
+
+      {resolvedTarget && outline?.length ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Add as</p>
+            <Select value={importMode} onValueChange={(v) => setImportMode(v as "append" | "replace")}>
+              <SelectTrigger className="h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="append">New module at end</SelectItem>
+                <SelectItem value="replace">Replace module</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {importMode === "replace" ? (
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">Module to replace</p>
+              <Select value={replaceModuleId} onValueChange={setReplaceModuleId}>
+                <SelectTrigger className="h-10">
+                  <SelectValue placeholder="Choose module" />
+                </SelectTrigger>
+                <SelectContent>
+                  {outline.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div
         role="button"
         tabIndex={0}
@@ -203,10 +288,20 @@ export function TrainingImportPanel({
             Remove content not in package
           </label>
         ) : null}
-        <Button disabled={!files.length || disabled || preview.isPending} onClick={() => preview.mutate()}>
+        <Button
+          variant={hasFiles ? "secondary" : "outline"}
+          className={cn(!hasFiles && "opacity-50")}
+          disabled={!hasFiles || disabled || preview.isPending}
+          onClick={() => preview.mutate()}
+        >
           Preview
         </Button>
-        <Button variant="default" disabled={!canCommit || commit.isPending} onClick={() => commit.mutate()}>
+        <Button
+          variant="default"
+          className={cn(!canCommit && "opacity-50")}
+          disabled={!canCommit || commit.isPending}
+          onClick={() => commit.mutate()}
+        >
           Import
         </Button>
       </div>

@@ -62,7 +62,10 @@ export function TrainingQuizBuilderPage() {
   const quiz = draft || q.data.quiz;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-6">
+    <div className="w-full space-y-6 px-10 py-6 pt-2">
+      <Link to="/training/manage" className="inline-flex text-sm text-muted-foreground hover:text-primary">
+        ← All courses
+      </Link>
       <PageHeader
         title={`Quiz builder · ${quiz.scope}`}
         description="Correct answers are stored server-side only. Use Preview as learner from the play route."

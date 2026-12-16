@@ -34,7 +34,7 @@ export function RoleWorkflowGuidesLink() {
           </Button>
         </div>
       </div>
-      <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+      <p className="mt-2 text-sm text-muted-foreground">
         Guides for workflows you participate in, or the full library of all Support Hub workflows.
       </p>
     </section>

@@ -61,7 +61,7 @@ export function TechAgentLearningDashboard() {
         <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           Keep integrations working. Keep information accurate.
         </h1>
-        <HandbookProse className="max-w-3xl">
+        <HandbookProse className="w-full max-w-none">
           Complete assigned Integration Steps frontend work, acknowledge token migrations, and stay current on integration
           records. Workflow Guides describe each stage in detail.
         </HandbookProse>

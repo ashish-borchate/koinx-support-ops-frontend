@@ -83,7 +83,7 @@ export function SupervisorLearningDashboard() {
         <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           Keep the team moving. Keep quality on track.
         </h1>
-        <HandbookProse className="max-w-3xl">
+        <HandbookProse className="w-full max-w-none">
           You oversee team performance, operational reviews, and documentation quality. Workflow Guides cover end-to-end
           processes; this page highlights what you own day to day.
         </HandbookProse>

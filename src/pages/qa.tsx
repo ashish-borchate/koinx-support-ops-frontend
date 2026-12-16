@@ -1503,7 +1503,7 @@ export function QaFormPage() {
 
   return (
     <form
-      className="mx-auto max-w-4xl pb-28"
+      className="w-full pb-28"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready) save.mutate();

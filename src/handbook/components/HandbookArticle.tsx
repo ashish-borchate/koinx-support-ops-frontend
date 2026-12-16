@@ -41,7 +41,7 @@ export function HandbookArticle({
       </div>
 
       <div className="flex flex-col gap-8 xl:flex-row xl:items-start">
-        <div className="min-w-0 flex-1 xl:max-w-3xl">
+        <div className="min-w-0 flex-1">
           {showSampleFigure ? (
             <HandbookFigure
               alt="Example annotated screenshot placement for a future walkthrough step."

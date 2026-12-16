@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
-import { BookOpen, Check, ChevronDown, ChevronRight, Clock, GraduationCap, Layers, Lock, PlayCircle } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronRight, Clock, GraduationCap, Layers, PlayCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTrainingPlayer } from "@/components/training/training-player-shell";
 import { TrainingProgressRing } from "@/components/training/training-progress-ring";
@@ -14,11 +14,11 @@ import {
   moduleQuizCount,
   moduleStatus,
   moduleUnlockHint,
-  quizForRef,
 } from "@/lib/training-course-utils";
 import { pluralize } from "@/lib/training-content-utils";
 import { cn } from "@/lib/utils";
 import { TrainingSkeleton } from "@/components/training/training-skeleton";
+import { TrainingCourseHomeLessons } from "@/components/training/training-course-home-lessons";
 
 export function TrainingCoursePlayerPage() {
   const { courseId } = useParams();
@@ -190,50 +190,7 @@ export function TrainingCoursePlayerPage() {
                   {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                 </button>
               </div>
-              {open ? (
-                <div className="border-t border-border px-4 py-3">
-                  {mod.sections.map((sec) => (
-                    <div key={sec.id} className="mb-3 last:mb-0">
-                      <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{sec.title}</p>
-                      <ul className="space-y-0.5">
-                        {sec.lessons.map((les) => {
-                          const st = data.lessonStates[les.id];
-                          return (
-                            <li key={les.id}>
-                              <button
-                                type="button"
-                                disabled={st?.locked}
-                                title={st?.locked ? "Complete the previous lesson to unlock" : undefined}
-                                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted/50 disabled:opacity-50"
-                                onClick={() => navigate(`/training/courses/${courseId}/lessons/${les.id}`)}
-                              >
-                                {st?.locked ? <Lock className="size-4" /> : st?.completed ? <Check className="size-4 text-emerald-600" /> : <span className="size-1.5 rounded-full bg-muted-foreground/50" />}
-                                <span className="truncate">{les.title}</span>
-                              </button>
-                            </li>
-                          );
-                        })}
-                        {(() => {
-                          const q = quizForRef(data, "section", sec.id);
-                          if (!q) return null;
-                          return (
-                            <li>
-                              <button
-                                type="button"
-                                className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted/50"
-                                onClick={() => navigate(`/training/quizzes/${q.id}?course=${courseId}`)}
-                              >
-                                <BookOpen className="size-4" />
-                                {q.title || "Section quiz"}
-                              </button>
-                            </li>
-                          );
-                        })()}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
+              {open ? <TrainingCourseHomeLessons courseId={courseId} mod={mod} data={data} /> : null}
             </article>
           );
         })}

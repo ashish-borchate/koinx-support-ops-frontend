@@ -124,7 +124,7 @@ export function AdminLearningDashboard() {
         <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           Manage the Hub. Support the team.
         </h1>
-        <HandbookProse className="max-w-3xl">
+        <HandbookProse className="w-full max-w-none">
           Configure access, performance, and QA settings, and oversee operations. Day-to-day execution stays with the
           roles responsible for each workflow—use Workflow Guides for process detail.
         </HandbookProse>

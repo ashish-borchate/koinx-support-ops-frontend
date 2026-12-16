@@ -1,187 +1,177 @@
-import { CheckCircle2, ChevronDown, ChevronRight, Circle, ClipboardList, Lock, PanelLeftClose } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  ClipboardList,
+  Lock,
+  PanelLeftClose,
+} from "lucide-react";
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
-import { courseProgressPct, moduleProgress, moduleQuizShortLabel, quizForRef } from "@/lib/training-course-utils";
+import {
+  courseProgressPct,
+  moduleProgress,
+  moduleQuizShortLabel,
+  quizForRef,
+  sectionProgress,
+} from "@/lib/training-course-utils";
 import { Button } from "@/components/ui/button";
+import {
+  lessonHref,
+  quizHref,
+  useTrainingOutlineNav,
+} from "@/components/training/training-outline-nav-state";
 
 export function TrainingOutlineRail({
   courseId,
   data,
-  collapsed,
   onToggleCollapse,
   className,
 }: {
   courseId: string;
   data: TrainingPlayerResponse;
-  collapsed: boolean;
+  collapsed?: boolean;
   onToggleCollapse: () => void;
   className?: string;
 }) {
-  const location = useLocation();
   const pct = Math.max(data.enrollment?.progressPct ?? 0, courseProgressPct(data));
   const doneLessons = data.outline.reduce((n, m) => n + moduleProgress(data, m.id).done, 0);
   const totalLessons = data.stats.lessonCount;
 
-  const activePlacement = useMemo(() => {
-    for (const mod of data.outline) {
-      for (const sec of mod.sections) {
-        for (const les of sec.lessons) {
-          const href = `/training/courses/${courseId}/lessons/${les.id}`;
-          if (location.pathname === href) return { moduleId: mod.id, sectionId: sec.id };
-        }
-        const q = quizForRef(data, "section", sec.id);
-        if (q && location.pathname === `/training/quizzes/${q.id}`) {
-          return { moduleId: mod.id, sectionId: sec.id };
-        }
-      }
-      const mq = quizForRef(data, "module", mod.id);
-      if (mq && location.pathname === `/training/quizzes/${mq.id}`) {
-        return { moduleId: mod.id, sectionId: mod.sections[0]?.id };
-      }
-    }
-    if (location.pathname.includes("/play")) {
-      return { moduleId: data.outline[0]?.id, sectionId: data.outline[0]?.sections[0]?.id };
-    }
-    return { moduleId: data.outline[0]?.id, sectionId: data.outline[0]?.sections[0]?.id };
-  }, [courseId, data, location.pathname]);
-
-  const [openModules, setOpenModules] = useState<Record<string, boolean>>({});
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    const mid = activePlacement.moduleId;
-    const sid = activePlacement.sectionId;
-    if (!mid) return;
-    setOpenModules((m) => ({ ...m, [mid]: true }));
-    if (sid) setOpenSections((s) => ({ ...s, [sid]: true }));
-  }, [activePlacement.moduleId, activePlacement.sectionId]);
-
-  if (collapsed) return null;
+  const nav = useTrainingOutlineNav(courseId, data);
 
   return (
     <aside
       className={cn(
-        "sticky top-0 flex w-[280px] shrink-0 flex-col overflow-hidden border-r border-border bg-muted/15 self-start",
+        "sticky top-0 flex w-[280px] shrink-0 flex-col overflow-hidden border-r border-border bg-background self-start",
         className,
       )}
     >
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-3">
-        <Link to="/training" className="text-sm text-muted-foreground hover:text-primary">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
+        <Link to="/training" className="truncate text-sm text-muted-foreground hover:text-primary">
           ← All courses
         </Link>
-        <Button type="button" variant="ghost" size="sm" className="h-8 w-8 shrink-0 px-0" onClick={onToggleCollapse} aria-label="Collapse outline">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 w-8 shrink-0 px-0"
+          onClick={onToggleCollapse}
+          aria-label="Collapse outline"
+        >
           <PanelLeftClose className="size-4" />
         </Button>
       </div>
-      <div className="border-b border-border px-3 py-2">
+
+      <div className="shrink-0 border-b border-border px-3 py-2.5">
         <p className="line-clamp-1 text-[15px] font-semibold leading-5" title={data.course.title}>
           {data.course.title}
         </p>
-        <div className="mt-1.5 flex items-center gap-2 text-[12px] text-muted-foreground">
+        <div className="mt-2 flex items-center gap-2">
           <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
           </div>
-          <span className="shrink-0 whitespace-nowrap tabular-nums text-foreground">
+          <span className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-muted-foreground">
             {pct}% · {doneLessons}/{totalLessons}
           </span>
         </div>
       </div>
-      <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2 text-sm">
+
+      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 py-2">
         {data.outline.map((mod, mi) => {
           const ms = data.moduleStates[mod.id];
           const modLocked = Boolean(ms?.locked);
-          const modOpen = Boolean(openModules[mod.id]);
-          const prog = moduleProgress(data, mod.id);
+          const modOpen = Boolean(nav.openModules[mod.id]);
+          const mprog = moduleProgress(data, mod.id);
           return (
-            <div key={mod.id} className="mb-2">
+            <div key={mod.id} className="mb-1">
               <button
                 type="button"
-                className="flex h-11 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => setOpenModules((m) => ({ ...m, [mod.id]: !modOpen }))}
+                className="flex h-11 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => nav.setOpenModules((m) => ({ ...m, [mod.id]: !modOpen }))}
               >
-                {modOpen ? <ChevronDown className="mt-0.5 size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
-                <ModuleStepDot locked={modLocked} index={mi + 1} size="lg" />
-                <p className={cn("line-clamp-2 min-w-0 flex-1 text-[14px] font-semibold leading-5", modLocked && "text-muted-foreground")}>{mod.title}</p>
+                {modOpen ? (
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                )}
+                <span
+                  className={cn(
+                    "flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
+                    modLocked
+                      ? "border-muted bg-muted text-muted-foreground"
+                      : "border-primary/35 bg-primary/10 text-primary",
+                  )}
+                >
+                  {modLocked ? <Lock className="size-3" /> : mi + 1}
+                </span>
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-[14px] font-semibold leading-5",
+                    modLocked && "text-muted-foreground",
+                  )}
+                >
+                  {mod.title}
+                </span>
                 <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                  {prog.done}/{prog.total}
+                  {mprog.done}/{mprog.total}
                 </span>
               </button>
+
               {modOpen ? (
-                <div className="ml-3 border-l border-border/60 pl-2">
+                <div className="pb-1 pl-1">
                   {mod.sections.map((sec) => {
                     const ss = data.sectionStates[sec.id];
-                    const secOpen = Boolean(openSections[sec.id]);
+                    const secOpen = Boolean(nav.openSections[sec.id]);
+                    const sprog = sectionProgress(data, sec);
                     return (
-                      <div key={sec.id} className="mt-2">
+                      <div key={sec.id} className="mt-0.5">
                         <button
                           type="button"
-                          className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left uppercase hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          onClick={() => setOpenSections((s) => ({ ...s, [sec.id]: !secOpen }))}
+                          className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left uppercase hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => nav.setOpenSections((s) => ({ ...s, [sec.id]: !secOpen }))}
                         >
-                          {secOpen ? <ChevronDown className="size-3 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-3 shrink-0 text-muted-foreground" />}
-                          <p className="line-clamp-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{sec.title}</p>
+                          {secOpen ? (
+                            <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                          ) : (
+                            <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                          )}
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-medium tracking-wide text-muted-foreground">
+                            {sec.title}
+                          </span>
+                          <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                            {sprog.done}/{sprog.total}
+                          </span>
                         </button>
+
                         {secOpen ? (
-                          <ul className="relative flex flex-col gap-1 pb-1 pl-7 before:absolute before:bottom-1 before:left-5 before:top-1 before:w-px before:bg-border/80">
-                            {sec.lessons.map((les) => {
-                              const st = data.lessonStates[les.id];
-                              const href = `/training/courses/${courseId}/lessons/${les.id}`;
-                              const active = location.pathname === href;
-                              const rowClass = cn(
-                                "flex min-h-9 w-full items-start gap-2 rounded-md py-2 pl-2 pr-2 text-left text-[14px] leading-5 transition-colors",
-                                active && "border-l-[3px] border-l-primary bg-sky-500/10 font-medium text-primary",
-                                !active && !st?.locked && "hover:bg-muted/60",
-                                st?.locked && "cursor-default text-muted-foreground opacity-50",
-                              );
-                              const inner = (
-                                <>
-                                  <LessonStatusIcon completed={st?.completed} locked={st?.locked} active={active} />
-                                  <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-5">
-                                    {les.title}
-                                    {st?.contentUpdated ? (
-                                      <span className="ml-1.5 inline-block size-1.5 shrink-0 rounded-full bg-amber-500 align-middle" title="Lesson updated — review again" />
-                                    ) : null}
-                                  </span>
-                                </>
-                              );
-                              return (
-                                <li key={les.id}>
-                                  {st?.locked ? (
-                                    <span
-                                      className={rowClass}
-                                      title="Complete previous lesson"
-                                    >
-                                      {inner}
-                                    </span>
-                                  ) : (
-                                    <Link
-                                      to={href}
-                                      className={rowClass}
-                                      title={les.title}
-                                    >
-                                      {inner}
-                                    </Link>
-                                  )}
-                                </li>
-                              );
-                            })}
+                          <ul className="relative ml-5 flex flex-col gap-1 border-l border-border/90 pl-3">
+                            {sec.lessons.map((les) => (
+                              <OutlineLessonRow
+                                key={les.id}
+                                title={les.title}
+                                href={lessonHref(courseId, les.id)}
+                                locked={Boolean(data.lessonStates[les.id]?.locked)}
+                                state={data.lessonStates[les.id]}
+                                active={nav.isLessonActive(les.id)}
+                              />
+                            ))}
                             {(() => {
                               const q = quizForRef(data, "section", sec.id);
                               if (!q) return null;
                               const att = data.quizAttempts[q.id];
-                              const locked = Boolean(ss?.locked) || (!ss?.lessonsComplete && !att?.passed);
+                              const locked =
+                                Boolean(ss?.locked) || (!ss?.lessonsComplete && !att?.passed);
                               return (
-                                <QuizRow
-                                  courseId={courseId}
-                                  quizId={q.id}
+                                <OutlineQuizRow
+                                  key={q.id}
                                   label={q.title || "Section quiz"}
+                                  href={quizHref(courseId, q.id)}
                                   locked={locked}
+                                  active={nav.isQuizActive(q.id)}
                                   score={att?.score}
-                                  passed={att?.passed}
-                                  retakeAvailable={att?.retakeAvailable}
-                                  active={location.pathname === `/training/quizzes/${q.id}`}
                                 />
                               );
                             })()}
@@ -190,49 +180,24 @@ export function TrainingOutlineRail({
                       </div>
                     );
                   })}
+
                   {(() => {
                     const q = quizForRef(data, "module", mod.id);
                     if (!q?.gated) return null;
                     const att = data.quizAttempts[q.id];
                     const locked = modLocked || (!ms?.quizPassed && !att?.passed);
-                    const href = `/training/quizzes/${q.id}?course=${courseId}`;
-                    const active = location.pathname === `/training/quizzes/${q.id}`;
                     const label = moduleQuizShortLabel(mi + 1);
-                    const mqInner = (
-                      <>
-                        <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                        <p
-                          className={cn(
-                            "line-clamp-2 min-w-0 flex-1 text-[11px] font-medium uppercase tracking-wide",
-                            active ? "text-primary" : "text-muted-foreground",
-                          )}
-                        >
-                          {label}
-                        </p>
-                        <QuizStatusDot passed={att?.passed || ms?.quizPassed} attempted={att != null} score={att?.score} />
-                      </>
-                    );
+                    const href = quizHref(courseId, q.id);
+                    const active = nav.isQuizActive(q.id);
                     return (
-                      <div className="mt-2">
-                        {locked ? (
-                          <div
-                            title="Complete module lessons first"
-                            className="flex h-8 w-full items-center gap-1 rounded-md px-2 text-left uppercase opacity-50"
-                          >
-                            {mqInner}
-                          </div>
-                        ) : (
-                          <Link
-                            to={href}
-                            title={label}
-                            className={cn(
-                              "flex h-8 w-full items-center gap-1 rounded-md px-2 text-left uppercase hover:bg-muted/40",
-                              active && "bg-sky-500/10 text-primary",
-                            )}
-                          >
-                            {mqInner}
-                          </Link>
-                        )}
+                      <div className="mt-1 px-2">
+                        <OutlineModuleQuizRow
+                          label={label}
+                          href={href}
+                          locked={locked}
+                          active={active}
+                          done={att?.passed || ms?.quizPassed ? 1 : 0}
+                        />
                       </div>
                     );
                   })()}
@@ -246,70 +211,86 @@ export function TrainingOutlineRail({
   );
 }
 
-function ModuleStepDot({ index, locked, size }: { index: number; locked?: boolean; size?: "lg" }) {
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-full border font-semibold",
-        size === "lg" ? "size-6 text-[11px]" : "size-6 text-[11px]",
-        locked ? "border-muted bg-muted text-muted-foreground" : "border-primary/30 bg-primary/10 text-primary",
-      )}
-    >
-      {locked ? <Lock className="size-3" /> : index}
-    </span>
-  );
-}
-
-function LessonStatusIcon({ completed, locked, active }: { completed?: boolean; locked?: boolean; active?: boolean }) {
-  if (locked) return <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />;
-  if (completed) return <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />;
-  if (active) return <Circle className="mt-1 size-3.5 shrink-0 fill-primary text-primary" />;
-  return <Circle className="mt-1 size-3.5 shrink-0 text-muted-foreground/45" />;
-}
-
-function QuizRow({
-  courseId,
-  quizId,
-  label,
+function OutlineLessonRow({
+  title,
+  href,
   locked,
-  score,
-  passed,
+  state,
   active,
-  className,
-  retakeAvailable,
 }: {
-  courseId: string;
-  quizId: string;
-  label: string;
-  locked?: boolean;
-  score?: number;
-  passed?: boolean;
-  active?: boolean;
-  className?: string;
-  retakeAvailable?: boolean;
+  title: string;
+  href: string;
+  locked: boolean;
+  state?: { completed?: boolean; contentUpdated?: boolean };
+  active: boolean;
 }) {
-  const href = `/training/quizzes/${quizId}?course=${courseId}`;
-  const body = (
-    <>
-      <ClipboardList className="mt-0.5 size-4 shrink-0 text-violet-600 opacity-90" />
-      <span className="line-clamp-2 min-w-0 flex-1">
-        {label}
-        {retakeAvailable ? <span className="ml-1 text-[10px] font-semibold uppercase text-amber-700">Retake</span> : null}
-      </span>
-      <QuizStatusDot passed={passed} attempted={score != null} score={score} />
-    </>
-  );
   const rowClass = cn(
-    "flex min-h-9 items-start gap-2 rounded-md px-2 py-2 text-[14px] leading-5",
-    active && "border-l-[3px] border-l-primary bg-sky-500/10 text-primary",
-    !locked && !active && "hover:bg-muted/60",
-    locked && "cursor-default opacity-50",
-    className,
+    "flex min-h-9 w-full items-start gap-2 rounded-sm py-1 pr-1 text-[14px] leading-5",
+    active && "-ml-[3px] border-l-[3px] border-l-primary bg-sky-500/10 pl-2 font-medium text-primary",
+    !active && !locked && "pl-0.5 hover:bg-muted/50",
+    locked && "cursor-default pl-0.5 text-muted-foreground opacity-50",
+  );
+  const icon = (
+    <LessonOutlineIcon completed={state?.completed} locked={locked} active={active} className="mt-0.5 size-4" />
+  );
+  const text = (
+    <span className="line-clamp-2 min-w-0 flex-1">
+      {title}
+      {state?.contentUpdated ? (
+        <span className="ml-1 inline-block size-1.5 rounded-full bg-amber-500 align-middle" aria-hidden />
+      ) : null}
+    </span>
   );
   if (locked) {
     return (
       <li>
-        <span className={rowClass} title="Complete all lessons in this section first">
+        <span className={rowClass} title="Complete previous lesson">
+          {icon}
+          {text}
+        </span>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <Link to={href} className={rowClass} title={title}>
+        {icon}
+        {text}
+      </Link>
+    </li>
+  );
+}
+
+function OutlineQuizRow({
+  label,
+  href,
+  locked,
+  active,
+  score,
+}: {
+  label: string;
+  href: string;
+  locked: boolean;
+  active: boolean;
+  score?: number;
+}) {
+  const rowClass = cn(
+    "flex min-h-9 w-full items-start gap-2 rounded-sm py-1 pr-1 text-[14px] leading-5",
+    active && "-ml-[3px] border-l-[3px] border-l-primary bg-sky-500/10 pl-2 text-primary",
+    !active && !locked && "pl-0.5 hover:bg-muted/50",
+    locked && "cursor-default pl-0.5 opacity-50",
+  );
+  const body = (
+    <>
+      <ClipboardList className="mt-0.5 size-4 shrink-0 text-violet-600" />
+      <span className="line-clamp-2 min-w-0 flex-1">{label}</span>
+      {score != null ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{score}%</span> : null}
+    </>
+  );
+  if (locked) {
+    return (
+      <li>
+        <span className={rowClass} title="Complete section lessons first">
           {body}
         </span>
       </li>
@@ -317,29 +298,71 @@ function QuizRow({
   }
   return (
     <li>
-      <Link to={href} title={label} className={rowClass}>
+      <Link to={href} className={rowClass} title={label}>
         {body}
       </Link>
     </li>
   );
 }
 
-function QuizStatusDot({
-  passed,
-  attempted,
-  score,
+function OutlineModuleQuizRow({
+  label,
+  href,
+  locked,
+  active,
+  done,
 }: {
-  passed?: boolean;
-  attempted?: boolean;
-  score?: number;
+  label: string;
+  href: string;
+  locked: boolean;
+  active: boolean;
+  done: number;
 }) {
-  if (!attempted && score == null) return null;
-  const ok = passed || (score != null && score >= 80);
-  return (
-    <span
-      className={cn("mt-1.5 size-2 shrink-0 rounded-full", ok ? "bg-emerald-500" : "bg-red-500")}
-      title={ok ? "Passed" : "Not passed"}
-      aria-hidden
-    />
+  const inner = (
+    <>
+      <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate text-[11px] font-medium uppercase tracking-wide",
+          active ? "text-primary" : "text-muted-foreground",
+        )}
+      >
+        {label}
+      </span>
+      <span className="text-[10px] tabular-nums text-muted-foreground">{done}/1</span>
+    </>
   );
+  if (locked) {
+    return (
+      <div className="flex h-8 items-center gap-1 opacity-50" title="Complete module lessons first">
+        {inner}
+      </div>
+    );
+  }
+  return (
+    <Link
+      to={href}
+      className={cn("flex h-8 items-center gap-1 rounded-md hover:bg-muted/40", active && "bg-sky-500/10")}
+      title={label}
+    >
+      {inner}
+    </Link>
+  );
+}
+
+function LessonOutlineIcon({
+  completed,
+  locked,
+  active,
+  className,
+}: {
+  completed?: boolean;
+  locked?: boolean;
+  active?: boolean;
+  className?: string;
+}) {
+  if (locked) return <Lock className={cn("shrink-0 text-muted-foreground", className)} />;
+  if (completed) return <CheckCircle2 className={cn("shrink-0 fill-emerald-600 text-emerald-600", className)} />;
+  if (active) return <Circle className={cn("shrink-0 fill-primary text-primary", className)} />;
+  return <Circle className={cn("shrink-0 text-muted-foreground/40", className)} />;
 }

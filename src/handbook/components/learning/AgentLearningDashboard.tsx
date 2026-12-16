@@ -71,7 +71,7 @@ export function AgentLearningDashboard() {
         <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           Deliver great support. Stay on top of your work.
         </h1>
-        <HandbookProse className="max-w-3xl">
+        <HandbookProse className="w-full max-w-none">
           You handle customers in Freshdesk. Support Hub tracks your performance, QA feedback, assigned tasks, and
           internal follow-ups—use Workflow Guides when you need step-by-step process detail.
         </HandbookProse>

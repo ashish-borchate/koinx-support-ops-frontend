@@ -46,7 +46,7 @@ export function TrainingReportsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-10 p-6">
+    <div className="w-full space-y-10 px-10 py-6 pt-2">
       <PageHeader
         title="Training reports"
         description="Agent progress, question analytics, and written grading queue."

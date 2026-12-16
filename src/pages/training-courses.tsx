@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { courseCoverGradient, formatEstDuration } from "@/lib/training-course-utils";
 import { pluralize } from "@/lib/training-content-utils";
 import { cn } from "@/lib/utils";
+import { TrainingCourseAdminMenu } from "@/components/training/training-course-admin-menu";
 
 type MyItem = {
   enrollmentId: string;
@@ -27,6 +28,8 @@ type CatalogCourse = {
   title: string;
   description: string;
   isPublished: boolean;
+  isHiddenFromLibrary?: boolean;
+  isArchived?: boolean;
   isReference: boolean;
   stats?: { moduleCount: number; lessonCount: number; estMinutes: number; quizCount: number };
 };
@@ -75,7 +78,15 @@ export function TrainingCoursesPage() {
           ) : (
             <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
               {items.map((c) => (
-                <CourseCard key={c.enrollmentId} courseId={c.courseId} title={c.title} progressPct={c.progressPct} stats={null} cta="Continue" />
+                <CourseCard
+                  key={c.enrollmentId}
+                  courseId={c.courseId}
+                  title={c.title}
+                  progressPct={c.progressPct}
+                  stats={null}
+                  cta="Continue"
+                  adminCourse={null}
+                />
               ))}
             </div>
           )}
@@ -96,6 +107,17 @@ export function TrainingCoursesPage() {
                 stats={c.stats}
                 cta={enrolled && (enrolled.progressPct > 0 || enrolled.status !== "not_started") ? "Continue" : "Start"}
                 meta={c.isReference ? "Reference library" : undefined}
+                adminCourse={
+                  catalog.data?.canManage
+                    ? {
+                        id: c.id,
+                        title: c.title,
+                        isPublished: c.isPublished,
+                        isHiddenFromLibrary: Boolean(c.isHiddenFromLibrary),
+                        isArchived: Boolean(c.isArchived),
+                      }
+                    : null
+                }
               />
             );
           })}
@@ -112,6 +134,7 @@ function CourseCard({
   stats,
   cta,
   meta,
+  adminCourse,
 }: {
   courseId: string;
   title: string;
@@ -119,6 +142,13 @@ function CourseCard({
   stats: CatalogCourse["stats"] | null | undefined;
   cta: string;
   meta?: string;
+  adminCourse: {
+    id: string;
+    title: string;
+    isPublished: boolean;
+    isHiddenFromLibrary: boolean;
+    isArchived: boolean;
+  } | null;
 }) {
   const gradient = courseCoverGradient(courseId);
   const statLine = stats
@@ -132,8 +162,11 @@ function CourseCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="text-base font-semibold leading-snug">{title}</h3>
-            {progressPct > 0 ? <TrainingProgressRing pct={progressPct} size={44} stroke={5} /> : null}
+            <h3 className="min-w-0 flex-1 truncate text-base font-semibold leading-snug">{title}</h3>
+            <div className="flex shrink-0 items-center gap-1">
+              {adminCourse ? <TrainingCourseAdminMenu course={adminCourse} /> : null}
+              {progressPct > 0 ? <TrainingProgressRing pct={progressPct} size={44} stroke={5} /> : null}
+            </div>
           </div>
           {statLine ? <p className="mt-1 text-[13px] text-muted-foreground">{statLine}</p> : null}
           {meta ? <p className="mt-1 text-[12px] text-muted-foreground">{meta}</p> : null}

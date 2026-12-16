@@ -65,7 +65,7 @@ export function SeniorAgentLearningDashboard() {
         <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           Lead by example. Help the team deliver better support.
         </h1>
-        <HandbookProse className="max-w-3xl">
+        <HandbookProse className="w-full max-w-none">
           You evaluate Agent interactions, resolve assigned QA appeals, review Integration Steps, and run Daily DSAT Deep
           Dive.
         </HandbookProse>

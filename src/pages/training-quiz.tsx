@@ -63,6 +63,7 @@ export function TrainingQuizPage() {
       setResult(data);
       setPhase("result");
       void qc.invalidateQueries({ queryKey: ["training"] });
+      if (courseId) void qc.invalidateQueries({ queryKey: ["training", "player", courseId] });
       toast.success(data?.passed ? "Passed!" : "Submitted");
     },
     onError: (e: Error) => toast.error(e.message),
@@ -89,6 +90,14 @@ export function TrainingQuizPage() {
     if (q.type === "multi") return Array.isArray(a) && a.length > 0;
     return a != null && a !== "";
   });
+
+  const answeredCount = questions.filter((q) => {
+    const a = answers[q.questionId];
+    if (q.type === "written") return String(a || "").trim().length > 0;
+    if (q.type === "multi") return Array.isArray(a) && a.length > 0;
+    return a != null && a !== "";
+  }).length;
+  const quizPct = questions.length ? Math.round((answeredCount / questions.length) * 100) : 0;
 
   const wrap = (node: React.ReactNode) =>
     courseId && quizId ? (
@@ -128,7 +137,7 @@ export function TrainingQuizPage() {
     return wrap(
       <div className="space-y-6">
         <QuizHeader scope={qz.scope} title={qz.title} gated={qz.gated} />
-        <QuizDots total={questions.length} current={step} />
+        <QuizProgressBar step={step} total={questions.length} answeredCount={answeredCount} pct={quizPct} passMark={qz.passMark} attemptNo={qz.attemptNo} />
         <QuestionCard
           question={current}
           answers={answers}
@@ -157,13 +166,9 @@ export function TrainingQuizPage() {
   return wrap(
     <div className="space-y-6">
       <QuizHeader scope={qz.scope} title={qz.title} gated={qz.gated} />
-      <QuizDots total={questions.length} current={step} />
+      <QuizProgressBar step={step} total={questions.length} answeredCount={answeredCount} pct={quizPct} passMark={qz.passMark} attemptNo={qz.attemptNo} />
       <QuestionCard question={current} answers={answers} setAnswers={setAnswers} />
-      <p className="text-center text-[13px] text-muted-foreground">Attempt {qz.attemptNo} · Pass {qz.passMark}%</p>
-      <div className="flex justify-between gap-3">
-        <Button type="button" variant="outline" className="h-11 rounded-[10px]" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
-          Back
-        </Button>
+      <div className="flex justify-end gap-3">
         {step < questions.length - 1 ? (
           <Button
             type="button"
@@ -273,18 +278,48 @@ function QuizHeader({ scope, title, gated }: { scope: string; title: string; gat
   );
 }
 
-function QuizDots({ total, current }: { total: number; current: number }) {
+function QuizProgressBar({
+  step,
+  total,
+  answeredCount,
+  pct,
+  passMark,
+  attemptNo,
+}: {
+  step: number;
+  total: number;
+  answeredCount: number;
+  pct: number;
+  passMark: number;
+  attemptNo: number;
+}) {
   return (
-    <div className="flex justify-center gap-2">
-      {Array.from({ length: total }).map((_, i) => (
-        <span
-          key={i}
-          className={cn(
-            "size-2 rounded-full transition-colors",
-            i === current ? "bg-primary" : i < current ? "bg-primary/40" : "bg-muted",
-          )}
-        />
-      ))}
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground">
+        <span>
+          Question <span className="font-semibold text-foreground">{step + 1}</span> of {total}
+        </span>
+        <span>
+          Answered {answeredCount}/{total} · <span className="font-semibold text-foreground">{pct}%</span>
+        </span>
+        <span>
+          Attempt {attemptNo} · Pass {passMark}%
+        </span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="flex justify-center gap-1.5">
+        {Array.from({ length: total }).map((_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "size-1.5 rounded-full transition-colors",
+              i === step ? "bg-primary w-4" : i < step ? "bg-primary/50" : "bg-muted-foreground/25",
+            )}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -350,8 +385,12 @@ function QuizResultScreen({
 }) {
   const passed = result.passed;
   const scored = form.scope !== "lesson";
+  const items = result.result?.items ?? [];
+  const gradable = items.filter((i) => i.correct != null);
+  const correctCount = gradable.filter((i) => i.correct).length;
+  const totalGradable = gradable.length || form.questions.length;
   return (
-    <div className="relative space-y-8 py-4 text-center">
+    <div className="relative space-y-6 py-4 text-center">
       {passed && scored ? (
         <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-primary/10 to-transparent" aria-hidden />
       ) : null}
@@ -360,6 +399,11 @@ function QuizResultScreen({
       ) : (
         <p className="text-2xl font-semibold">Nice work!</p>
       )}
+      {scored ? (
+        <p className="text-[17px] text-muted-foreground">
+          {correctCount} of {totalGradable} correct
+        </p>
+      ) : null}
       <span
         className={cn(
           "inline-flex rounded-full px-4 py-1 text-sm font-semibold",
@@ -371,7 +415,7 @@ function QuizResultScreen({
       {form.gated && passed ? (
         <p className="text-[17px] text-muted-foreground">You unlocked the next part of the course.</p>
       ) : null}
-      <div className="flex flex-wrap justify-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Button type="button" variant="secondary" className="h-11 rounded-[10px]" onClick={onReview}>
           Review answers
         </Button>
@@ -383,10 +427,10 @@ function QuizResultScreen({
         <Button type="button" className="h-11 rounded-[10px]" onClick={onContinue}>
           Continue
         </Button>
+        <Button type="button" variant="ghost" className="h-11 rounded-[10px] text-primary" asChild>
+          <Link to="/training">Back to My Training</Link>
+        </Button>
       </div>
-      <Link to="/training" className="block text-sm text-primary hover:underline">
-        Back to My Training
-      </Link>
     </div>
   );
 }

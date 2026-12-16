@@ -14,7 +14,7 @@ import { ReportIssueDialog, type ReportIssueSource } from "@/components/report-i
 import { LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
 import { extractLessonHeadings } from "@/lib/training-content-utils";
-import { adjacentLessonTitles } from "@/lib/training-course-utils";
+import { adjacentLessonTitles, quizForRef } from "@/lib/training-course-utils";
 
 type LessonPayload = {
   lesson: {
@@ -40,11 +40,6 @@ type LessonPayload = {
   quickCheckQuizId: string | null;
 };
 
-function isLastInSectionPayload(payload: LessonPayload) {
-  const ctx = payload.context;
-  return ctx ? ctx.lessonIndexInSection >= ctx.lessonCountInSection : false;
-}
-
 export function TrainingLessonViewPage() {
   const { courseId, lessonId } = useParams();
   const navigate = useNavigate();
@@ -64,7 +59,11 @@ export function TrainingLessonViewPage() {
 
   const complete = useMutation({
     mutationFn: () => api(`/api/training/lessons/${lessonId}/complete`, { method: "POST", body: JSON.stringify({}) }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["training"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["training"] });
+      void qc.invalidateQueries({ queryKey: ["training", "player", courseId] });
+      void qc.invalidateQueries({ queryKey: ["training", "lesson", lessonId] });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -96,13 +95,31 @@ export function TrainingLessonViewPage() {
   const goNext = useCallback(() => {
     const payload = lesson.data;
     const ctx = payload?.context;
-    if (!courseId) return;
-    if (!ctx?.nextLessonId && payload?.quickCheckQuizId && payload && isLastInSectionPayload(payload)) {
+    if (!courseId || !ctx) return;
+    const lastInSection = ctx.lessonIndexInSection >= ctx.lessonCountInSection;
+    if (lastInSection && player.data) {
+      const sectionQuiz = quizForRef(player.data, "section", ctx.sectionId);
+      const secState = player.data.sectionStates[ctx.sectionId];
+      if (sectionQuiz && !secState?.quizPassed) {
+        navigate(`/training/quizzes/${sectionQuiz.id}?course=${courseId}`);
+        return;
+      }
+    }
+    if (payload.quickCheckQuizId && lastInSection) {
       navigate(`/training/quizzes/${payload.quickCheckQuizId}?course=${courseId}`);
       return;
     }
-    if (adjacent.next) navigate(`/training/courses/${courseId}/lessons/${adjacent.next.id}`);
-  }, [lesson.data, courseId, navigate, adjacent.next]);
+    if (ctx.nextLessonId) {
+      const nextLocked = player.data?.lessonStates[ctx.nextLessonId]?.locked;
+      if (!nextLocked) {
+        navigate(`/training/courses/${courseId}/lessons/${ctx.nextLessonId}`);
+        return;
+      }
+    }
+    if (adjacent.next && !player.data?.lessonStates[adjacent.next.id]?.locked) {
+      navigate(`/training/courses/${courseId}/lessons/${adjacent.next.id}`);
+    }
+  }, [lesson.data, courseId, navigate, adjacent.next, player.data]);
 
   const continueAfterComplete = useCallback(async () => {
     const payload = lesson.data;
@@ -140,7 +157,14 @@ export function TrainingLessonViewPage() {
   const ctx = lesson.data.context;
   const courseTitle = player.data?.course.title || "Course";
   const isLastInSection = ctx ? ctx.lessonIndexInSection >= ctx.lessonCountInSection : false;
-  const hasNext = Boolean(adjacent.next) || (isLastInSection && lesson.data.quickCheckQuizId);
+  const sectionQuiz =
+    player.data && ctx ? quizForRef(player.data, "section", ctx.sectionId) : null;
+  const sectionQuizPending =
+    isLastInSection && sectionQuiz && !player.data?.sectionStates[ctx!.sectionId]?.quizPassed;
+  const hasNext =
+    Boolean(adjacent.next && !player.data?.lessonStates[adjacent.next.id]?.locked) ||
+    sectionQuizPending ||
+    (isLastInSection && lesson.data.quickCheckQuizId);
 
   const reportSource: ReportIssueSource = {
     sourceType: "training",

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { AlertTriangle, Check, CirclePlay, Lightbulb, Video, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TrainingRenderer } from "./training-renderer";
+import { blockPlainText } from "@/lib/training-content-utils";
 
 type AnyBlock = { id?: string; type: string; props?: Record<string, unknown>; content?: unknown; children?: AnyBlock[] };
 
@@ -91,17 +92,26 @@ function SectionShell({
   );
 }
 
+function blockDisplayText(b: AnyBlock): string {
+  if (b.type === "bulletListItem" || b.type === "numberedListItem" || b.type === "paragraph") {
+    return blockPlainText(b);
+  }
+  return blockPlainText(b);
+}
+
 function RememberList({ blocks }: { blocks: AnyBlock[] }) {
   return (
-    <ul className="space-y-3">
-      {blocks.map((b, i) => (
-        <li key={b.id || i} className="flex gap-3 text-[17px] leading-7">
-          <Check className="mt-1 size-5 shrink-0 text-emerald-600" aria-hidden />
-          <div className="flex-1">
-            <TrainingRenderer content={[b]} compact />
-          </div>
-        </li>
-      ))}
+    <ul className="space-y-2.5">
+      {blocks.map((b, i) => {
+        const text = blockDisplayText(b);
+        if (!text) return null;
+        return (
+          <li key={b.id || i} className="flex gap-3 text-[17px] leading-7">
+            <Check className="mt-1 size-5 shrink-0 text-emerald-600" aria-hidden />
+            <span className="flex-1">{text}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -151,15 +161,17 @@ export function TrainingLessonSections({ content, hideEmptyWatch = true }: { con
         if (kind === "mistakes") {
           return (
             <SectionShell key={sec.key} variant="mistakes" title={sec.title || "Common mistakes"} icon={<AlertTriangle className="size-4" />}>
-              <ul className="space-y-4">
-                {sec.blocks.map((b, i) => (
-                  <li key={b.id || i} className="flex gap-3 text-[17px] leading-7">
-                    <X className="mt-1 size-5 shrink-0 text-amber-700" aria-hidden />
-                    <div className="flex-1 [&_strong]:font-semibold">
-                      <TrainingRenderer content={[b]} compact />
-                    </div>
-                  </li>
-                ))}
+              <ul className="space-y-2.5">
+                {sec.blocks.map((b, i) => {
+                  const text = blockDisplayText(b);
+                  if (!text) return null;
+                  return (
+                    <li key={b.id || i} className="flex gap-3 text-[17px] leading-7">
+                      <X className="mt-1 size-5 shrink-0 text-amber-700" aria-hidden />
+                      <span className="flex-1 font-medium">{text}</span>
+                    </li>
+                  );
+                })}
               </ul>
             </SectionShell>
           );
@@ -177,13 +189,15 @@ export function TrainingLessonSections({ content, hideEmptyWatch = true }: { con
 export function TrainingKeyIdeaCard({ summary }: { summary: string }) {
   if (!summary.trim()) return null;
   return (
-    <div className="mb-4 flex gap-3 rounded-xl border border-sky-500/25 bg-sky-500/8 py-4 pl-4 pr-5 border-l-4 border-l-sky-500">
-      <span className="flex size-5 shrink-0 items-center justify-center text-[20px] leading-6" aria-hidden>
-        💡
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Key idea</p>
-        <p className="mt-0.5 text-[15px] leading-6 text-[#121826]">{summary}</p>
+    <div className="mb-4 rounded-xl border border-sky-500/25 bg-card p-3">
+      <div className="flex gap-3 rounded-lg border border-sky-500/20 bg-sky-500/8 px-4 py-3.5 border-l-4 border-l-sky-500">
+        <span className="flex size-5 shrink-0 items-center justify-center text-[20px] leading-6" aria-hidden>
+          💡
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Key idea</p>
+          <p className="mt-0.5 text-[15px] leading-6 text-[#121826]">{summary}</p>
+        </div>
       </div>
     </div>
   );

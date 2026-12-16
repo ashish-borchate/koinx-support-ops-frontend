@@ -59,11 +59,11 @@
   max-width: 90ch;
 }
 
-.training-learner-read .bn-side-menu,
-.training-learner-read .bn-drag-handle,
-.training-learner-read .bn-block-group .bn-add-block-button,
-.training-learner-read .bn-toggle-add-block-button,
-.training-learner-read [data-placeholder] {
+.training-learner-read:not(.training-editor) .bn-side-menu,
+.training-learner-read:not(.training-editor) .bn-drag-handle,
+.training-learner-read:not(.training-editor) .bn-block-group .bn-add-block-button,
+.training-learner-read:not(.training-editor) .bn-toggle-add-block-button,
+.training-learner-read:not(.training-editor) [data-placeholder] {
   display: none !important;
 }
 
@@ -176,13 +176,26 @@
   display: none;
 }
 
-/* Read-only lesson renderers: keep toggle bodies visible (BlockNote defaults to collapsed). */
-.training-learner-read.training-renderer .bn-toggle-frame:has(> .bn-toggle-button[aria-expanded="false"]) > .bn-toggle-slot > .bn-block-group {
-  display: block !important;
-}
-
 .training-learner-read.training-renderer .bn-toggle-frame > .bn-toggle-slot > .bn-block-content[data-content-type="toggleListItem"] {
   cursor: pointer;
+}
+
+.training-learner-read.training-renderer .bn-block-outer {
+  margin-bottom: 6px;
+}
+
+.training-learner-read.training-renderer .bn-block-group .bn-block-outer {
+  margin-bottom: 4px;
+}
+
+.training-learner-read.training-renderer .bn-block-content[data-content-type="paragraph"] {
+  margin-bottom: 0.35rem;
+  line-height: 1.55;
+}
+
+.training-learner-read.training-renderer .bn-block-content[data-content-type="bulletListItem"],
+.training-learner-read.training-renderer .bn-block-content[data-content-type="numberedListItem"] {
+  margin-bottom: 0.25rem;
 }
 
 .training-learner-read .training-embed-frame {

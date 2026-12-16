@@ -40,11 +40,11 @@ export function TrainingLearnerImage({
 
   return (
     <>
-      <figure className={cn("my-3 w-full max-w-full", !fullWidth && "max-w-[640px]")}>
+      <figure className={cn("my-3 w-full max-w-full mx-auto flex flex-col items-center", !fullWidth && "max-w-[640px]")}>
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="block w-full rounded-xl border border-border bg-muted/15 p-2 text-left transition-shadow hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]"
+          className="block w-full rounded-xl border border-border bg-muted/15 p-2 text-center transition-shadow hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]"
         >
           <div className="relative min-h-[3rem] w-full">
             {!loaded ? (
@@ -57,7 +57,7 @@ export function TrainingLearnerImage({
               decoding="async"
               onLoad={onImgLoad}
               className={cn(
-                "block max-h-[360px] w-auto max-w-full object-contain object-left",
+                "mx-auto block max-h-[360px] w-auto max-w-full object-contain object-center",
                 !loaded && "absolute inset-0 h-full w-full opacity-0",
               )}
               style={{

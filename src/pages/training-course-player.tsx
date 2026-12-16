@@ -6,6 +6,7 @@ import { useTrainingPlayer } from "@/components/training/training-player-shell";
 import { TrainingProgressRing } from "@/components/training/training-progress-ring";
 import {
   courseCoverGradient,
+  courseProgressPct,
   findContinueTarget,
   formatEstDuration,
   learningBullets,
@@ -27,14 +28,17 @@ export function TrainingCoursePlayerPage() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    const modId = searchParams.get("module");
+    if (!data) return;
+    const fromUrl = searchParams.get("module");
+    const modId = fromUrl || data.outline[0]?.id;
     if (!modId) return;
     setExpanded((e) => ({ ...e, [modId]: true }));
+    if (!fromUrl) return;
     const t = window.setTimeout(() => {
       document.getElementById(`training-module-${modId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 120);
     return () => window.clearTimeout(t);
-  }, [searchParams]);
+  }, [searchParams, data]);
 
   if (isLoading || !data || !courseId) {
     return (
@@ -45,7 +49,7 @@ export function TrainingCoursePlayerPage() {
     );
   }
 
-  const pct = data.enrollment?.progressPct ?? 0;
+  const pct = Math.max(data.enrollment?.progressPct ?? 0, courseProgressPct(data));
   const cont = findContinueTarget(data);
   const started = pct > 0 || data.enrollment?.status === "in_progress" || data.enrollment?.status === "completed";
   const gradient = courseCoverGradient(data.course.id);

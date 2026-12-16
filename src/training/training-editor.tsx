@@ -2,7 +2,7 @@ import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
 import { filterSuggestionItems, type PartialBlock } from "@blocknote/core";
 import { BlockNoteView } from "@blocknote/mantine";
-import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import { getDefaultReactSlashMenuItems, SideMenuController, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
 import { useEffect, useMemo } from "react";
 import { uploadMediaToR2 } from "./media-upload";
 import { getTrainingSlashItems } from "./insert-items";
@@ -41,6 +41,7 @@ export function TrainingEditor({ initialContent, onChange }: TrainingEditorProps
   return (
     <div className="training-editor training-learner-read min-h-[320px]">
       <BlockNoteView editor={editor} slashMenu={false} theme="light">
+        <SideMenuController />
         <SuggestionMenuController
           triggerCharacter="/"
           getItems={async (query) => filterSuggestionItems([...getDefaultReactSlashMenuItems(editor), ...slashItems], query)}

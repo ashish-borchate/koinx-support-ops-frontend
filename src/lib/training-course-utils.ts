@@ -24,6 +24,20 @@ export function quizForRef(data: TrainingPlayerResponse, scope: string, refId: s
   return data.quizzes.find((q) => q.scope === scope && q.refId === refId);
 }
 
+export function courseProgressPct(data: TrainingPlayerResponse) {
+  let total = 0;
+  let done = 0;
+  for (const mod of data.outline) {
+    for (const sec of mod.sections) {
+      for (const les of sec.lessons) {
+        total += 1;
+        if (data.lessonStates[les.id]?.completed) done += 1;
+      }
+    }
+  }
+  return total ? Math.round((done / total) * 100) : 0;
+}
+
 export function moduleProgress(data: TrainingPlayerResponse, moduleId: string) {
   const mod = data.outline.find((m) => m.id === moduleId);
   if (!mod) return { done: 0, total: 0, pct: 0 };

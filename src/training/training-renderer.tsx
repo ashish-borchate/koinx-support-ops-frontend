@@ -20,13 +20,6 @@ function blockKey(blocks: TrainingBlock[]) {
   return blocks.map((b) => b.id).filter(Boolean).join("-") || "empty";
 }
 
-function expandToggleButtons(root: HTMLElement | null) {
-  if (!root) return;
-  root.querySelectorAll<HTMLButtonElement>('.bn-toggle-button[aria-expanded="false"]').forEach((btn) => {
-    btn.click();
-  });
-}
-
 function TrainingRendererInner({ blocks, compact }: { blocks: TrainingBlock[]; compact?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const editor = useCreateBlockNote({
@@ -39,9 +32,6 @@ function TrainingRendererInner({ blocks, compact }: { blocks: TrainingBlock[]; c
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    expandToggleButtons(root);
-    const t1 = window.setTimeout(() => expandToggleButtons(root), 0);
-    const t2 = window.setTimeout(() => expandToggleButtons(root), 120);
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       const title = target.closest('[data-content-type="toggleListItem"]');
@@ -52,11 +42,7 @@ function TrainingRendererInner({ blocks, compact }: { blocks: TrainingBlock[]; c
       if (btn instanceof HTMLButtonElement) btn.click();
     };
     root.addEventListener("click", onClick);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      root.removeEventListener("click", onClick);
-    };
+    return () => root.removeEventListener("click", onClick);
   }, [mountKey]);
 
   return (

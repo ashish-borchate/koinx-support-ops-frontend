@@ -13,9 +13,10 @@ import { prepareLearnerContent } from "@/training/prepare-learner-content";
 import { ReportIssueDialog, type ReportIssueSource } from "@/components/report-issue-dialog";
 import { LessonOnPageToc } from "@/components/training/lesson-on-page-toc";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
-import { extractLessonHeadings } from "@/lib/training-content-utils";
 import { adjacentLessonTitles, quizForRef } from "@/lib/training-course-utils";
 import { normalizeTrainingInitialContent } from "@/training/normalize-content";
+import { extractLessonSectionHeadings, keyIdeaDisplaySummary } from "@/lib/lesson-heading";
+import { TrainingLessonComments } from "@/components/training/training-lesson-comments";
 
 type LessonPayload = {
   lesson: {
@@ -92,7 +93,11 @@ export function TrainingLessonViewPage() {
     () => (L?.page?.content ? prepareLearnerContent(L.page.content, L.summary60s || "", editMode) : []),
     [L?.page?.content, L?.summary60s, editMode],
   );
-  const headings = useMemo(() => extractLessonHeadings(learnerContent), [learnerContent]);
+  const headings = useMemo(() => extractLessonSectionHeadings(learnerContent), [learnerContent]);
+  const keyIdea = useMemo(
+    () => keyIdeaDisplaySummary(L?.summary60s || "", L?.page?.content),
+    [L?.summary60s, L?.page?.content],
+  );
 
   const editorSeedContent = useMemo(() => {
     if (!L?.page) return null;
@@ -201,8 +206,8 @@ export function TrainingLessonViewPage() {
   const hasDraftOnServer = L.page?.draftContent != null && L.page.draftContent !== undefined;
   const canSave = draftContent != null;
 
-  const breadcrumbRow = (
-    <div className="flex w-full flex-wrap items-center justify-between gap-3 text-[13px] text-muted-foreground">
+  const lessonFooter = (
+    <div className="flex w-full flex-wrap items-center justify-between gap-3 text-[12px] text-muted-foreground">
       {ctx ? (
         <LessonBreadcrumb
           className="min-w-0 flex-1"
@@ -263,6 +268,7 @@ export function TrainingLessonViewPage() {
             </Button>
           </>
         ) : null}
+        {L.page?.id ? <TrainingLessonComments pageId={L.page.id} headings={headings} /> : null}
         {can("reported_issues.create") ? (
           <Button type="button" variant="ghost" size="sm" className="h-8 w-8 px-0" title="Report issue" aria-label="Report issue" onClick={() => setReportOpen(true)}>
             <Flag className="size-3.5" />
@@ -273,15 +279,11 @@ export function TrainingLessonViewPage() {
   );
 
   return (
-    <TrainingPlayerShell
-      courseId={courseId}
-      breadcrumb={breadcrumbRow}
-      rightRail={!editMode ? <LessonOnPageToc headings={headings} variant="sidebar" /> : null}
-    >
-      {!editMode ? <LessonOnPageToc headings={headings} variant="floating" /> : null}
-      <header className="space-y-4 pb-2 pt-1">
+    <TrainingPlayerShell courseId={courseId} footer={lessonFooter}>
+      {!editMode ? <LessonOnPageToc headings={headings} /> : null}
+      <header className="space-y-4 pb-2 pt-2">
         <h1 className="text-[30px] font-semibold leading-[38px] tracking-tight">{L.title}</h1>
-        {!editMode ? <TrainingKeyIdeaCard summary={L.summary60s} /> : null}
+        {!editMode ? <TrainingKeyIdeaCard summary={keyIdea} /> : null}
       </header>
       {editMode && L.page && editorSeedContent ? (
         <div className="mt-2">

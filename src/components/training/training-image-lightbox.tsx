@@ -44,7 +44,7 @@ export function TrainingLearnerImage({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="block w-full rounded-xl border border-border bg-muted/15 p-2 text-center transition-shadow hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]"
+          className="block w-full rounded-lg border border-border/50 bg-transparent p-0 text-center transition-shadow hover:shadow-[0_4px_16px_rgba(18,24,38,.06)]"
         >
           <div className="relative min-h-[3rem] w-full">
             {!loaded ? (
@@ -71,14 +71,14 @@ export function TrainingLearnerImage({
       </figure>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="max-h-[95vh] max-w-[min(96vw,1200px)] border-0 bg-black/90 p-2 shadow-none"
+          className="max-h-[95vh] max-w-[min(98vw,1280px)] border border-border/60 bg-background p-1 shadow-lg"
           onPointerDownOutside={() => setOpen(false)}
         >
-          <div className="flex max-h-[88vh] items-center justify-center overflow-auto" onWheel={onWheel}>
+          <div className="flex max-h-[90vh] items-center justify-center overflow-auto p-1" onWheel={onWheel}>
             <img
               src={src}
               alt={alt}
-              className="max-h-[85vh] w-auto max-w-full object-contain transition-transform duration-100"
+              className="max-h-[88vh] w-auto max-w-full object-contain transition-transform duration-100"
               style={{ transform: `scale(${zoom})` }}
             />
           </div>

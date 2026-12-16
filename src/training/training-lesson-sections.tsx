@@ -3,6 +3,7 @@ import { AlertTriangle, Check, CirclePlay, Lightbulb, Video, X } from "lucide-re
 import { cn } from "@/lib/utils";
 import { TrainingRenderer } from "./training-renderer";
 import { blockPlainText } from "@/lib/training-content-utils";
+import { lessonHeadingDomId } from "@/lib/lesson-heading";
 
 type AnyBlock = { id?: string; type: string; props?: Record<string, unknown>; content?: unknown; children?: AnyBlock[] };
 
@@ -69,7 +70,7 @@ function SectionShell({
   const heading = title ? (
     <div className={cn("flex items-center gap-2.5", bare ? "mb-3" : "mb-3")}>
       <span className="flex size-6 items-center justify-center rounded-md bg-primary/10 text-primary">{icon}</span>
-      <h2 className="text-xl font-semibold leading-7" data-lesson-heading={title.toLowerCase().replace(/\s+/g, "-")}>
+      <h2 className="text-xl font-semibold leading-7" data-lesson-heading={lessonHeadingDomId(title)}>
         {title}
       </h2>
     </div>

@@ -21,12 +21,14 @@ export function useTrainingPlayer(courseId: string | undefined) {
 export function TrainingPlayerShell({
   courseId,
   breadcrumb,
+  footer,
   children,
   rightRail,
   contentClassName,
 }: {
   courseId: string;
-  breadcrumb: ReactNode;
+  breadcrumb?: ReactNode | null;
+  footer?: ReactNode;
   children: ReactNode;
   rightRail?: ReactNode;
   contentClassName?: string;
@@ -81,14 +83,29 @@ export function TrainingPlayerShell({
               <Menu className="size-4" />
             </Button>
           </div>
-          <div className={cn("flex min-h-12 shrink-0 items-center border-b border-border px-6 py-2 sm:px-10", contentClassName)}>{breadcrumb}</div>
+          {breadcrumb ? (
+            <div className={cn("flex min-h-12 shrink-0 items-center border-b border-border px-6 py-2 sm:px-10", contentClassName)}>
+              {breadcrumb}
+            </div>
+          ) : null}
 
           <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1 overflow-y-auto px-6 py-6 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 sm:px-10">
+            <main
+              className={cn(
+                "min-w-0 flex-1 overflow-y-auto px-6 py-6 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 sm:px-10",
+                footer && "pb-28",
+              )}
+            >
               <div className="w-full min-[2000px]:max-w-[1280px]">{children}</div>
             </main>
             {rightRail ? <div className="hidden shrink-0 lg:block xl:w-[220px]">{rightRail}</div> : null}
           </div>
+
+          {footer ? (
+            <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur-md sm:px-6 lg:left-[var(--training-rail-width,260px)]">
+              <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-2">{footer}</div>
+            </div>
+          ) : null}
         </div>
       </div>
 

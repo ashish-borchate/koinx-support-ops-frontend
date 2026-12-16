@@ -156,6 +156,7 @@ export function TrainingOutlineRail({
                                   label={q.title || "Section quiz"}
                                   locked={locked}
                                   score={att?.score}
+                                  passed={att?.passed}
                                   retakeAvailable={att?.retakeAvailable}
                                   active={location.pathname === `/training/quizzes/${q.id}`}
                                 />
@@ -171,17 +172,33 @@ export function TrainingOutlineRail({
                     if (!q?.gated) return null;
                     const att = data.quizAttempts[q.id];
                     const locked = modLocked || (!ms?.quizPassed && !att?.passed);
+                    const href = `/training/quizzes/${q.id}?course=${courseId}`;
+                    const active = location.pathname === `/training/quizzes/${q.id}`;
+                    const label = moduleQuizShortLabel(mi + 1);
                     return (
-                      <QuizRow
-                        courseId={courseId}
-                        quizId={q.id}
-                        label={moduleQuizShortLabel(mi + 1)}
-                        locked={locked}
-                        score={att?.score}
-                        retakeAvailable={att?.retakeAvailable}
-                        active={location.pathname === `/training/quizzes/${q.id}`}
-                        className="ml-2 mt-2"
-                      />
+                      <div className="mt-2">
+                        <Link
+                          to={locked ? "#" : href}
+                          onClick={(e) => locked && e.preventDefault()}
+                          title={locked ? "Complete module lessons first" : label}
+                          className={cn(
+                            "flex w-full items-center gap-1 rounded-md px-2 py-1 text-left hover:bg-muted/40",
+                            active && "bg-primary/10",
+                            locked && "pointer-events-none opacity-50",
+                          )}
+                        >
+                          <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                          <p
+                            className={cn(
+                              "line-clamp-2 min-w-0 flex-1 text-[11px] font-medium uppercase tracking-wide",
+                              active ? "text-primary" : "text-muted-foreground",
+                            )}
+                          >
+                            {label}
+                          </p>
+                          <QuizStatusDot passed={att?.passed || ms?.quizPassed} attempted={att != null} score={att?.score} />
+                        </Link>
+                      </div>
                     );
                   })()}
                 </div>
@@ -220,6 +237,7 @@ function QuizRow({
   label,
   locked,
   score,
+  passed,
   active,
   className,
   retakeAvailable,
@@ -229,6 +247,7 @@ function QuizRow({
   label: string;
   locked?: boolean;
   score?: number;
+  passed?: boolean;
   active?: boolean;
   className?: string;
   retakeAvailable?: boolean;
@@ -252,7 +271,27 @@ function QuizRow({
         {label}
         {retakeAvailable ? <span className="ml-1 text-[10px] font-semibold uppercase text-amber-700">Retake</span> : null}
       </span>
-      {score != null ? <span className="shrink-0 text-xs font-semibold tabular-nums">{score}%</span> : null}
+      <QuizStatusDot passed={passed} attempted={score != null} score={score} />
     </Link>
+  );
+}
+
+function QuizStatusDot({
+  passed,
+  attempted,
+  score,
+}: {
+  passed?: boolean;
+  attempted?: boolean;
+  score?: number;
+}) {
+  if (!attempted && score == null) return null;
+  const ok = passed || (score != null && score >= 80);
+  return (
+    <span
+      className={cn("mt-1.5 size-2 shrink-0 rounded-full", ok ? "bg-emerald-500" : "bg-red-500")}
+      title={ok ? "Passed" : "Not passed"}
+      aria-hidden
+    />
   );
 }

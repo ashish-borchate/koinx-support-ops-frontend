@@ -145,6 +145,7 @@ export function PerformanceToolbar({
             onClick={onRefresh}
             disabled={isRefreshing}
             aria-label="Refresh dashboard data"
+            title="Refresh dashboard data"
           >
             {isRefreshing ? <InlineLoader label={null} size={14} /> : <RefreshCw className="size-4" aria-hidden />}
           </Button>

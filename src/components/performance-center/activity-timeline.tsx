@@ -156,6 +156,7 @@ export function ActivityTimeline({
             disabled={selectedIndex <= 0}
             onClick={() => setSelectedDay(periodDates[Math.max(0, selectedIndex - 1)])}
             aria-label="Previous day"
+            title="Previous day"
           >
             <ChevronLeft className="size-4" />
           </Button>
@@ -190,6 +191,7 @@ export function ActivityTimeline({
             disabled={selectedIndex < 0 || selectedIndex >= periodDates.length - 1}
             onClick={() => setSelectedDay(periodDates[Math.min(periodDates.length - 1, selectedIndex + 1)])}
             aria-label="Next day"
+            title="Next day"
           >
             <ChevronRight className="size-4" />
           </Button>

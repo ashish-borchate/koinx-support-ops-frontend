@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Pause, Play } from "lucide-react";
+import { HubIconButton } from "@/components/design/hub-icon-button";
 import { Button } from "@/components/ui/button";
 import { fetchApiBlob, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -126,9 +127,14 @@ export function CallRecordingInlinePlayer({
                 onLoadedMetadata={() => setDuration(audioRef.current?.duration ?? 0)}
                 onEnded={() => setPlaying(false)}
               />
-              <Button type="button" size="icon" variant="outline" className="h-8 w-8" onClick={togglePlay}>
+              <HubIconButton
+                label={playing ? "Pause" : "Play recording"}
+                variant="outline"
+                className="h-8 w-8"
+                onClick={togglePlay}
+              >
                 {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              </Button>
+              </HubIconButton>
               <input
                 type="range"
                 min={0}
@@ -193,16 +199,14 @@ export function CallRecordingPlayButton({
   onToggle: () => void;
 }) {
   return (
-    <Button
-      type="button"
-      size="icon"
+    <HubIconButton
+      label={hasRecording ? "Play recording" : "No recording"}
       variant="ghost"
       className="h-7 w-7"
       disabled={!hasRecording}
-      title={hasRecording ? "Play recording" : "No recording"}
       onClick={hasRecording ? onToggle : undefined}
     >
       <Play className={cn("h-3.5 w-3.5", expanded && "text-primary")} />
-    </Button>
+    </HubIconButton>
   );
 }

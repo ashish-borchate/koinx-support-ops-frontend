@@ -56,6 +56,33 @@ function apiDownStatusMessage(status: number): string {
   return "";
 }
 
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshSessionToken(): Promise<boolean> {
+  const existing = getToken();
+  if (!existing) return false;
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const response = await fetch(apiUrl("/api/auth/refresh"), {
+          method: "POST",
+          headers: { Authorization: `Bearer ${existing}` },
+        });
+        if (!response.ok) return false;
+        const data = (await response.json()) as { token?: string };
+        if (!data.token) return false;
+        setToken(data.token);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
 function authHeaders(): Headers {
   const headers = new Headers();
   const token = getToken();
@@ -73,7 +100,9 @@ export async function fetchApiBlob(path: string): Promise<Blob> {
   } catch {
     throw new ApiError(0, isProdClient ? HUB_UNAVAILABLE_MESSAGE : "Cannot reach the API.");
   }
-  if (response.status === 401 && !path.endsWith("/auth/login")) {
+  if (response.status === 401 && !path.endsWith("/auth/login") && !path.endsWith("/auth/refresh")) {
+    const refreshed = await refreshSessionToken();
+    if (refreshed) return fetchApiBlob(path);
     setToken(null);
     setViewAs(null);
     if (!window.location.pathname.startsWith("/login")) window.location.assign("/login");
@@ -224,7 +253,7 @@ export async function apiFormDataImport<T>(
   throw new ApiError(result.status, err?.error || "Upload failed.");
 }
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function api<T>(path: string, options: RequestInit = {}, retried = false): Promise<T> {
   const headers = new Headers(options.headers);
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   if (options.body && !headers.has("Content-Type") && !isFormData) headers.set("Content-Type", "application/json");
@@ -253,7 +282,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       );
     }
   }
-  if (response.status === 401 && !path.endsWith("/auth/login")) {
+  if (response.status === 401 && !path.endsWith("/auth/login") && !path.endsWith("/auth/refresh")) {
+    if (!retried && (await refreshSessionToken())) {
+      return api<T>(path, options, true);
+    }
     setToken(null);
     setViewAs(null);
     if (!window.location.pathname.startsWith("/login")) window.location.assign("/login");

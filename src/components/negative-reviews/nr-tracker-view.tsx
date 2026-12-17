@@ -453,7 +453,7 @@ function RowActions({
     <div className="flex items-center justify-end">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label="More actions">
+          <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label="More actions" title="More actions">
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>

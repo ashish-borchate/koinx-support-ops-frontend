@@ -38,6 +38,7 @@ export function ApproxBadge({
             size="icon-sm"
             className={cn("text-muted-foreground/80", size === "sm" ? "size-4" : "size-5")}
             aria-label={infoAriaLabel}
+            title={infoAriaLabel}
             onClick={(e) => e.stopPropagation()}
           >
             <Info className={size === "sm" ? "size-2.5" : "size-3"} />

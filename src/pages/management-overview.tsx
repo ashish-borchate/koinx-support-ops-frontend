@@ -23,6 +23,7 @@ import {
   KpiTimingApproxBadge,
   KPI_TIMING_APPROX_METRIC_IDS,
 } from "@/components/kpi/kpi-timing-approx-badge";
+import { KpiCsatValue } from "@/components/kpi/kpi-csat-display";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -203,6 +204,7 @@ function MetricCard({
                   size="icon-sm"
                   className="size-5 text-muted-foreground/80"
                   aria-label={`${title} details`}
+                  title={`${title} details`}
                   onClick={(e) => e.stopPropagation()}
                 >
                   <Info className="size-3" />
@@ -664,7 +666,13 @@ export function ManagementOverviewPage() {
                         {agent.scorecard?.compositeDisplay ?? "—"}
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{m("qa")?.actualLabel ?? "—"}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{m("csat")?.actualLabel ?? "—"}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <KpiCsatValue
+                          actualLabel={m("csat")?.actualLabel}
+                          className="inline-block text-right tabular-nums"
+                          muted={!m("csat")?.actualLabel || m("csat")?.actualLabel === "No data" || m("csat")?.actualLabel === "No surveys"}
+                        />
+                      </td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{m("sla")?.actualLabel ?? "—"}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{m("frt")?.actualLabel ?? "—"}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">{m("art")?.actualLabel ?? "—"}</td>

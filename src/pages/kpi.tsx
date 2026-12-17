@@ -11,6 +11,7 @@ import { KpiLeaderboard } from "@/components/kpi/kpi-leaderboard";
 import { KpiAgentDrawer, type KpiLeaderboardRow } from "@/components/kpi/kpi-agent-drawer";
 import { formatKpiDuration, type KpiStatusChip } from "@/lib/kpi-display";
 import { toast } from "sonner";
+import { HubIconButton } from "@/components/design/hub-icon-button";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -1171,23 +1172,16 @@ export function KpiPage() {
         </div>
       ) : null}
       {canMutate("kpi.manage_goals") ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-9 w-9 px-0"
-          aria-label="Settings"
-          title="Settings"
-          onClick={() => setSettingsOpen(true)}
-        >
+        <HubIconButton label="Settings" size="icon-lg" className="h-9 w-9" onClick={() => setSettingsOpen(true)}>
           <Settings className="size-4" />
-        </Button>
+        </HubIconButton>
       ) : null}
       {can("kpi.view_team") ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="h-9 w-9 px-0" aria-label="More actions">
+            <HubIconButton label="More actions" size="icon-lg" className="h-9 w-9" variant="outline">
               <MoreHorizontal className="size-4" />
-            </Button>
+            </HubIconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem

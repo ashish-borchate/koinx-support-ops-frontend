@@ -263,7 +263,7 @@ function ShellInner({ children }: { children: ReactNode }) {
               "border-border/70 bg-card/80 shadow-[0_1px_0_0_rgb(0_0_0/0.03)] backdrop-blur-md supports-[backdrop-filter]:bg-card/75 dark:shadow-none",
           )}
         >
-          <Button variant="outline" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
+          <Button variant="outline" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu" title="Open menu">
             <Menu />
           </Button>
           <div className="min-w-0 flex-1">

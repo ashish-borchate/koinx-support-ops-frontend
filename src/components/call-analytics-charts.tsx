@@ -134,6 +134,7 @@ function ChartShell({
           size="icon"
           className="size-8 shrink-0"
           title="Full screen"
+          aria-label="Full screen"
           onClick={onExpand}
         >
           <Maximize2 className="size-4" />

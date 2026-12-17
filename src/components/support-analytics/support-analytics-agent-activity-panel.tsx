@@ -327,6 +327,7 @@ export function SupportAnalyticsAgentActivityPanel() {
             size="icon"
             className={cn("shrink-0", TOOLBAR_H, "w-9")}
             title="Webhook debug"
+            aria-label="Webhook debug"
             onClick={() => setDebugOpen(true)}
           >
             <Bug className="h-4 w-4" />

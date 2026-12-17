@@ -223,6 +223,7 @@ function ReferenceFileField({
               size="icon-sm"
               disabled={disabled}
               aria-label="Remove file"
+              title="Remove file"
               onClick={() => pick(null)}
             >
               <X className="size-4" />

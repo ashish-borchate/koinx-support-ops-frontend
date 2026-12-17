@@ -100,6 +100,7 @@ export function QaKoinxCriterionCard({ criterion, rating, comment, commentError,
             variant="ghost"
             className="size-8"
             aria-label={`${criterion.label} scoring guide`}
+            title={`${criterion.label} scoring guide`}
             aria-expanded={infoOpen}
             onClick={() => setInfoOpen((open) => !open)}
           >

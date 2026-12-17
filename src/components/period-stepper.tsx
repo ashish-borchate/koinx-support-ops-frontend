@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { HubIconButton } from "@/components/design/hub-icon-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,17 +57,15 @@ export function PeriodStepper({
         ))}
       </div>
       <div className="inline-flex items-center gap-0.5 rounded-md border border-border/80 bg-card">
-        <Button
-          type="button"
+        <HubIconButton
+          label="Previous period"
           variant="ghost"
-          size="icon"
           className="size-8 shrink-0"
           disabled={!canStepPrev}
           onClick={onStepPrev}
-          aria-label="Previous period"
         >
           <ChevronLeft className="size-4" />
-        </Button>
+        </HubIconButton>
         <DropdownMenu open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger asChild>
             <button
@@ -93,17 +91,15 @@ export function PeriodStepper({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button
-          type="button"
+        <HubIconButton
+          label="Next period"
           variant="ghost"
-          size="icon"
           className="size-8 shrink-0"
           disabled={!canStepNext}
           onClick={onStepNext}
-          aria-label="Next period"
         >
           <ChevronRight className="size-4" />
-        </Button>
+        </HubIconButton>
       </div>
     </div>
   );

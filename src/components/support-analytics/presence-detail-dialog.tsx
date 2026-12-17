@@ -95,6 +95,7 @@ export function PresenceDetailDialog({
                         size="icon-sm"
                         className="shrink-0 text-muted-foreground"
                         aria-label="Attendance data notes"
+                        title="Attendance data notes"
                       >
                         <Info className="size-4" />
                       </Button>

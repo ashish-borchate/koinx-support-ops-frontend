@@ -109,6 +109,7 @@ export function CallRecordingListen({ exotelId, className, label = "Listen" }: P
             size="icon"
             className="size-7 shrink-0"
             aria-label="Close player"
+            title="Close player"
             onClick={() => setOpen(false)}
           >
             <X className="size-4" />

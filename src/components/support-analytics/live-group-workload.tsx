@@ -84,7 +84,7 @@ function GroupWorkloadLegend({ note }: { note?: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-muted-foreground" aria-label="Group workload legend">
+        <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-muted-foreground" aria-label="Group workload legend" title="Group workload legend">
           <Info className="size-3.5" />
         </Button>
       </PopoverTrigger>

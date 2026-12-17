@@ -282,6 +282,11 @@ export function SupportedFilesTrackerPage() {
 
   const grouped = useMemo(() => groupSupportedFilesByExchange(list.data?.items ?? []), [list.data?.items]);
 
+  const showTrackerReviewColumn = useMemo(
+    () => (list.data?.items ?? []).some((f) => f.verificationStatus === "Needs Review"),
+    [list.data?.items],
+  );
+
   const detailExchangeFiles = useMemo(() => {
     if (!detailId || !list.data?.items) return undefined;
     const row = list.data.items.find((r) => r.id === detailId);
@@ -435,10 +440,17 @@ export function SupportedFilesTrackerPage() {
 
       {grouped.length > 0 ? (
         <div className="overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="hidden border-b border-border bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-[minmax(140px,220px)_1fr_120px] sm:gap-4">
+          <div
+            className={cn(
+              "hidden border-b border-border bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground sm:grid sm:gap-4",
+              showTrackerReviewColumn
+                ? "sm:grid-cols-[minmax(140px,220px)_1fr_120px]"
+                : "sm:grid-cols-[minmax(140px,220px)_1fr]",
+            )}
+          >
             <span>Exchange</span>
             <span>Supported files</span>
-            <span className="text-right">Review</span>
+            {showTrackerReviewColumn ? <span className="text-right">Review</span> : null}
           </div>
           <ul className="divide-y divide-border/60">
             {grouped.map((group) => {
@@ -446,7 +458,12 @@ export function SupportedFilesTrackerPage() {
               return (
                 <li
                   key={group.exchangeName}
-                  className="flex flex-col gap-3 px-4 py-4 sm:grid sm:grid-cols-[minmax(140px,220px)_1fr_120px] sm:items-start sm:gap-4"
+                  className={cn(
+                    "flex flex-col gap-3 px-4 py-4 sm:grid sm:items-start sm:gap-4",
+                    showTrackerReviewColumn
+                      ? "sm:grid-cols-[minmax(140px,220px)_1fr_120px]"
+                      : "sm:grid-cols-[minmax(140px,220px)_1fr]",
+                  )}
                 >
                   <div className="min-w-0">
                     <p className="font-medium text-foreground">{group.exchangeName}</p>
@@ -464,15 +481,15 @@ export function SupportedFilesTrackerPage() {
                       />
                     ))}
                   </div>
-                  <div className="text-left text-xs sm:text-right">
-                    {needsReviewCount > 0 ? (
-                      <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-100">
-                        {needsReviewCount} need review
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">All verified</span>
-                    )}
-                  </div>
+                  {showTrackerReviewColumn ? (
+                    <div className="text-left text-xs sm:text-right">
+                      {needsReviewCount > 0 ? (
+                        <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-100">
+                          {needsReviewCount} need review
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

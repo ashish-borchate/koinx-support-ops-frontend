@@ -80,6 +80,7 @@ export function IstDatePicker({
             size="icon"
             className="size-8"
             aria-label="Previous month"
+            title="Previous month"
             onClick={() => setViewMonth((m) => shiftMonthKey(m, -1))}
           >
             <ChevronLeft className="size-4" />
@@ -91,6 +92,7 @@ export function IstDatePicker({
             size="icon"
             className="size-8"
             aria-label="Next month"
+            title="Next month"
             onClick={() => setViewMonth((m) => shiftMonthKey(m, 1))}
           >
             <ChevronRight className="size-4" />

@@ -1,5 +1,5 @@
 import { Database, History, Loader2, RefreshCw, Settings, Settings2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { HubIconButton } from "@/components/design/hub-icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -87,9 +87,9 @@ export function SupportAnalyticsControlPanel({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="icon" className="size-9 shrink-0" aria-label="Settings" title="Settings">
+        <HubIconButton label="Settings" className="size-9 shrink-0">
           <Settings className="size-4" />
-        </Button>
+        </HubIconButton>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(20rem,calc(100vw-2rem))] p-3">
         <p className="mb-3 text-sm font-semibold">Control panel</p>

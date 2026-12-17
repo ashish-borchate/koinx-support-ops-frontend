@@ -42,6 +42,7 @@ function SourcePill({
             size="icon-sm"
             className="size-4 text-muted-foreground/80"
             aria-label={`About ${label} source`}
+            title={`About ${label} source`}
             onClick={(e) => e.stopPropagation()}
           >
             <Info className="size-2.5" />

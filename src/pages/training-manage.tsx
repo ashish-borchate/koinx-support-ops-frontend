@@ -241,7 +241,7 @@ function CourseActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="More actions">
+        <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="More actions" title="More actions">
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>

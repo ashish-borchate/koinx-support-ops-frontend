@@ -27,11 +27,11 @@ export function MonthYearPicker({ value, onChange, onClose }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setYear(year - 1)} aria-label="Previous year">
+        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setYear(year - 1)} aria-label="Previous year" title="Previous year">
           <ChevronLeft className="size-4" />
         </Button>
         <span className="text-sm font-semibold tabular-nums">{year}</span>
-        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setYear(year + 1)} aria-label="Next year">
+        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setYear(year + 1)} aria-label="Next year" title="Next year">
           <ChevronRight className="size-4" />
         </Button>
       </div>

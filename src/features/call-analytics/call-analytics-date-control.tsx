@@ -199,10 +199,10 @@ export function CallAnalyticsDateControl({
               </div>
               <div className="p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => setLeftMonth(shiftMonthKey(leftMonth, -1))}>
+                  <Button type="button" size="icon" variant="ghost" className="size-7" aria-label="Previous month" title="Previous month" onClick={() => setLeftMonth(shiftMonthKey(leftMonth, -1))}>
                     <ChevronLeft className="size-4" />
                   </Button>
-                  <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => setLeftMonth(shiftMonthKey(leftMonth, 1))}>
+                  <Button type="button" size="icon" variant="ghost" className="size-7" aria-label="Next month" title="Next month" onClick={() => setLeftMonth(shiftMonthKey(leftMonth, 1))}>
                     <ChevronRight className="size-4" />
                   </Button>
                 </div>

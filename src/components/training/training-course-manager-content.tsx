@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
 import { Link } from "react-router-dom";
+import { HubIconButton } from "@/components/design/hub-icon-button";
 import { Button } from "@/components/ui/button";
 export type ContentOutline = {
   id: string;
@@ -147,12 +148,12 @@ export function TrainingCourseManagerContent({
             </span>
             <p className="min-w-0 flex-1 font-semibold">{mod.title}</p>
             <span className="text-xs text-muted-foreground">{mod.progressionMode}</span>
-            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => moveModule(mi, -1)}>
+            <HubIconButton label="Move module up" variant="ghost" className="h-8 w-8" onClick={() => moveModule(mi, -1)}>
               <ChevronUp className="size-4" />
-            </Button>
-            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => moveModule(mi, 1)}>
+            </HubIconButton>
+            <HubIconButton label="Move module down" variant="ghost" className="h-8 w-8" onClick={() => moveModule(mi, 1)}>
               <ChevronDown className="size-4" />
-            </Button>
+            </HubIconButton>
           </div>
           {mod.sections.map((sec, si) => (
             <div
@@ -171,12 +172,12 @@ export function TrainingCourseManagerContent({
                 </span>
                 <p className="text-sm font-medium">{sec.title}</p>
                 <div className="ml-auto flex gap-1">
-                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => moveSection(mod.id, si, -1)}>
+                  <HubIconButton label="Move section up" variant="ghost" className="h-7 w-7" onClick={() => moveSection(mod.id, si, -1)}>
                     <ChevronUp className="h-3 w-3" />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => moveSection(mod.id, si, 1)}>
+                  </HubIconButton>
+                  <HubIconButton label="Move section down" variant="ghost" className="h-7 w-7" onClick={() => moveSection(mod.id, si, 1)}>
                     <ChevronDown className="h-3 w-3" />
-                  </Button>
+                  </HubIconButton>
                 </div>
               </div>
               <ul className="space-y-1 pl-6">
@@ -200,12 +201,12 @@ export function TrainingCourseManagerContent({
                     >
                       {les.title}
                     </Link>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => moveLesson(mod.id, sec.id, li, -1)}>
+                    <HubIconButton label="Move lesson up" variant="ghost" className="h-7 w-7" onClick={() => moveLesson(mod.id, sec.id, li, -1)}>
                       <ChevronUp className="h-3 w-3" />
-                    </Button>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => moveLesson(mod.id, sec.id, li, 1)}>
+                    </HubIconButton>
+                    <HubIconButton label="Move lesson down" variant="ghost" className="h-7 w-7" onClick={() => moveLesson(mod.id, sec.id, li, 1)}>
                       <ChevronDown className="h-3 w-3" />
-                    </Button>
+                    </HubIconButton>
                   </li>
                 ))}
               </ul>

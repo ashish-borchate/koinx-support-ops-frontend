@@ -291,6 +291,7 @@ export function SupportAnalyticsLiveAgentWorkload({
                   size="icon-sm"
                   className="shrink-0 text-muted-foreground"
                   aria-label="Workload coverage note"
+                  title="Workload coverage note"
                 >
                   <Info className="size-4" />
                 </Button>

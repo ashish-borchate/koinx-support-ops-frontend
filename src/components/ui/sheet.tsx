@@ -72,6 +72,8 @@ function SheetContent({
               variant="ghost"
               className="absolute top-3 right-3"
               size="icon-sm"
+              aria-label="Close"
+              title="Close"
             >
               <XIcon
               />

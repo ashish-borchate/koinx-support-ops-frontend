@@ -63,6 +63,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!getToken()) return;
+    const refreshInterval = window.setInterval(() => {
+      void api<{ token: string }>("/api/auth/refresh", { method: "POST" })
+        .then((data) => setToken(data.token))
+        .catch(() => {
+          /* ignore — next API call will surface auth failure */
+        });
+    }, 4 * 60 * 60 * 1000);
+    return () => window.clearInterval(refreshInterval);
+  }, []);
+
+  useEffect(() => {
+    if (!getToken()) return;
     applySession()
       .catch(async () => {
         if (getViewAs()) {

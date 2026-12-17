@@ -494,7 +494,7 @@ export function AgentCalendarPage() {
           ) : null}
 
           <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-sm">
-            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setMonth(shiftMonthKey(month, -1))} aria-label="Previous month">
+            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setMonth(shiftMonthKey(month, -1))} aria-label="Previous month" title="Previous month">
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <Button type="button" variant="secondary" size="sm" className="h-8" onClick={() => setMonth(monthKey())}>
@@ -503,7 +503,7 @@ export function AgentCalendarPage() {
             <Button type="button" variant="ghost" className="h-8 px-3 text-sm font-semibold" onClick={() => setMonthPickerOpen(true)}>
               {formatMonth(month)}
             </Button>
-            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setMonth(shiftMonthKey(month, 1))} aria-label="Next month">
+            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setMonth(shiftMonthKey(month, 1))} aria-label="Next month" title="Next month">
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>

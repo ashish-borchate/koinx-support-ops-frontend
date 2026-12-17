@@ -239,6 +239,13 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         matchesPath: (pathname) => pathUnder(pathname, "/agent-calendar"),
       },
       {
+        id: "agent-day",
+        label: "Agent Day",
+        any: ["agent_day.view_own", "agent_day.view_team"],
+        resolveTo: (can) => (can("agent_day.view_team") ? "/team/agent-day" : "/team/agent-day/me"),
+        matchesPath: (pathname) => pathUnder(pathname, "/team/agent-day"),
+      },
+      {
         id: "support-updates",
         label: "Support Updates",
         any: ["support_updates.view"],

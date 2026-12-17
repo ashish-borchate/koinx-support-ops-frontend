@@ -38,6 +38,8 @@ import { SeniorAgentScorecardSettingsPage } from "@/pages/senior-agent-scorecard
 import { SupportUpdatesPage } from "@/pages/support-updates";
 import { DeletedReportedIssuesPage, ReportedIssuesPage, ReportedIssueDetailPage } from "@/pages/reported-issues";
 import { AgentCalendarPage } from "@/pages/agent-calendar";
+import { AgentDayTeamPage } from "@/pages/agent-day-team";
+import { AgentDayDetailPage } from "@/pages/agent-day-detail";
 import { LegacyPerformanceRedirect, PerformanceCenterPage } from "@/pages/performance-center";
 import { NotificationsPage } from "@/pages/notifications";
 import { NotificationSettingsPage } from "@/pages/notification-settings";
@@ -47,6 +49,12 @@ const HandbookRoutes = lazy(() =>
   import("@/handbook/pages/HandbookPages").then((m) => ({ default: m.HandbookRoutes })),
 );
 const KpiPage = lazy(() => import("@/pages/kpi").then((m) => ({ default: m.KpiPage })));
+function AgentDayMeRedirect() {
+  const { user } = useAuth();
+  if (!user?.id) return <PageLoader />;
+  return <Navigate to={`/team/agent-day/${user.id}`} replace />;
+}
+
 function AuthLayout() {
   const { user, loading } = useAuth();
   if (loading) {
@@ -329,6 +337,30 @@ export default function App() {
           element={
             <Permit any={["agent_calendar.view_own", "agent_calendar.view_team"]}>
               <AgentCalendarPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/team/agent-day"
+          element={
+            <Permit any={["agent_day.view_own", "agent_day.view_team"]}>
+              <AgentDayTeamPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/team/agent-day/me"
+          element={
+            <Permit any={["agent_day.view_own"]}>
+              <AgentDayMeRedirect />
+            </Permit>
+          }
+        />
+        <Route
+          path="/team/agent-day/:agentId"
+          element={
+            <Permit any={["agent_day.view_own", "agent_day.view_team"]}>
+              <AgentDayDetailPage />
             </Permit>
           }
         />

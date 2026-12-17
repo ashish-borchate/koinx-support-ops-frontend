@@ -212,8 +212,17 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         label: "Courses",
         any: ["training.view"],
         resolveTo: () => "/training",
-        matchesPath: (pathname) => pathname === "/training" || pathname.startsWith("/training/"),
+        matchesPath: (pathname) =>
+          pathname === "/training" ||
+          (pathname.startsWith("/training/") && !pathname.startsWith("/training/dashboard")),
         navLinkEnd: true,
+      },
+      {
+        id: "training-dashboard",
+        label: "Training dashboard",
+        any: ["training.dashboard"],
+        resolveTo: () => "/training/dashboard",
+        matchesPath: (pathname) => pathname.startsWith("/training/dashboard"),
       },
     ],
   },

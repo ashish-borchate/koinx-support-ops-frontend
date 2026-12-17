@@ -39,6 +39,12 @@ export type TrainingImportReport = {
   screenshots: { found: string[]; missing: string[] };
   videoSlots: string[];
   notInPackage: { kind: string; externalId: string; id: string; title?: string }[];
+  replaceModuleCompare?: {
+    identical: boolean;
+    message: string;
+    lessonCount: number;
+    quizCount: number;
+  };
 };
 
 function ActionBadge({ action }: { action: ImportRowAction }) {
@@ -114,6 +120,8 @@ export function TrainingImportPanel({
   lockTargetCourse,
   outline,
   onCommitted,
+  defaultReplaceModuleId,
+  defaultImportMode,
 }: {
   previewPath: string;
   commitPath: string;
@@ -124,6 +132,8 @@ export function TrainingImportPanel({
   lockTargetCourse?: boolean;
   outline?: { id: string; title: string }[];
   onCommitted?: () => void;
+  defaultReplaceModuleId?: string;
+  defaultImportMode?: "append" | "replace";
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -131,8 +141,8 @@ export function TrainingImportPanel({
   const [removeMissing, setRemoveMissing] = useState(false);
   const [report, setReport] = useState<TrainingImportReport | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState(defaultCourseId || targetCourseId || "__new__");
-  const [importMode, setImportMode] = useState<"append" | "replace">("append");
-  const [replaceModuleId, setReplaceModuleId] = useState<string>("");
+  const [importMode, setImportMode] = useState<"append" | "replace">(defaultImportMode || "append");
+  const [replaceModuleId, setReplaceModuleId] = useState<string>(defaultReplaceModuleId || "");
   const [progress, setProgress] = useState<ImportProgressUi>({ uploadPercent: 0, job: null });
   const [failedStep, setFailedStep] = useState<string | undefined>();
   const [banner, setBanner] = useState<
@@ -155,6 +165,13 @@ export function TrainingImportPanel({
   useEffect(() => {
     if (defaultCourseId) setSelectedCourseId(defaultCourseId);
   }, [defaultCourseId]);
+
+  useEffect(() => {
+    if (defaultReplaceModuleId) {
+      setReplaceModuleId(defaultReplaceModuleId);
+      setImportMode("replace");
+    }
+  }, [defaultReplaceModuleId]);
 
   const resolvedTarget =
     lockTargetCourse ? defaultCourseId || targetCourseId : selectedCourseId === "__new__" ? undefined : selectedCourseId;
@@ -321,7 +338,10 @@ export function TrainingImportPanel({
         (resolvedTarget && report.course.id && resolvedTarget !== report.course.id) ||
         (resolvedTarget && pkgMatch && resolvedTarget !== pkgMatch.id)),
   );
-  const canCommit = Boolean(report && report.ok && !hasErrors && !disabled && !targetConflict && !busy);
+  const identicalReplace = Boolean(report?.replaceModuleCompare?.identical);
+  const canCommit = Boolean(
+    report && report.ok && !hasErrors && !disabled && !targetConflict && !busy && !identicalReplace,
+  );
   const hasFiles = files.length > 0;
   const controlsDisabled = disabled || busy;
 
@@ -522,6 +542,17 @@ export function TrainingImportPanel({
       {banner?.kind === "cancelled" ? (
         <div className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
           <p className="font-medium">{banner.message}</p>
+        </div>
+      ) : null}
+
+      {report?.replaceModuleCompare ? (
+        <div
+          className={cn(
+            "rounded-lg border px-4 py-3 text-sm",
+            report.replaceModuleCompare.identical ? "border-border bg-muted/50 text-muted-foreground" : "border-sky-500/40 bg-sky-500/10",
+          )}
+        >
+          <p className="font-medium">{report.replaceModuleCompare.message}</p>
         </div>
       ) : null}
 

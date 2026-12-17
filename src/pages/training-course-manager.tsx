@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ import {
   type ContentOutline,
 } from "@/components/training/training-course-manager-content";
 import { useAuth } from "@/lib/auth";
+import { TrainingLearnersTable } from "@/components/training/training-learners-table";
+import { versionRestorableDelete } from "@/lib/training-version-utils";
 
 type ManagerCourse = {
   id: string;
@@ -65,6 +67,7 @@ export function TrainingCourseManagerPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const [tab, setTab] = useState<TabId>("overview");
+  const [importReplaceModuleId, setImportReplaceModuleId] = useState<string | undefined>();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deletePreview, setDeletePreview] = useState<{ enrollments: number; lessonProgressRows: number } | null>(null);
@@ -78,19 +81,36 @@ export function TrainingCourseManagerPage() {
   const versions = useQuery({
     queryKey: ["training-manage", courseId, "versions"],
     queryFn: () =>
-      api<{ versions: { id: string; versionNumber: number; type: string; summary: string; createdAt: string; actorName: string }[] }>(
-        `/api/training/manage/courses/${courseId}/versions`,
-      ),
+      api<{
+        versions: {
+          id: string;
+          versionNumber: number;
+          type: string;
+          summary: string;
+          createdAt: string;
+          actorName: string;
+          changedItems?: { restored?: boolean; purgeAfter?: string };
+        }[];
+      }>(`/api/training/manage/courses/${courseId}/versions`),
     enabled: Boolean(courseId),
   });
 
   const learners = useQuery({
     queryKey: ["training-manage", courseId, "learners"],
     queryFn: () =>
-      api<{ learners: { enrollmentId: string; name: string; status: string; progressPct: number; dueDate: string }[] }>(
+      api<{ rows: import("@/components/training/training-learners-table").TrainingLearnerRow[] }>(
         `/api/training/manage/courses/${courseId}/learners`,
       ),
     enabled: Boolean(courseId),
+  });
+
+  const restoreVersion = useMutation({
+    mutationFn: (versionId: string) =>
+      api(`/api/training/manage/courses/${courseId}/versions/${versionId}/restore`, { method: "POST" }),
+    onSuccess: () => {
+      toast.success("Restored");
+      void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
+    },
   });
 
   const action = useMutation({
@@ -194,8 +214,44 @@ export function TrainingCourseManagerPage() {
           <TrainingCourseManagerContent
             courseId={courseId}
             outline={d.outline}
+            readOnly={readOnly}
             saving={reorder.isPending}
             onSaveOrder={(draft) => reorder.mutateAsync(draft)}
+            onReplaceImport={(moduleId) => {
+              setImportReplaceModuleId(moduleId);
+              setTab("import");
+            }}
+            onFetchDeletePreview={async (kind, id) => {
+              const res = await api<{ preview: { title: string; lessonCount: number; quizCount: number; learnersWithProgress: number } }>(
+                `/api/training/manage/courses/${courseId}/content/${kind}/${id}/delete-preview`,
+              );
+              return res.preview;
+            }}
+            onRename={async (kind, id, title) => {
+              await api(`/api/training/manage/courses/${courseId}/content/${kind}/${id}/rename`, {
+                method: "PATCH",
+                body: JSON.stringify({ title }),
+              });
+              toast.success("Renamed");
+              void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
+            }}
+            onProgression={async (moduleId, progressionMode) => {
+              await api(`/api/training/manage/courses/${courseId}/modules/${moduleId}/progression`, {
+                method: "PATCH",
+                body: JSON.stringify({ progressionMode }),
+              });
+              toast.success("Lock setting updated");
+              void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
+            }}
+            onDelete={async (kind, id, confirmTitle) => {
+              await api(`/api/training/manage/courses/${courseId}/content/${kind}/${id}/delete`, {
+                method: "POST",
+                body: JSON.stringify({ confirmTitle }),
+              });
+              toast.success("Deleted");
+              void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
+              void qc.invalidateQueries({ queryKey: ["training-manage", courseId, "versions"] });
+            }}
           />
         ) : null}
 
@@ -208,7 +264,12 @@ export function TrainingCourseManagerPage() {
             defaultCourseId={courseId}
             lockTargetCourse
             outline={d.outline}
-            onCommitted={() => void qc.invalidateQueries({ queryKey: ["training-manage", courseId] })}
+            defaultReplaceModuleId={importReplaceModuleId}
+            defaultImportMode={importReplaceModuleId ? "replace" : undefined}
+            onCommitted={() => {
+              setImportReplaceModuleId(undefined);
+              void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
+            }}
           />
         ) : null}
 
@@ -224,46 +285,32 @@ export function TrainingCourseManagerPage() {
         {tab === "versions" ? (
           <ul className="space-y-2">
             {(versions.data?.versions || []).map((v) => (
-              <li key={v.id} className="rounded-lg border px-3 py-2 text-sm">
-                <p className="font-medium">
-                  v{v.versionNumber} · {v.summary}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {v.type} · {v.actorName} · {new Date(v.createdAt).toLocaleString()}
-                </p>
+              <li key={v.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                <div>
+                  <p className="font-medium">
+                    v{v.versionNumber} · {v.summary}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {v.type} · {v.actorName} · {new Date(v.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                {versionRestorableDelete(v) && !readOnly ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={restoreVersion.isPending}
+                    onClick={() => restoreVersion.mutate(v.id)}
+                  >
+                    Restore
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>
         ) : null}
 
         {tab === "learners" ? (
-          <>
-            <div className="mb-3">
-              <Button asChild variant="outline" size="sm">
-                <Link to="/training/reports">Training Analytics</Link>
-              </Button>
-            </div>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th className="py-2">Learner</th>
-                  <th>Status</th>
-                  <th>Progress</th>
-                  <th>Due</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(learners.data?.learners || []).map((l) => (
-                  <tr key={l.enrollmentId} className="border-b border-border/40">
-                    <td className="py-2">{l.name}</td>
-                    <td>{l.status}</td>
-                    <td>{l.progressPct}%</td>
-                    <td>{l.dueDate || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
+          <TrainingLearnersTable rows={learners.data?.rows || []} showCourseColumn={false} />
         ) : null}
       </div>
 

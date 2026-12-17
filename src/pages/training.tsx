@@ -12,6 +12,7 @@ import { TrainingCourseManagerPage } from "@/pages/training-course-manager";
 import { TrainingReportsPage } from "@/pages/training-reports";
 import { TrainingCertificatePage } from "@/pages/training-certificate";
 import { TrainingImportPage } from "@/pages/training-import";
+import { TrainingDashboardPage } from "@/pages/training-dashboard";
 
 function TrainingSandboxRoute() {
   const { can } = useAuth();
@@ -31,11 +32,18 @@ function TrainingManageRoute({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+function TrainingDashboardRoute() {
+  const { can } = useAuth();
+  if (!can("training.dashboard")) return <Navigate to="/training" replace />;
+  return <TrainingDashboardPage />;
+}
+
 export function TrainingRoutes() {
   return (
     <TrainingErrorBoundary>
       <Routes>
         <Route index element={<TrainingCoursesPage />} />
+        <Route path="dashboard" element={<TrainingDashboardRoute />} />
         <Route path="sandbox" element={<TrainingSandboxRoute />} />
         <Route path="courses/:courseId/play" element={<TrainingCoursePlayerPage />} />
         <Route path="courses/:courseId" element={<TrainingCoursePlayerPage />} />

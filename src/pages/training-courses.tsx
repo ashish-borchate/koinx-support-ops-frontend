@@ -70,6 +70,11 @@ export function TrainingCoursesPage() {
         <TitleBlock />
         {showAdmin ? (
           <div className="flex h-9 shrink-0 items-center gap-2">
+            {can("training.dashboard") ? (
+              <Button asChild variant="outline" className="h-9 rounded-[10px] px-3 text-sm">
+                <Link to="/training/dashboard">Dashboard</Link>
+              </Button>
+            ) : null}
             {catalog.data?.canManage ? (
               <Button asChild variant="outline" className="h-9 rounded-[10px] px-3 text-sm">
                 <Link to="/training/manage">Course Manager</Link>

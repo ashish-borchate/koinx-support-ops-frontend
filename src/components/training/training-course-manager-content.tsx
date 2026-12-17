@@ -1,31 +1,92 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, MoreHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { HubIconButton } from "@/components/design/hub-icon-button";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { formatWhen } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+export type ModuleImportMeta = {
+  packageId: string;
+  sourceFilename: string;
+  importedAt: string;
+  packageGeneratedAt: string;
+  importHistory: { importedAt: string; sourceFilename: string; packageId: string; packageGeneratedAt: string }[];
+};
+
 export type ContentOutline = {
   id: string;
   title: string;
+  externalId?: string;
   progressionMode: string;
+  importMeta?: ModuleImportMeta | null;
+  stats?: { lessonCount: number; quizCount: number };
   sections: { id: string; title: string; lessons: { id: string; title: string }[] }[];
 }[];
 
 type DragKind = { kind: "modules" | "sections" | "lessons"; parentId?: string; id: string };
+
+type DeletePreview = {
+  title: string;
+  lessonCount: number;
+  quizCount: number;
+  learnersWithProgress: number;
+};
 
 export function TrainingCourseManagerContent({
   courseId,
   outline,
   onSaveOrder,
   saving,
+  readOnly,
+  onRename,
+  onProgression,
+  onDelete,
+  onReplaceImport,
+  onFetchDeletePreview,
 }: {
   courseId: string;
   outline: ContentOutline;
   onSaveOrder: (draft: ContentOutline) => Promise<void>;
   saving?: boolean;
+  readOnly?: boolean;
+  onRename: (kind: "module" | "section" | "lesson", id: string, title: string) => Promise<void>;
+  onProgression: (moduleId: string, mode: "inherit" | "locked" | "free") => Promise<void>;
+  onDelete: (kind: "module" | "section" | "lesson", id: string, confirmTitle: string) => Promise<void>;
+  onReplaceImport: (moduleId: string) => void;
+  onFetchDeletePreview: (kind: "module" | "section" | "lesson", id: string) => Promise<DeletePreview>;
 }) {
   const [draft, setDraft] = useState(outline);
   const [dirty, setDirty] = useState(false);
   const [drag, setDrag] = useState<DragKind | null>(null);
+  const [renameState, setRenameState] = useState<{ kind: "module" | "section" | "lesson"; id: string; title: string } | null>(
+    null,
+  );
+  const [deleteState, setDeleteState] = useState<{
+    kind: "module" | "section" | "lesson";
+    id: string;
+    preview: DeletePreview | null;
+    confirm: string;
+  } | null>(null);
 
   useEffect(() => {
     setDraft(outline);
@@ -128,6 +189,11 @@ export function TrainingCourseManagerContent({
     setDrag(null);
   }
 
+  async function openDelete(kind: "module" | "section" | "lesson", id: string) {
+    const preview = await onFetchDeletePreview(kind, id);
+    setDeleteState({ kind, id, preview, confirm: "" });
+  }
+
   return (
     <div className="relative space-y-4 pb-16">
       {draft.map((mod, mi) => (
@@ -137,23 +203,34 @@ export function TrainingCourseManagerContent({
           onDragOver={(e) => e.preventDefault()}
           onDrop={() => onDrop({ kind: "modules", id: mod.id }, mod.id)}
         >
-          <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
-            <span
-              draggable
-              onDragStart={() => setDrag({ kind: "modules", id: mod.id })}
-              className="cursor-grab text-muted-foreground opacity-0 group-hover:opacity-100 focus:opacity-100"
-              title="Drag module"
-            >
-              <GripVertical className="size-4" />
-            </span>
-            <p className="min-w-0 flex-1 font-semibold">{mod.title}</p>
-            <span className="text-xs text-muted-foreground">{mod.progressionMode}</span>
-            <HubIconButton label="Move module up" variant="ghost" className="h-8 w-8" onClick={() => moveModule(mi, -1)}>
-              <ChevronUp className="size-4" />
-            </HubIconButton>
-            <HubIconButton label="Move module down" variant="ghost" className="h-8 w-8" onClick={() => moveModule(mi, 1)}>
-              <ChevronDown className="size-4" />
-            </HubIconButton>
+          <div className="border-b border-border/60 px-3 py-2">
+            <div className="flex items-center gap-2">
+              <span
+                draggable={!readOnly}
+                onDragStart={() => setDrag({ kind: "modules", id: mod.id })}
+                className="cursor-grab text-muted-foreground opacity-0 group-hover:opacity-100 focus:opacity-100"
+                title="Drag module"
+              >
+                <GripVertical className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{mod.title}</p>
+                <ModuleImportLine meta={mod.importMeta} stats={mod.stats} />
+              </div>
+              {!readOnly ? (
+                <ModuleActions
+                  progressionMode={mod.progressionMode}
+                  canMoveUp={mi > 0}
+                  canMoveDown={mi < draft.length - 1}
+                  onMoveUp={() => moveModule(mi, -1)}
+                  onMoveDown={() => moveModule(mi, 1)}
+                  onRename={() => setRenameState({ kind: "module", id: mod.id, title: mod.title })}
+                  onReplace={() => onReplaceImport(mod.id)}
+                  onProgression={(mode) => void onProgression(mod.id, mode)}
+                  onDelete={() => void openDelete("module", mod.id)}
+                />
+              ) : null}
+            </div>
           </div>
           {mod.sections.map((sec, si) => (
             <div
@@ -164,21 +241,23 @@ export function TrainingCourseManagerContent({
             >
               <div className="mb-2 flex items-center gap-2">
                 <span
-                  draggable
+                  draggable={!readOnly}
                   onDragStart={() => setDrag({ kind: "sections", parentId: mod.id, id: sec.id })}
                   className="cursor-grab text-muted-foreground opacity-0 group-hover/section:opacity-100"
                 >
                   <GripVertical className="size-4" />
                 </span>
                 <p className="text-sm font-medium">{sec.title}</p>
-                <div className="ml-auto flex gap-1">
-                  <HubIconButton label="Move section up" variant="ghost" className="h-7 w-7" onClick={() => moveSection(mod.id, si, -1)}>
-                    <ChevronUp className="h-3 w-3" />
-                  </HubIconButton>
-                  <HubIconButton label="Move section down" variant="ghost" className="h-7 w-7" onClick={() => moveSection(mod.id, si, 1)}>
-                    <ChevronDown className="h-3 w-3" />
-                  </HubIconButton>
-                </div>
+                {!readOnly ? (
+                  <SectionLessonMenu
+                    canMoveUp={si > 0}
+                    canMoveDown={si < mod.sections.length - 1}
+                    onMoveUp={() => moveSection(mod.id, si, -1)}
+                    onMoveDown={() => moveSection(mod.id, si, 1)}
+                    onRename={() => setRenameState({ kind: "section", id: sec.id, title: sec.title })}
+                    onDelete={() => void openDelete("section", sec.id)}
+                  />
+                ) : null}
               </div>
               <ul className="space-y-1 pl-6">
                 {sec.lessons.map((les, li) => (
@@ -189,7 +268,7 @@ export function TrainingCourseManagerContent({
                     onDrop={() => onDrop({ kind: "lessons", parentId: sec.id, id: les.id }, les.id)}
                   >
                     <span
-                      draggable
+                      draggable={!readOnly}
                       onDragStart={() => setDrag({ kind: "lessons", parentId: sec.id, id: les.id })}
                       className="cursor-grab text-muted-foreground opacity-0 group-hover/lesson:opacity-100"
                     >
@@ -201,12 +280,33 @@ export function TrainingCourseManagerContent({
                     >
                       {les.title}
                     </Link>
-                    <HubIconButton label="Move lesson up" variant="ghost" className="h-7 w-7" onClick={() => moveLesson(mod.id, sec.id, li, -1)}>
-                      <ChevronUp className="h-3 w-3" />
-                    </HubIconButton>
-                    <HubIconButton label="Move lesson down" variant="ghost" className="h-7 w-7" onClick={() => moveLesson(mod.id, sec.id, li, 1)}>
-                      <ChevronDown className="h-3 w-3" />
-                    </HubIconButton>
+                    {!readOnly ? (
+                      <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover/lesson:opacity-100">
+                        <HubIconButton
+                          label="Move lesson up"
+                          variant="ghost"
+                          className="h-7 w-7"
+                          onClick={() => moveLesson(mod.id, sec.id, li, -1)}
+                          disabled={li === 0}
+                        >
+                          <ChevronUp className="h-3 w-3" />
+                        </HubIconButton>
+                        <HubIconButton
+                          label="Move lesson down"
+                          variant="ghost"
+                          className="h-7 w-7"
+                          onClick={() => moveLesson(mod.id, sec.id, li, 1)}
+                          disabled={li >= sec.lessons.length - 1}
+                        >
+                          <ChevronDown className="h-3 w-3" />
+                        </HubIconButton>
+                        <SectionLessonMenu
+                          compact
+                          onRename={() => setRenameState({ kind: "lesson", id: les.id, title: les.title })}
+                          onDelete={() => void openDelete("lesson", les.id)}
+                        />
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -231,7 +331,203 @@ export function TrainingCourseManagerContent({
           />
         </div>
       ) : null}
+
+      <Dialog open={Boolean(renameState)} onOpenChange={(open) => !open && setRenameState(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename</DialogTitle>
+          </DialogHeader>
+          <Input
+            value={renameState?.title || ""}
+            onChange={(e) => renameState && setRenameState({ ...renameState, title: e.target.value })}
+          />
+          <DialogFooter>
+            <Button
+              onClick={() => {
+                if (!renameState) return;
+                void onRename(renameState.kind, renameState.id, renameState.title).then(() => setRenameState(null));
+              }}
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(deleteState)} onOpenChange={(open) => !open && setDeleteState(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete {deleteState?.kind}</DialogTitle>
+            <DialogDescription>
+              {deleteState?.preview ? (
+                <>
+                  <span className="font-medium text-foreground">{deleteState.preview.title}</span>
+                  <br />
+                  {deleteState.preview.lessonCount} lessons, {deleteState.preview.quizCount} quizzes,{" "}
+                  {deleteState.preview.learnersWithProgress} learners have progress. Type the name to confirm.
+                </>
+              ) : (
+                "Loading…"
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={deleteState?.confirm || ""}
+            onChange={(e) => deleteState && setDeleteState({ ...deleteState, confirm: e.target.value })}
+            placeholder={deleteState?.preview?.title}
+          />
+          <DialogFooter>
+            <Button
+              variant="destructive"
+              disabled={!deleteState?.preview || deleteState.confirm.trim() !== deleteState.preview.title.trim()}
+              onClick={() => {
+                if (!deleteState?.preview) return;
+                void onDelete(deleteState.kind, deleteState.id, deleteState.confirm).then(() => setDeleteState(null));
+              }}
+            >
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+function ModuleImportLine({
+  meta,
+  stats,
+}: {
+  meta?: ModuleImportMeta | null;
+  stats?: { lessonCount: number; quizCount: number };
+}) {
+  if (!meta?.importedAt && !meta?.sourceFilename) return null;
+  const imported = meta.importedAt ? formatWhen(meta.importedAt) : "—";
+  const generated = meta.packageGeneratedAt ? formatWhen(meta.packageGeneratedAt) : "—";
+  const file = meta.sourceFilename || meta.packageId || "package";
+  const lessons = stats?.lessonCount ?? 0;
+  const quizzes = stats?.quizCount ?? 0;
+  const line = `Imported ${imported} · ${file} · package generated ${generated} · ${lessons} lessons · ${quizzes} quizzes`;
+  const tooltip = (meta.importHistory || [])
+    .slice(0, 3)
+    .map((h) => `${formatWhen(h.importedAt)} · ${h.sourceFilename || h.packageId}`)
+    .join("\n");
+  return (
+    <p className="truncate text-xs text-muted-foreground" title={tooltip || undefined}>
+      {line}
+    </p>
+  );
+}
+
+function progressionLabel(mode: string) {
+  if (mode === "locked") return "Locked";
+  if (mode === "free") return "Unlocked";
+  return "Inherit course default";
+}
+
+function ModuleActions({
+  progressionMode,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
+  onRename,
+  onReplace,
+  onProgression,
+  onDelete,
+}: {
+  progressionMode: string;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onRename: () => void;
+  onReplace: () => void;
+  onProgression: (mode: "inherit" | "locked" | "free") => void;
+  onDelete: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Module actions">
+          <MoreHorizontal className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onClick={onReplace}>Replace with new package…</DropdownMenuItem>
+        <DropdownMenuItem onClick={onRename}>Rename</DropdownMenuItem>
+        <DropdownMenuItem disabled={!canMoveUp} onClick={onMoveUp}>
+          Move up
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!canMoveDown} onClick={onMoveDown}>
+          Move down
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>Lock setting ({progressionLabel(progressionMode)})</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuItem onClick={() => onProgression("inherit")}>Inherit course default</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onProgression("locked")}>Locked</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onProgression("free")}>Unlocked</DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={onDelete}>
+          Delete module
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function SectionLessonMenu({
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
+  onRename,
+  onDelete,
+  compact,
+}: {
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn("shrink-0", compact ? "h-7 w-7" : "ml-auto h-8 w-8")}
+          aria-label="Actions"
+        >
+          <MoreHorizontal className={compact ? "h-3.5 w-3.5" : "size-4"} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {!compact ? (
+          <>
+            <DropdownMenuItem disabled={!canMoveUp} onClick={onMoveUp}>
+              Move up
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canMoveDown} onClick={onMoveDown}>
+              Move down
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        <DropdownMenuItem onClick={onRename}>Rename</DropdownMenuItem>
+        <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={onDelete}>
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

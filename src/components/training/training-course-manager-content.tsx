@@ -361,10 +361,11 @@ export function TrainingCourseManagerContent({
             <DialogDescription>
               {deleteState?.preview ? (
                 <>
-                  <span className="font-medium text-foreground">{deleteState.preview.title}</span>
-                  <br />
-                  {deleteState.preview.lessonCount} lessons, {deleteState.preview.quizCount} quizzes,{" "}
-                  {deleteState.preview.learnersWithProgress} learners have progress. Type the name to confirm.
+                  <span className="block font-medium text-foreground">{deleteState.preview.title}</span>
+                  <span className="mt-1 block">
+                    {deleteState.preview.lessonCount} lessons, {deleteState.preview.quizCount} quizzes,{" "}
+                    {deleteState.preview.learnersWithProgress} learners have progress. Type the name to confirm.
+                  </span>
                 </>
               ) : (
                 "Loading…"

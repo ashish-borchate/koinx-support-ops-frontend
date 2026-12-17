@@ -211,7 +211,7 @@ function nodeVisual(depth: number, branchIdx: number) {
 export function TrainingMindmapLearnerCard({
   imageUrl,
   treeData,
-  caption,
+  caption: _caption,
 }: {
   imageUrl?: string;
   treeData?: string;
@@ -223,6 +223,7 @@ export function TrainingMindmapLearnerCard({
     return n ? collectIds(n) : null;
   }, [treeData]);
   const [open, setOpen] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(tree?.id ? [tree.id] : []));
   const [pan, setPan] = useState({ x: 40, y: 40 });
   const [zoom, setZoom] = useState(1);
@@ -293,20 +294,35 @@ export function TrainingMindmapLearnerCard({
   if (!imageUrl) return null;
 
   return (
-    <div className="relative my-3">
+    <div className="relative my-4 w-full">
       {tree ? (
         <Button
           type="button"
           size="sm"
           variant="secondary"
-          className="absolute right-2 top-2 z-10 h-8 text-xs shadow-sm"
+          className="absolute right-0 top-0 z-10 h-8 text-xs shadow-sm"
           onClick={() => setOpen(true)}
         >
           Mindmap
         </Button>
       ) : null}
-      <img src={imageUrl} alt={caption || "Mindmap"} className="max-h-[480px] w-full rounded-md border border-border object-contain" />
-      {caption ? <p className="mt-2 text-[13px] text-muted-foreground">{caption}</p> : null}
+      <button
+        type="button"
+        className="block w-full cursor-zoom-in text-left"
+        onClick={() => setZoomed(true)}
+        aria-label="Zoom mindmap image"
+      >
+        <img
+          src={imageUrl}
+          alt=""
+          className="w-full rounded-md border border-border object-contain object-left"
+        />
+      </button>
+      <Dialog open={zoomed} onOpenChange={setZoomed}>
+        <DialogContent className="max-h-[92vh] max-w-[96vw] overflow-auto p-2">
+          <img src={imageUrl} alt="" className="h-auto w-full" />
+        </DialogContent>
+      </Dialog>
       {tree ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="flex h-[min(92vh,900px)] max-h-[92vh] w-[min(96vw,1200px)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0">

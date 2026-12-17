@@ -64,6 +64,15 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         matchesPath: (pathname) => pathUnder(pathname, "/support-analytics"),
       },
       {
+        id: "agent-day",
+        label: "Agent Day",
+        any: ["agent_day.view_own", "agent_day.view_team"],
+        resolveTo: (can) =>
+          can("agent_day.view_team") ? "/live-ops/agent-day" : "/live-ops/agent-day/me",
+        matchesPath: (pathname) =>
+          pathUnder(pathname, "/live-ops/agent-day") || pathUnder(pathname, "/team/agent-day"),
+      },
+      {
         id: "call-analytics",
         label: "Voice Call Intelligence",
         any: ["call_analytics.view_team", "call_analytics.view_own"],
@@ -237,13 +246,6 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         any: ["agent_calendar.view_own", "agent_calendar.view_team"],
         resolveTo: () => "/agent-calendar",
         matchesPath: (pathname) => pathUnder(pathname, "/agent-calendar"),
-      },
-      {
-        id: "agent-day",
-        label: "Agent Day",
-        any: ["agent_day.view_own", "agent_day.view_team"],
-        resolveTo: (can) => (can("agent_day.view_team") ? "/team/agent-day" : "/team/agent-day/me"),
-        matchesPath: (pathname) => pathUnder(pathname, "/team/agent-day"),
       },
       {
         id: "support-updates",

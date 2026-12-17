@@ -8,9 +8,9 @@ export type ImportProgressUi = {
   cancelled?: boolean;
 };
 
-type StepId = "upload" | "unzip" | "screenshots" | "converting" | "saving" | "done";
+type StepId = "upload" | "unzip" | "screenshots" | "converting" | "saving" | "done" | "previewReady";
 
-const STEPS: { id: StepId; label: string }[] = [
+const IMPORT_STEPS: { id: StepId; label: string }[] = [
   { id: "upload", label: "Uploading file" },
   { id: "unzip", label: "Unzipping" },
   { id: "screenshots", label: "Screenshots" },
@@ -19,8 +19,16 @@ const STEPS: { id: StepId; label: string }[] = [
   { id: "done", label: "Done" },
 ];
 
-function stepIndex(id: StepId) {
-  return STEPS.findIndex((s) => s.id === id);
+const PREVIEW_STEPS: { id: StepId; label: string }[] = [
+  { id: "upload", label: "Uploading file" },
+  { id: "unzip", label: "Unzipping" },
+  { id: "screenshots", label: "Screenshots" },
+  { id: "converting", label: "Converting lessons" },
+  { id: "previewReady", label: "Preview ready" },
+];
+
+function stepIndex(steps: { id: StepId; label: string }[], id: StepId) {
+  return steps.findIndex((s) => s.id === id);
 }
 
 function phaseToActive(phase: string | undefined, failedStep?: string): StepId {
@@ -49,21 +57,28 @@ export function TrainingImportProgressPanel({
   progress,
   failedStep,
   cancelled,
+  mode = "import",
 }: {
   progress: ImportProgressUi;
   failedStep?: string;
   cancelled?: boolean;
+  mode?: "preview" | "import";
 }) {
+  const STEPS = mode === "preview" ? PREVIEW_STEPS : IMPORT_STEPS;
   const uploadDone = progress.uploadPercent >= 100;
   const isError = Boolean(failedStep) && !cancelled;
   const isCancelled = Boolean(cancelled || progress.cancelled || progress.job?.phase === "cancelled");
-  const active = uploadDone ? phaseToActive(progress.job?.phase, failedStep) : "upload";
-  const activeIdx = stepIndex(active);
-  const failIdx = isError && failedStep ? stepIndex(failedStepMap(failedStep)) : -1;
+  const activeRaw = uploadDone ? phaseToActive(progress.job?.phase, failedStep) : "upload";
+  const active: StepId =
+    mode === "preview" && progress.job?.phase === "done" ? "previewReady" : activeRaw;
+  const activeIdx = stepIndex(STEPS, active);
+  const failIdx = isError && failedStep ? stepIndex(STEPS, failedStepMap(failedStep)) : -1;
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 text-sm">
-      <p className="mb-3 font-medium text-foreground">Import progress</p>
+      <p className="mb-3 font-medium text-foreground">
+        {mode === "preview" ? "Preview progress" : "Import progress"}
+      </p>
       <ol className="space-y-2">
         {STEPS.map((step, i) => {
           const errored = isError && step.id === failedStepMap(failedStep!);
@@ -75,7 +90,8 @@ export function TrainingImportProgressPanel({
             !skippedCancelled &&
             (i < activeIdx ||
               (step.id === "upload" && uploadDone) ||
-              (step.id === "done" && progress.job?.phase === "done"));
+              (step.id === "done" && progress.job?.phase === "done") ||
+              (step.id === "previewReady" && mode === "preview" && progress.job?.phase === "done"));
           const isActive =
             !isError &&
             !isCancelled &&

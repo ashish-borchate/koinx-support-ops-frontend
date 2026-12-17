@@ -190,18 +190,12 @@ function LibraryCourseCard({
 
   return (
     <article className="relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md">
-      {adminCourse ? (
-        <div className="absolute right-2 top-2 z-10">
-          <TrainingCourseAdminMenu course={adminCourse} />
-        </div>
-      ) : null}
       <div className={cn("relative flex h-20 items-center gap-3 bg-gradient-to-br px-4 text-white", gradient)}>
-        <GraduationCap className="size-8 opacity-90" />
-        {statusChip ? (
-          <span className="absolute left-3 top-3">
-            <TrainingCourseStatusChip status={statusChip as "draft" | "hidden"} />
-          </span>
-        ) : null}
+        <GraduationCap className="size-8 shrink-0 opacity-90" />
+        <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+          {statusChip ? <TrainingCourseStatusChip status={statusChip as "draft" | "hidden"} /> : null}
+          {adminCourse ? <TrainingCourseAdminMenu course={adminCourse} /> : null}
+        </div>
       </div>
       <div className="flex flex-1 flex-col p-4">
         <h3 className="text-base font-semibold leading-snug">{course.title}</h3>

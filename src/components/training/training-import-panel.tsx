@@ -154,6 +154,9 @@ export function TrainingImportPanel({
   const importControlRef = useRef<ImportUploadControl>({});
   const abortRef = useRef<AbortController | null>(null);
   const [importCancelled, setImportCancelled] = useState(false);
+  const [progressMode, setProgressMode] = useState<"preview" | "import">("import");
+  const [importCommitted, setImportCommitted] = useState(false);
+  const [pulseImportOnce, setPulseImportOnce] = useState(false);
 
   const coursesQuery = useQuery({
     queryKey: ["training-manage", "courses", "import-picker"],
@@ -193,6 +196,9 @@ export function TrainingImportPanel({
 
   const preview = useMutation({
     mutationFn: async () => {
+      setProgressMode("preview");
+      setImportCommitted(false);
+      setPulseImportOnce(false);
       setBanner(null);
       setImportCancelled(false);
       setFailedStep(undefined);
@@ -210,7 +216,9 @@ export function TrainingImportPanel({
     },
     onSuccess: (r) => {
       setReport(r);
-      setProgress((p) => ({ ...p, job: { phase: "done", message: "Done" } }));
+      setProgress((p) => ({ ...p, job: { phase: "done", message: "Preview ready" } }));
+      setPulseImportOnce(true);
+      window.setTimeout(() => setPulseImportOnce(false), 4000);
       if (!lockTargetCourse) applyTargetFromReport(r, courses, setSelectedCourseId);
       if (r.errors.length) setBanner({ kind: "error", message: "Fix validation errors before importing.", step: "converting" });
     },
@@ -230,6 +238,7 @@ export function TrainingImportPanel({
 
   const commit = useMutation({
     mutationFn: async () => {
+      setProgressMode("import");
       setBanner(null);
       setImportCancelled(false);
       setFailedStep(undefined);
@@ -247,13 +256,14 @@ export function TrainingImportPanel({
     },
     onSuccess: (r) => {
       setReport(r);
+      setImportCommitted(true);
       setProgress((p) => ({ ...p, job: { phase: "done", message: "Done" } }));
       if (r.ok) {
         const stats = importStats(r);
         const modTitle = r.modules[0]?.title || r.course.title;
         setBanner({
           kind: "success",
-          message: `Imported ${modTitle}: ${stats.lessons} lessons, ${stats.quizzes} quizzes, ${stats.screenshots} screenshots`,
+          message: `Imported ${modTitle}: ${stats.lessons} lessons, ${stats.quizzes} quizzes`,
           courseId: r.course.id,
         });
         onCommitted?.();
@@ -495,7 +505,7 @@ export function TrainingImportPanel({
         ) : null}
         <Button
           variant="default"
-          className={cn(!canCommit && "opacity-50")}
+          className={cn(!canCommit && "opacity-50", pulseImportOnce && canCommit && "animate-pulse ring-2 ring-primary/40")}
           disabled={!canCommit}
           onClick={() => commit.mutate()}
         >
@@ -520,7 +530,18 @@ export function TrainingImportPanel({
       ) : null}
 
       {busy || progress.uploadPercent > 0 || progress.job ? (
-        <TrainingImportProgressPanel progress={progress} failedStep={failedStep} cancelled={importCancelled} />
+        <TrainingImportProgressPanel
+          progress={progress}
+          failedStep={failedStep}
+          cancelled={importCancelled}
+          mode={progressMode}
+        />
+      ) : null}
+
+      {report && !importCommitted && !preview.isPending && !hasErrors && report.ok ? (
+        <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-3 text-sm text-sky-950">
+          Preview only — nothing imported yet. Review the changes below, then click Import.
+        </div>
       ) : null}
 
       {banner?.kind === "success" ? (
@@ -556,18 +577,26 @@ export function TrainingImportPanel({
         </div>
       ) : null}
 
-      {report ? <TrainingImportReportView report={report} /> : null}
+      {report ? <TrainingImportReportView report={report} imported={importCommitted} /> : null}
     </div>
   );
 }
 
-export function TrainingImportReportView({ report }: { report: TrainingImportReport }) {
+export function TrainingImportReportView({ report, imported }: { report: TrainingImportReport; imported?: boolean }) {
   const [notInOpen, setNotInOpen] = useState(false);
   return (
     <div className="space-y-4 rounded-xl border bg-card p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">Package</span>
         <code className="text-xs">{report.packageId || "—"}</code>
+        <span
+          className={cn(
+            "rounded px-2 py-0.5 text-[10px] font-bold uppercase",
+            imported ? "bg-emerald-500/15 text-emerald-800" : "bg-sky-500/15 text-sky-800",
+          )}
+        >
+          {imported ? "IMPORTED" : `PREVIEW · will ${report.course.action.toUpperCase()}`}
+        </span>
         {report.course.title ? (
           <>
             <ActionBadge action={report.course.action} />

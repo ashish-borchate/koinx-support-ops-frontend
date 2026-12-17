@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical, MoreHorizontal } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, GripVertical, MoreHorizontal } from "lucide-react";
 import { Link } from "react-router-dom";
 import { HubIconButton } from "@/components/design/hub-icon-button";
 import { Button } from "@/components/ui/button";
@@ -84,6 +84,8 @@ export function TrainingCourseManagerContent({
   const [renameState, setRenameState] = useState<{ kind: "module" | "section" | "lesson"; id: string; title: string } | null>(
     null,
   );
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
+
   const [deleteState, setDeleteState] = useState<{
     kind: "module" | "section" | "lesson";
     id: string;
@@ -208,6 +210,16 @@ export function TrainingCourseManagerContent({
         >
           <div className="border-b border-border/60 px-3 py-2">
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                aria-expanded={expandedModules[mod.id] === true}
+                onClick={() => setExpandedModules((prev) => ({ ...prev, [mod.id]: !prev[mod.id] }))}
+              >
+                {expandedModules[mod.id] === true ?
+                  <ChevronDown className="size-4" />
+                : <ChevronRight className="size-4" />}
+              </button>
               <span
                 draggable={!readOnly}
                 onDragStart={() => setDrag({ kind: "modules", id: mod.id })}
@@ -216,7 +228,11 @@ export function TrainingCourseManagerContent({
               >
                 <GripVertical className="size-4" />
               </span>
-              <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-left"
+                onClick={() => setExpandedModules((prev) => ({ ...prev, [mod.id]: !prev[mod.id] }))}
+              >
                 <p className="flex flex-wrap items-center gap-2 font-semibold">
                   {mod.title}
                   {mod.isPublished === false ? (
@@ -226,7 +242,7 @@ export function TrainingCourseManagerContent({
                   ) : null}
                 </p>
                 <ModuleImportLine meta={mod.importMeta} stats={mod.stats} />
-              </div>
+              </button>
               {!readOnly ? (
                 <ModuleActions
                   isPublished={mod.isPublished !== false}
@@ -244,7 +260,8 @@ export function TrainingCourseManagerContent({
               ) : null}
             </div>
           </div>
-          {mod.sections.map((sec, si) => (
+          {expandedModules[mod.id] === true ?
+            mod.sections.map((sec, si) => (
             <div
               key={sec.id}
               className="group/section border-t border-border/40 px-3 py-2"
@@ -323,7 +340,8 @@ export function TrainingCourseManagerContent({
                 ))}
               </ul>
             </div>
-          ))}
+          ))
+          : null}
         </div>
       ))}
 

@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes, useSearchParams } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import { lazy, Suspense, type ReactNode } from "react";
 import { Shell } from "@/components/shell";
 import { useAuth } from "@/lib/auth";
@@ -52,7 +52,14 @@ const KpiPage = lazy(() => import("@/pages/kpi").then((m) => ({ default: m.KpiPa
 function AgentDayMeRedirect() {
   const { user } = useAuth();
   if (!user?.id) return <PageLoader />;
-  return <Navigate to={`/team/agent-day/${user.id}`} replace />;
+  return <Navigate to={`/live-ops/agent-day/${user.id}`} replace />;
+}
+
+function AgentDayLegacyRedirect() {
+  const { agentId } = useParams<{ agentId: string }>();
+  const [search] = useSearchParams();
+  const qs = search.toString();
+  return <Navigate to={`/live-ops/agent-day/${agentId}${qs ? `?${qs}` : ""}`} replace />;
 }
 
 function AuthLayout() {
@@ -341,7 +348,7 @@ export default function App() {
           }
         />
         <Route
-          path="/team/agent-day"
+          path="/live-ops/agent-day"
           element={
             <Permit any={["agent_day.view_own", "agent_day.view_team"]}>
               <AgentDayTeamPage />
@@ -349,7 +356,7 @@ export default function App() {
           }
         />
         <Route
-          path="/team/agent-day/me"
+          path="/live-ops/agent-day/me"
           element={
             <Permit any={["agent_day.view_own"]}>
               <AgentDayMeRedirect />
@@ -357,10 +364,20 @@ export default function App() {
           }
         />
         <Route
-          path="/team/agent-day/:agentId"
+          path="/live-ops/agent-day/:agentId"
           element={
             <Permit any={["agent_day.view_own", "agent_day.view_team"]}>
               <AgentDayDetailPage />
+            </Permit>
+          }
+        />
+        <Route path="/team/agent-day" element={<Navigate to="/live-ops/agent-day" replace />} />
+        <Route path="/team/agent-day/me" element={<Navigate to="/live-ops/agent-day/me" replace />} />
+        <Route
+          path="/team/agent-day/:agentId"
+          element={
+            <Permit any={["agent_day.view_own", "agent_day.view_team"]}>
+              <AgentDayLegacyRedirect />
             </Permit>
           }
         />

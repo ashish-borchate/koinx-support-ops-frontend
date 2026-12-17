@@ -11,6 +11,7 @@ export type TrainingPlayerResponse = {
     description: string;
     order: number;
     icon: string;
+    isPublished?: boolean;
     sections: {
       id: string;
       title: string;

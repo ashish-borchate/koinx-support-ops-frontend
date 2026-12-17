@@ -38,6 +38,7 @@ export type ContentOutline = {
   title: string;
   externalId?: string;
   progressionMode: string;
+  isPublished?: boolean;
   importMeta?: ModuleImportMeta | null;
   stats?: { lessonCount: number; quizCount: number };
   sections: { id: string; title: string; lessons: { id: string; title: string }[] }[];
@@ -60,6 +61,7 @@ export function TrainingCourseManagerContent({
   readOnly,
   onRename,
   onProgression,
+  onPublish,
   onDelete,
   onReplaceImport,
   onFetchDeletePreview,
@@ -71,6 +73,7 @@ export function TrainingCourseManagerContent({
   readOnly?: boolean;
   onRename: (kind: "module" | "section" | "lesson", id: string, title: string) => Promise<void>;
   onProgression: (moduleId: string, mode: "inherit" | "locked" | "free") => Promise<void>;
+  onPublish: (moduleId: string, isPublished: boolean) => Promise<void>;
   onDelete: (kind: "module" | "section" | "lesson", id: string, confirmTitle: string) => Promise<void>;
   onReplaceImport: (moduleId: string) => void;
   onFetchDeletePreview: (kind: "module" | "section" | "lesson", id: string) => Promise<DeletePreview>;
@@ -214,11 +217,19 @@ export function TrainingCourseManagerContent({
                 <GripVertical className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="font-semibold">{mod.title}</p>
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  {mod.title}
+                  {mod.isPublished === false ? (
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                      Draft
+                    </span>
+                  ) : null}
+                </p>
                 <ModuleImportLine meta={mod.importMeta} stats={mod.stats} />
               </div>
               {!readOnly ? (
                 <ModuleActions
+                  isPublished={mod.isPublished !== false}
                   progressionMode={mod.progressionMode}
                   canMoveUp={mi > 0}
                   canMoveDown={mi < draft.length - 1}
@@ -227,6 +238,7 @@ export function TrainingCourseManagerContent({
                   onRename={() => setRenameState({ kind: "module", id: mod.id, title: mod.title })}
                   onReplace={() => onReplaceImport(mod.id)}
                   onProgression={(mode) => void onProgression(mod.id, mode)}
+                  onPublish={(pub) => void onPublish(mod.id, pub)}
                   onDelete={() => void openDelete("module", mod.id)}
                 />
               ) : null}
@@ -427,6 +439,7 @@ function progressionLabel(mode: string) {
 }
 
 function ModuleActions({
+  isPublished,
   progressionMode,
   canMoveUp,
   canMoveDown,
@@ -435,8 +448,10 @@ function ModuleActions({
   onRename,
   onReplace,
   onProgression,
+  onPublish,
   onDelete,
 }: {
+  isPublished: boolean;
   progressionMode: string;
   canMoveUp: boolean;
   canMoveDown: boolean;
@@ -445,6 +460,7 @@ function ModuleActions({
   onRename: () => void;
   onReplace: () => void;
   onProgression: (mode: "inherit" | "locked" | "free") => void;
+  onPublish: (isPublished: boolean) => void;
   onDelete: () => void;
 }) {
   return (
@@ -457,6 +473,9 @@ function ModuleActions({
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onClick={onReplace}>Replace with new package…</DropdownMenuItem>
         <DropdownMenuItem onClick={onRename}>Rename</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onPublish(!isPublished)}>
+          {isPublished ? "Unpublish module" : "Publish module"}
+        </DropdownMenuItem>
         <DropdownMenuItem disabled={!canMoveUp} onClick={onMoveUp}>
           Move up
         </DropdownMenuItem>

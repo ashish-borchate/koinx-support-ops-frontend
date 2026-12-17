@@ -243,6 +243,15 @@ export function TrainingCourseManagerPage() {
               toast.success("Lock setting updated");
               void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
             }}
+            onPublish={async (moduleId, isPublished) => {
+              await api(`/api/training/manage/courses/${courseId}/modules/${moduleId}/publish`, {
+                method: "PATCH",
+                body: JSON.stringify({ isPublished }),
+              });
+              toast.success(isPublished ? "Module published" : "Module unpublished");
+              void qc.invalidateQueries({ queryKey: ["training-manage", courseId] });
+              void qc.invalidateQueries({ queryKey: ["training", "catalog"] });
+            }}
             onDelete={async (kind, id, confirmTitle) => {
               await api(`/api/training/manage/courses/${courseId}/content/${kind}/${id}/delete`, {
                 method: "POST",

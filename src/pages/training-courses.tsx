@@ -7,9 +7,8 @@ import { TrainingAdminMenu } from "@/components/training/training-admin-menu";
 import { TrainingProgressBar } from "@/components/training/training-progress-bar";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { courseCoverGradient, findContinueTarget, formatEstDuration } from "@/lib/training-course-utils";
+import { courseCoverGradient, findContinueTarget, formatCourseStatsLine } from "@/lib/training-course-utils";
 import { trainingCourseStatus } from "@/components/training/training-course-status-chip";
-import { pluralize } from "@/lib/training-content-utils";
 import { cn } from "@/lib/utils";
 import { TrainingCourseAdminMenu } from "@/components/training/training-course-admin-menu";
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
@@ -186,9 +185,7 @@ function LibraryCourseCard({
 }) {
   const gradient = courseCoverGradient(course.id);
   const stats = course.stats;
-  const meta = stats
-    ? `${pluralize(stats.moduleCount, "module", "modules")} · ${stats.lessonCount} lessons · ${formatEstDuration(stats.estMinutes)}`
-  : null;
+  const meta = stats ? formatCourseStatsLine(stats) : null;
   const started = progressPct > 0;
 
   return (

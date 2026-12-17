@@ -138,7 +138,14 @@ export function TrainingCoursePlayerPage() {
                     {mi + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{mod.title}</p>
+                    <p className="flex flex-wrap items-center gap-2 font-semibold">
+                      {mod.title}
+                      {mod.isPublished === false ? (
+                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                          Draft
+                        </span>
+                      ) : null}
+                    </p>
                     {outcome && !open ? (
                       <p className="truncate text-[13px] text-muted-foreground" title={outcome}>
                         {outcome}

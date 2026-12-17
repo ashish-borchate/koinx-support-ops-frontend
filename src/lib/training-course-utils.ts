@@ -1,4 +1,5 @@
 import type { TrainingPlayerResponse } from "@/lib/training-player-types";
+import { pluralize } from "@/lib/training-content-utils";
 
 const COVER_GRADIENTS = [
   "from-blue-500/90 via-blue-600/80 to-indigo-600/90",
@@ -18,6 +19,21 @@ export function formatEstDuration(totalMinutes: number) {
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
   return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+export type CourseStatsSummary = {
+  moduleCount: number;
+  lessonCount: number;
+  estMinutes: number;
+  quizCount?: number;
+};
+
+export function formatCourseStatsLine(stats: CourseStatsSummary, opts?: { includeQuizzes?: boolean }) {
+  const base = `${pluralize(stats.moduleCount, "module", "modules")} · ${pluralize(stats.lessonCount, "lesson", "lessons")} · ${formatEstDuration(stats.estMinutes)}`;
+  if (opts?.includeQuizzes && stats.quizCount != null) {
+    return `${base} · ${pluralize(stats.quizCount, "quiz", "quizzes")}`;
+  }
+  return base;
 }
 
 export function quizForRef(data: TrainingPlayerResponse, scope: string, refId: string) {

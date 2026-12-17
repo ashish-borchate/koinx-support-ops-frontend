@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
+import { hubUnderlineNavClass, hubUnderlineTabClass } from "@/components/design/hub-tab-styles";
 import { CallAnalyticsControlPanel } from "./call-analytics-control-panel";
 import { CallAnalyticsDateControl } from "./call-analytics-date-control";
 import { AgentDetailDrawer } from "./agent-detail-drawer";
@@ -505,18 +506,13 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
         </div>
       </header>
 
-      <nav className="flex gap-1 overflow-x-auto border-b border-border pb-px">
+      <nav className={hubUnderlineNavClass} aria-label="Call intelligence sections">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setMainTab(t.id)}
-            className={cn(
-              "shrink-0 rounded-t-md px-4 py-2 text-sm font-medium transition-colors",
-              mainTab === t.id
-                ? "border border-b-0 border-border bg-card text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+            className={hubUnderlineTabClass(mainTab === t.id)}
           >
             {t.label}
           </button>
@@ -528,7 +524,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
 
       {mainTab === "overview" && (
         <DataRefreshShell refreshing={metricsRefreshing} label="Loading…">
-          {metricsLoading ? <LoadingBlock page label="Loading overview…" /> : null}
+          {metricsLoading ? <LoadingBlock label="Loading overview…" /> : null}
           {team && charts ? (
             <div className="space-y-4">
               {showAttention ? (

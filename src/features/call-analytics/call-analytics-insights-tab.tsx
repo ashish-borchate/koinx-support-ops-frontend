@@ -148,7 +148,7 @@ export function CallAnalyticsInsightsTab({
 
   return (
     <DataRefreshShell refreshing={metricsRefreshing} label="Updating insights…">
-      {metricsLoading ? <LoadingBlock page label="Loading insights…" /> : null}
+      {metricsLoading ? <LoadingBlock label="Loading insights…" /> : null}
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2">
           <Select

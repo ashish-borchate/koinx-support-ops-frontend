@@ -20,12 +20,12 @@ export function DashboardNeedsAttentionSection({ items }: { items: AttentionRow[
           )}
           aria-expanded={open}
         >
-          <span className="min-w-0">
-            <span className="text-sm font-semibold text-foreground">Needs your attention</span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="shrink-0 text-sm font-semibold text-foreground">Needs your attention</span>
             {items.length > 0 ? (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">({items.length})</span>
+              <span className="shrink-0 text-sm font-normal text-muted-foreground">({items.length})</span>
             ) : null}
-            <span className="mt-0.5 block text-xs text-muted-foreground">
+            <span className="min-w-0 text-xs text-muted-foreground">
               Mentions, discussions, and other direct notifications.
             </span>
           </span>

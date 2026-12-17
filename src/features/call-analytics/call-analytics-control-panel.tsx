@@ -105,7 +105,7 @@ export function CallAnalyticsControlPanel({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label="Control panel">
+        <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label="Settings" title="Settings">
           <Settings className="size-4" />
         </Button>
       </PopoverTrigger>

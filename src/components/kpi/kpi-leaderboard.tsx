@@ -1,10 +1,11 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { DataTableShell, SectionHeader } from "@/components/bits";
-import { formatKpiDuration, formatKpiPercent } from "@/lib/kpi-display";
+import { formatKpiDuration } from "@/lib/kpi-display";
 import { formatNumber } from "@/lib/format";
 import { compareKpiTone, kpiToneBorder, type KpiMetricTone } from "@/lib/kpi-metric-tone";
 import { cn } from "@/lib/utils";
 import type { KpiLeaderboardRow } from "@/components/kpi/kpi-agent-drawer";
+import { KpiSlaValue, kpiSlaEmptyReason } from "@/components/kpi/kpi-sla-display";
 import { KpiTimingApproxBadge } from "@/components/kpi/kpi-timing-approx-badge";
 import { TEAM_KPI_COMPOSITE_TOOLTIP } from "@/lib/kpi-team-composite";
 
@@ -283,7 +284,19 @@ export function KpiLeaderboard({
                   {showTiming ? metricCell(frtTone, formatKpiDuration(frtVal), { muted: frtVal == null }) : null}
                   {showTiming ? metricCell(artTone, formatKpiDuration(artVal), { muted: artVal == null }) : null}
                   {showTiming ? metricCell(resTone, formatKpiDuration(resVal), { muted: resVal == null }) : null}
-                  {metricCell(slaTone, formatKpiPercent(slaVal), { muted: slaVal == null })}
+                  {metricCell(
+                    slaTone,
+                    <KpiSlaValue
+                      value={slaVal}
+                      muted={slaVal == null}
+                      emptyReason={kpiSlaEmptyReason({
+                        slaPendingWeekly: teamCompositeSlaPending,
+                        ticketsHandled: chatsVal,
+                      })}
+                      className="inline-block max-w-[11rem] text-right"
+                    />,
+                    { muted: slaVal == null },
+                  )}
                   {metricCell(csatTone, csatCell(row), { muted: csatMuted })}
                   {metricCell(
                     qaTone,

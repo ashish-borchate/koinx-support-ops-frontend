@@ -6,6 +6,7 @@ import type { StatTileTone } from "@/components/design/stat-tile";
 import { KpiSummaryTile, type KpiSummaryTilePill } from "@/components/kpi/kpi-summary-tile";
 import { KpiPeriodControl } from "@/components/kpi/kpi-period-control";
 import { KpiDataGridDialog } from "@/components/kpi/kpi-data-grid-dialog";
+import { KpiSlaValue, kpiSlaEmptyReason } from "@/components/kpi/kpi-sla-display";
 import { KpiLeaderboard } from "@/components/kpi/kpi-leaderboard";
 import { KpiAgentDrawer, type KpiLeaderboardRow } from "@/components/kpi/kpi-agent-drawer";
 import { formatKpiDuration, type KpiStatusChip } from "@/lib/kpi-display";
@@ -1170,7 +1171,14 @@ export function KpiPage() {
         </div>
       ) : null}
       {canMutate("kpi.manage_goals") ? (
-        <Button size="sm" variant="outline" className="h-9 w-9 px-0" aria-label="KPI settings" onClick={() => setSettingsOpen(true)}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-9 w-9 px-0"
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => setSettingsOpen(true)}
+        >
           <Settings className="size-4" />
         </Button>
       ) : null}
@@ -1202,7 +1210,7 @@ export function KpiPage() {
       <PageHeader title="KPI Performance" className="mb-2 gap-2" action={headerActions} />
       {filterRow}
 
-      {showPeriodLoading ? <LoadingBlock page label="Loading KPI data…" /> : null}
+      {showPeriodLoading ? <LoadingBlock label="Loading KPI data…" /> : null}
       {query.isError ? <ErrorBlock message={query.error.message} /> : null}
 
       {query.data && periodSynced ? (
@@ -1249,12 +1257,36 @@ export function KpiPage() {
                 );
               const progress =
                 metric.tone === "success" ? 1 : metric.tone === "warning" ? 0.65 : metric.tone === "critical" ? 0.35 : 0;
+              const slaSummaryValue =
+                metric.id === "sla"
+                  ? (() => {
+                      const slaNum = useTeam
+                        ? metricValue(query.data.teamSummary?.slaPercent)
+                        : selectedRecord
+                          ? metricValue(selectedRecord.slaPercent)
+                          : metricValue(query.data.teamSummary?.slaPercent);
+                      const tickets = useTeam
+                        ? (query.data.teamSummary?.ticketsHandled ??
+                          totalChats(query.data.records))
+                        : selectedRecord?.ticketsHandled.value ?? null;
+                      if (slaNum != null) return metric.value;
+                      return (
+                        <KpiSlaValue
+                          value={null}
+                          emptyReason={kpiSlaEmptyReason({
+                            slaPendingWeekly: Boolean(query.data.teamScorecard?.compositeRenormalizedWithoutSla),
+                            ticketsHandled: tickets,
+                          })}
+                        />
+                      );
+                    })()
+                  : metric.value;
               return (
                 <KpiSummaryTile
                   key={metric.id}
                   shortLabel={metric.shortLabel}
                   weightLabel={metric.weightPercentLabel}
-                  value={metric.value}
+                  value={slaSummaryValue}
                   target={metric.target}
                   tone={summaryToneToStat(metric.tone)}
                   progress={progress}

@@ -457,9 +457,9 @@ export function ManagementOverviewPage() {
     return list.filter((a) => a.id === agentFilter);
   }, [agentFilter, query.data?.agents]);
 
-  if (query.isPending) return <LoadingBlock page />;
-  if (query.isError) return <ErrorBlock message={query.error.message} />;
-  const data = query.data!;
+  const pending = query.isPending && !query.data;
+  const data = query.data;
+  const agentsList = data?.agents ?? [];
 
   return (
     <div className="space-y-6">
@@ -517,7 +517,7 @@ export function ManagementOverviewPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All agents</SelectItem>
-                {data.agents.map((a) => (
+                {agentsList.map((a) => (
                   <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
                 ))}
               </SelectContent>
@@ -529,12 +529,17 @@ export function ManagementOverviewPage() {
         }
       />
 
+      {pending ? <LoadingBlock label="Loading management overview…" /> : null}
+      {query.isError ? <ErrorBlock message={query.error.message} /> : null}
+
+      {data ? (
+      <>
       <ManagementCompareDialog
         open={compareOpen}
         onOpenChange={setCompareOpen}
         periodType={periodType}
         periodAKey={periodType === "weekly" ? week : month}
-        agents={data.agents.map((a) => ({ id: a.id, name: a.name }))}
+        agents={agentsList.map((a) => ({ id: a.id, name: a.name }))}
       />
 
       <KpiBreakdownDialog
@@ -772,6 +777,8 @@ export function ManagementOverviewPage() {
           )}
         </div>
       </section>
+      </>
+      ) : null}
     </div>
   );
 }

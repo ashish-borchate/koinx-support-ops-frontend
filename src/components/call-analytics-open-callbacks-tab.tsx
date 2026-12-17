@@ -608,8 +608,19 @@ function TeamCallbacksPanel({
     await qc.invalidateQueries({ queryKey: ["call-analytics-assignable-agents"] });
   };
 
-  if (q.isLoading) return <LoadingBlock page label="Loading team callbacks…" />;
-  if (q.isError) return <p className="text-sm text-destructive">{(q.error as Error).message}</p>;
+  if (q.isLoading) return <LoadingBlock label="Loading team callbacks…" />;
+  if (q.isError) {
+    const msg = q.error instanceof Error ? q.error.message : "Could not load team callbacks.";
+    return (
+      <div className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-4 text-sm" role="alert">
+        <p className="font-medium text-destructive">Could not load callbacks</p>
+        <p className="mt-1 text-muted-foreground">{msg}</p>
+        <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => void q.refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
 
   const teamRefreshing = Boolean(q.data) && q.isFetching;
 

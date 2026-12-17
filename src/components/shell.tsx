@@ -26,10 +26,10 @@ import { cn } from "@/lib/utils";
 function SidebarFooterCredit() {
   return (
     <p
-      className="flex flex-col items-center rounded-lg border border-primary/45 bg-primary/[0.04] px-2 py-2 text-center text-[10px] leading-snug font-medium text-foreground/90 select-none dark:border-primary/55 dark:bg-primary/[0.08] dark:text-foreground/95"
+      className="rounded-lg border border-primary/45 bg-primary/[0.04] px-2 py-2 text-center text-[10px] font-medium leading-tight text-foreground/90 select-none whitespace-nowrap dark:border-primary/55 dark:bg-primary/[0.08] dark:text-foreground/95"
+      title="Designed and built from scratch for the KoinX Support Team — Ashish"
     >
-      <span className="whitespace-nowrap">Designed and Built from scratch, Thoughtfully,</span>
-      <span className="whitespace-nowrap">for the KoinX Support Team 💙 - Ashish</span>
+      Built for KoinX Support 💙 — Ashish
     </p>
   );
 }
@@ -278,7 +278,7 @@ function ShellInner({ children }: { children: ReactNode }) {
         <HubNotificationToasts />
         <main
           className={cn(
-            "w-full flex-1",
+            "w-full",
             trainingFocus ? "max-w-none p-0 pt-6" : "mx-auto max-w-[1440px] px-4 py-6 md:px-8 md:py-8",
           )}
         >

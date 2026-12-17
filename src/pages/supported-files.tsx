@@ -171,7 +171,7 @@ export function SupportedFilesDashboardPage() {
   });
 
   if (!hasDashboard) return <Navigate to="/supported-files/tracker" replace />;
-  if (dash.isPending && !dash.data) return <LoadingBlock page />;
+  if (dash.isPending && !dash.data) return <LoadingBlock label="Loading supported files…" />;
   if (dash.isError) return <ErrorBlock message={dash.error.message} />;
   const data = dash.data!;
 
@@ -470,7 +470,7 @@ export function SupportedFilesTrackerPage() {
                         {needsReviewCount} need review
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-muted-foreground">All verified</span>
                     )}
                   </div>
                 </li>

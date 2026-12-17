@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "@/lib/utils";
+import { hubUnderlineNavClass, hubUnderlineTabClass } from "@/components/design/hub-tab-styles";
 import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
@@ -314,7 +314,7 @@ export function SupportAnalyticsPage() {
         onValueChange={(v) => setMainTab(v as "live" | "workload" | "activity" | "csat")}
         className="gap-4"
       >
-        <nav className="flex gap-1 overflow-x-auto border-b border-border pb-px" aria-label="Analytics mode">
+        <nav className={hubUnderlineNavClass} aria-label="Analytics mode">
           {(
             [
               { id: "live" as const, label: "Live Sync" },
@@ -328,12 +328,7 @@ export function SupportAnalyticsPage() {
               type="button"
               aria-pressed={mainTab === mode.id}
               onClick={() => setMainTab(mode.id)}
-              className={cn(
-                "shrink-0 rounded-t-md px-4 py-2 text-sm font-medium transition-colors",
-                mainTab === mode.id
-                  ? "border border-b-0 border-border bg-card text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
+              className={hubUnderlineTabClass(mainTab === mode.id)}
             >
               {mode.label}
             </button>
@@ -367,7 +362,7 @@ export function SupportAnalyticsPage() {
             </div>
           ) : null}
 
-          {overview.isLoading ? <LoadingBlock page label="Loading analytics…" /> : null}
+          {overview.isLoading ? <LoadingBlock label="Loading analytics…" /> : null}
           {overview.isError ? <ErrorBlock message={overviewErrorMessage} /> : null}
 
           {data ? (

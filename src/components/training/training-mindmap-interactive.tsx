@@ -5,20 +5,57 @@ import { cn } from "@/lib/utils";
 
 export type MindmapNode = { id?: string; label: string; children?: MindmapNode[] };
 
-const NODE_W = 168;
-const NODE_H = 36;
+const NODE_W = 300;
+const MAX_NODE_W = 320;
 const X_GAP = 72;
 const Y_GAP = 10;
 const MIN_Y_GAP = 6;
 
-const DEPTH_STYLES = [
-  "bg-violet-500/15 text-violet-900 border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-100",
-  "bg-sky-500/15 text-sky-900 border-sky-400/40 dark:bg-sky-500/20 dark:text-sky-100",
-  "bg-emerald-500/15 text-emerald-900 border-emerald-400/40 dark:bg-emerald-500/20 dark:text-emerald-100",
-  "bg-amber-500/15 text-amber-900 border-amber-400/40 dark:bg-amber-500/20 dark:text-amber-100",
-  "bg-rose-500/15 text-rose-900 border-rose-400/40 dark:bg-rose-500/20 dark:text-rose-100",
-  "bg-cyan-500/15 text-cyan-900 border-cyan-400/40 dark:bg-cyan-500/20 dark:text-cyan-100",
+const ROOT_NODE_CLASS =
+  "bg-violet-500/18 text-violet-950 border-violet-400/45 dark:bg-violet-500/22 dark:text-violet-50";
+
+/** One hue per first-level branch; root stays neutral violet. */
+const BRANCH_PALETTES = [
+  {
+    node: "bg-sky-500/16 text-sky-950 border-sky-400/45 dark:bg-sky-500/22 dark:text-sky-50",
+    child: "bg-sky-500/11 text-sky-950 border-sky-400/35 dark:bg-sky-500/14 dark:text-sky-100",
+    stroke: "rgb(56 189 248 / 0.55)",
+  },
+  {
+    node: "bg-emerald-500/16 text-emerald-950 border-emerald-400/45 dark:bg-emerald-500/22 dark:text-emerald-50",
+    child: "bg-emerald-500/11 text-emerald-950 border-emerald-400/35 dark:bg-emerald-500/14 dark:text-emerald-100",
+    stroke: "rgb(52 211 153 / 0.55)",
+  },
+  {
+    node: "bg-amber-500/18 text-amber-950 border-amber-400/45 dark:bg-amber-500/22 dark:text-amber-50",
+    child: "bg-amber-500/12 text-amber-950 border-amber-400/35 dark:bg-amber-500/14 dark:text-amber-100",
+    stroke: "rgb(251 191 36 / 0.55)",
+  },
+  {
+    node: "bg-rose-500/16 text-rose-950 border-rose-400/45 dark:bg-rose-500/22 dark:text-rose-50",
+    child: "bg-rose-500/11 text-rose-950 border-rose-400/35 dark:bg-rose-500/14 dark:text-rose-100",
+    stroke: "rgb(244 114 182 / 0.55)",
+  },
+  {
+    node: "bg-cyan-500/16 text-cyan-950 border-cyan-400/45 dark:bg-cyan-500/22 dark:text-cyan-50",
+    child: "bg-cyan-500/11 text-cyan-950 border-cyan-400/35 dark:bg-cyan-500/14 dark:text-cyan-100",
+    stroke: "rgb(34 211 238 / 0.55)",
+  },
+  {
+    node: "bg-indigo-500/16 text-indigo-950 border-indigo-400/45 dark:bg-indigo-500/22 dark:text-indigo-50",
+    child: "bg-indigo-500/11 text-indigo-950 border-indigo-400/35 dark:bg-indigo-500/14 dark:text-indigo-100",
+    stroke: "rgb(129 140 248 / 0.55)",
+  },
 ];
+
+function labelLineCount(label: string): number {
+  const charsPerLine = 34;
+  return Math.min(3, Math.max(1, Math.ceil(label.length / charsPerLine)));
+}
+
+function nodeHeight(label: string): number {
+  return labelLineCount(label) * 16 + 14;
+}
 
 function normalizeTree(raw: string): MindmapNode | null {
   try {
@@ -63,7 +100,9 @@ type LayoutNode = {
   depth: number;
   x: number;
   y: number;
+  h: number;
   parentId?: string;
+  branchIdx: number;
 };
 
 function childrenShown(node: MindmapNode, expanded: Set<string>): boolean {
@@ -71,7 +110,7 @@ function childrenShown(node: MindmapNode, expanded: Set<string>): boolean {
 }
 
 function buildVisibleLayout(root: MindmapNode, expanded: Set<string>): LayoutNode[] {
-  const leaves: { id: string; y: number }[] = [];
+  const leaves: { id: string; y: number; h: number }[] = [];
   let leafY = 0;
 
   const walkMeasure = (node: MindmapNode, depth: number, parent: MindmapNode | null, ancestorsOk: boolean) => {
@@ -79,9 +118,10 @@ function buildVisibleLayout(root: MindmapNode, expanded: Set<string>): LayoutNod
       depth === 0 || (ancestorsOk && (depth === 1 ? expanded.has(root.id!) : parent && expanded.has(parent.id!)));
     if (!visible) return;
     const showKids = node.children?.length && childrenShown(node, expanded);
+    const h = nodeHeight(node.label);
     if (!showKids) {
-      leaves.push({ id: node.id!, y: leafY });
-      leafY += 1;
+      leaves.push({ id: node.id!, y: leafY, h });
+      leafY += h + MIN_Y_GAP;
       return;
     }
     for (const c of node.children!) walkMeasure(c, depth + 1, node, true);
@@ -92,7 +132,13 @@ function buildVisibleLayout(root: MindmapNode, expanded: Set<string>): LayoutNod
   const leafCount = Math.max(leaves.length, 1);
   const gap = Math.max(MIN_Y_GAP, Y_GAP - Math.max(0, leafCount - 20) * 0.15);
   const leafYMap = new Map<string, number>();
-  leaves.forEach((l, i) => leafYMap.set(l.id, i * (NODE_H + gap)));
+  const leafHMap = new Map<string, number>();
+  let yCursor = 0;
+  leaves.forEach((l, i) => {
+    leafYMap.set(l.id, yCursor);
+    leafHMap.set(l.id, l.h);
+    yCursor += l.h + (i < leaves.length - 1 ? gap : 0);
+  });
 
   const out: LayoutNode[] = [];
 
@@ -102,11 +148,13 @@ function buildVisibleLayout(root: MindmapNode, expanded: Set<string>): LayoutNod
     parent: MindmapNode | null,
     ancestorsOk: boolean,
     parentId?: string,
+    branchIdx = -1,
   ) => {
     const visible =
       depth === 0 || (ancestorsOk && (depth === 1 ? expanded.has(root.id!) : parent && expanded.has(parent.id!)));
     if (!visible) return;
     const showKids = node.children?.length && childrenShown(node, expanded);
+    const h = nodeHeight(node.label);
     let y: number;
     if (!showKids) {
       y = leafYMap.get(node.id!) ?? 0;
@@ -116,21 +164,29 @@ function buildVisibleLayout(root: MindmapNode, expanded: Set<string>): LayoutNod
         const vis = d === 0 || expanded.has(p.id!);
         if (!vis) return;
         const sk = n.children?.length && childrenShown(n, expanded);
-        if (!sk) childYs.push(leafYMap.get(n.id!) ?? 0);
+        if (!sk) childYs.push((leafYMap.get(n.id!) ?? 0) + (leafHMap.get(n.id!) ?? h) / 2);
         else n.children?.forEach((c) => collectY(c, d + 1, n));
       };
       node.children?.forEach((c) => collectY(c, depth + 1, node));
-      y = childYs.length ? childYs.reduce((a, b) => a + b, 0) / childYs.length : 0;
+      const centerY =
+        childYs.length > 0 ? childYs.reduce((a, b) => a + b, 0) / childYs.length - h / 2 : (leafYMap.get(node.id!) ?? 0);
+      y = centerY;
     }
     out.push({
       node,
       depth,
       x: depth * (NODE_W + X_GAP),
       y,
+      h,
       parentId,
+      branchIdx,
     });
     if (showKids) {
-      for (const c of node.children!) walkLayout(c, depth + 1, node, true, node.id);
+      for (let i = 0; i < node.children!.length; i++) {
+        const c = node.children![i];
+        const childBranch = depth === 0 ? i : branchIdx;
+        walkLayout(c, depth + 1, node, true, node.id, childBranch);
+      }
     }
   };
 
@@ -141,6 +197,15 @@ function buildVisibleLayout(root: MindmapNode, expanded: Set<string>): LayoutNod
 function edgePath(x1: number, y1: number, x2: number, y2: number) {
   const mx = (x1 + x2) / 2;
   return `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+}
+
+function nodeVisual(depth: number, branchIdx: number) {
+  if (depth === 0) return { className: ROOT_NODE_CLASS, stroke: "rgb(139 92 246 / 0.45)" };
+  const palette = BRANCH_PALETTES[((branchIdx % BRANCH_PALETTES.length) + BRANCH_PALETTES.length) % BRANCH_PALETTES.length]!;
+  return {
+    className: depth === 1 ? palette.node : palette.child,
+    stroke: palette.stroke,
+  };
 }
 
 export function TrainingMindmapLearnerCard({
@@ -189,8 +254,8 @@ export function TrainingMindmapLearnerCard({
     let maxX = 0;
     let maxY = 0;
     for (const n of layout) {
-      maxX = Math.max(maxX, n.x + NODE_W);
-      maxY = Math.max(maxY, n.y + NODE_H);
+      maxX = Math.max(maxX, n.x + MAX_NODE_W);
+      maxY = Math.max(maxY, n.y + n.h);
     }
     return { w: maxX + 80, h: maxY + 80 };
   }, [layout]);
@@ -303,16 +368,17 @@ export function TrainingMindmapLearnerCard({
                   if (!item.parentId) return null;
                   const parent = layout.find((p) => p.node.id === item.parentId);
                   if (!parent) return null;
+                  const stroke = nodeVisual(item.depth, item.branchIdx).stroke;
                   const x1 = parent.x + NODE_W;
-                  const y1 = parent.y + NODE_H / 2;
+                  const y1 = parent.y + parent.h / 2;
                   const x2 = item.x;
-                  const y2 = item.y + NODE_H / 2;
+                  const y2 = item.y + item.h / 2;
                   return (
                     <path
                       key={`${parent.node.id}-${item.node.id}`}
                       d={edgePath(x1, y1, x2, y2)}
                       fill="none"
-                      className="stroke-border/80"
+                      stroke={stroke}
                       strokeWidth={2}
                     />
                   );
@@ -320,26 +386,26 @@ export function TrainingMindmapLearnerCard({
               </svg>
               {layout.map((item) => {
                 const hasKids = Boolean(item.node.children?.length);
-                const open = expanded.has(item.node.id!);
-                const depthStyle = DEPTH_STYLES[item.depth % DEPTH_STYLES.length];
+                const branchOpen = expanded.has(item.node.id!);
+                const visual = nodeVisual(item.depth, item.branchIdx);
                 return (
                   <div
                     key={item.node.id}
                     className={cn(
-                      "absolute flex items-center rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm motion-safe:transition-all motion-safe:duration-200",
-                      depthStyle,
+                      "absolute flex items-start gap-1 rounded-xl border px-3 py-2 text-left text-xs font-medium leading-snug shadow-sm motion-safe:transition-all motion-safe:duration-200",
+                      visual.className,
                     )}
-                    style={{ left: item.x, top: item.y, width: NODE_W, minHeight: NODE_H }}
+                    style={{ left: item.x, top: item.y, width: NODE_W, maxWidth: MAX_NODE_W, minHeight: item.h }}
                   >
-                    <span className="line-clamp-2 flex-1 leading-tight">{item.node.label}</span>
+                    <span className="min-w-0 flex-1 whitespace-normal break-words">{item.node.label}</span>
                     {hasKids ? (
                       <button
                         type="button"
-                        aria-label={open ? "Collapse branch" : "Expand branch"}
-                        className="ml-1 flex size-6 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/80 text-sm font-bold text-muted-foreground hover:bg-muted"
+                        aria-label={branchOpen ? "Collapse branch" : "Expand branch"}
+                        className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-border/60 bg-background/80 text-sm font-bold text-muted-foreground hover:bg-muted"
                         onClick={() => onToggle(item.node.id!, item.node)}
                       >
-                        {open ? "‹" : "›"}
+                        {branchOpen ? "‹" : "›"}
                       </button>
                     ) : null}
                   </div>

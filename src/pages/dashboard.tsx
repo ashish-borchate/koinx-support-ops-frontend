@@ -64,18 +64,19 @@ export function DashboardPage() {
     placeholderData: (prev) => prev,
   });
 
-  if (query.isPending && !query.data) return <LoadingBlock page />;
-  if (query.isError) return <ErrorBlock message={query.error.message} />;
+  const initialLoading = query.isPending && !query.data;
   const data = query.data;
-  if (!data) {
-    return (
-      <ErrorBlock message="Dashboard data is unavailable. Refresh the page or try again in a moment." />
-    );
-  }
+  if (query.isError) return <ErrorBlock message={query.error.message} />;
 
   return (
     <div className="space-y-6">
       <DashboardHandbookLink />
+      {initialLoading ? <LoadingBlock label="Loading dashboard…" /> : null}
+      {!initialLoading && !data ? (
+        <ErrorBlock message="Dashboard data is unavailable. Refresh the page or try again in a moment." />
+      ) : null}
+      {data ? (
+        <>
       {showMakeCallCard ? <DashboardMakeCallCard dialBlockedReason={makeCallDialBlockedReason} /> : null}
       {data.workspace ? (
         <OperationsWorkspace workspace={data.workspace} />
@@ -105,6 +106,8 @@ export function DashboardPage() {
           ) : null}
         </>
       )}
+        </>
+      ) : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 export const AGENT_DAY_TEAM_PATH = "/live-ops/agent-day";
 
 export function agentDayDetailPath(agentId: string, dateIst?: string) {
-  const base = `${AGENT_DAY_TEAM_PATH}/${agentId}`;
-  if (!dateIst) return base;
-  return `${base}?date=${encodeURIComponent(dateIst)}`;
+  const q = new URLSearchParams({ agent: agentId });
+  if (dateIst) q.set("date", dateIst);
+  return `${AGENT_DAY_TEAM_PATH}?${q.toString()}`;
 }

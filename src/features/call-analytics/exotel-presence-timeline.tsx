@@ -1,6 +1,8 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatIstClock } from "@/components/support-analytics/presence-attendance-shared";
+import { formatAgentDayWeekdayDateIst } from "@/lib/format-agent-day";
+import { Button } from "@/components/ui/button";
 
 type DayPresence = {
   dateIst: string;
@@ -38,6 +40,11 @@ function fmtDur(sec: number) {
   return r ? `${h}h ${r}m` : `${h}h`;
 }
 
+function dayHasPresence(day: DayPresence) {
+  if (day.segments.length > 0) return true;
+  return day.secondsAvailable + day.secondsOnCall + day.secondsOffline > 0;
+}
+
 function DayBar({ day }: { day: DayPresence }) {
   const { start, end } = useMemo(() => {
     const [y, m, d] = day.dateIst.split("-").map(Number);
@@ -51,7 +58,7 @@ function DayBar({ day }: { day: DayPresence }) {
 
   return (
     <div className="space-y-1">
-      <p className="text-[10px] font-medium text-muted-foreground">{day.dateIst}</p>
+      <p className="text-[10px] font-medium text-muted-foreground">{formatAgentDayWeekdayDateIst(day.dateIst)}</p>
       <div className="relative h-3 w-full overflow-hidden rounded-full bg-muted/40">
         {day.segments.map((seg, i) => {
           const a = Math.max(new Date(seg.from).getTime(), start);
@@ -80,34 +87,41 @@ export function ExotelPresenceTimeline({
   days: DayPresence[];
   loading?: boolean;
 }) {
+  const [showAllEvents, setShowAllEvents] = useState(false);
+
+  const visibleDays = useMemo(() => days.filter(dayHasPresence), [days]);
+
   const events = useMemo(() => {
     const out: Array<{ at: string; text: string }> = [];
-    for (const day of days) {
+    for (const day of visibleDays) {
       for (const seg of day.segments) {
-        const src = seg.source === "hub" && seg.setByName ? ` (${seg.setByName}, Hub)` : seg.source === "poll" ? " (Exotel)" : " (Exotel)";
+        const src =
+          seg.source === "hub" && seg.setByName ? ` (${seg.setByName}, Hub)` : seg.source === "poll" ? " (Exotel)" : " (Exotel)";
         out.push({
           at: seg.from,
-          text: `${formatIstClock(seg.from)} ${STATE_LABEL[seg.state]?.toLowerCase() ?? seg.state}${src}`,
+          text: `${formatIstClock(seg.from)} · ${STATE_LABEL[seg.state]?.toLowerCase() ?? seg.state}${src}`,
         });
       }
     }
-    return out.sort((a, b) => a.at.localeCompare(b.at)).slice(-40);
-  }, [days]);
+    return out.sort((a, b) => b.at.localeCompare(a.at));
+  }, [visibleDays]);
+
+  const eventsShown = showAllEvents ? events : events.slice(0, 10);
 
   const totals = useMemo(() => {
     let avail = 0;
     let onCall = 0;
     let off = 0;
-    for (const d of days) {
+    for (const d of visibleDays) {
       avail += d.secondsAvailable;
       onCall += d.secondsOnCall;
       off += d.secondsOffline;
     }
     return { avail, onCall, off };
-  }, [days]);
+  }, [visibleDays]);
 
   if (loading) return <p className="text-sm text-muted-foreground">Loading Exotel presence…</p>;
-  if (!days.length) return <p className="text-sm text-muted-foreground">No Exotel presence for this range.</p>;
+  if (!visibleDays.length) return <p className="text-sm text-muted-foreground">No Exotel presence for this range.</p>;
 
   return (
     <div className="space-y-3 rounded-xl border bg-card p-4">
@@ -124,15 +138,24 @@ export function ExotelPresenceTimeline({
         </span>
       </div>
       <div className="space-y-2">
-        {days.map((d) => (
+        {visibleDays.map((d) => (
           <DayBar key={d.dateIst} day={d} />
         ))}
       </div>
-      <ul className="max-h-32 space-y-0.5 overflow-y-auto text-xs text-muted-foreground">
-        {events.map((e) => (
-          <li key={e.at + e.text}>{e.text}</li>
-        ))}
-      </ul>
+      {events.length ? (
+        <div className="space-y-1">
+          <ul className="max-h-40 space-y-0.5 overflow-y-auto text-xs text-muted-foreground">
+            {eventsShown.map((e) => (
+              <li key={e.at + e.text}>{e.text}</li>
+            ))}
+          </ul>
+          {events.length > 10 ? (
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setShowAllEvents((v) => !v)}>
+              {showAllEvents ? "Show less" : "Show all"}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

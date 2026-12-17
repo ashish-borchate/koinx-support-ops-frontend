@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -9,9 +9,11 @@ import {
   formatDurationMinutes,
   formatDurationSeconds,
   formatPresenceDuration,
-  formatTicketTimeDisplay,
+  formatAhtLabel,
+  formatEstTicketLabel,
 } from "@/lib/format-agent-day";
-import { agentDayDetailPath } from "@/lib/agent-day-paths";
+import { AGENT_DAY_TEAM_PATH } from "@/lib/agent-day-paths";
+import { AgentDayAgentSheet } from "@/components/agent-day/agent-day-agent-sheet";
 import {
   AgentDayPeriodToolbar,
   presetToRange,
@@ -27,8 +29,8 @@ type TeamRow = {
     availableMinutes: number;
     awayMinutes?: number;
     ticketTimeSeconds: number;
-    ticketTimeSource?: "timer" | "estimate" | "none";
-    ticketTimerSeconds?: number;
+    ahtSeconds?: number;
+    estimateSeconds?: number;
     callTimeSeconds: number;
     accountedPct: number | null;
     idleGapCount: number;
@@ -122,8 +124,14 @@ function Th({
   );
 }
 
+function todayIst() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
+
 export function AgentDayTeamPage() {
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const panelAgentId = searchParams.get("agent");
+  const panelDate = searchParams.get("date") || todayIst();
   const { can, user } = useAuth();
   const canTeam = can("agent_day.view_team");
   const [preset, setPreset] = useState<AgentDayDatePreset>("today");
@@ -136,7 +144,8 @@ export function AgentDayTeamPage() {
   const range = presetToRange(preset, customFrom, customTo);
 
   if (!canTeam && can("agent_day.view_own")) {
-    return <Navigate to={agentDayDetailPath(user?.id || "")} replace />;
+    const q = new URLSearchParams({ agent: user?.id || "" });
+    return <Navigate to={`${AGENT_DAY_TEAM_PATH}?${q.toString()}`} replace />;
   }
   if (!canTeam) {
     return <p className="p-6 text-sm text-muted-foreground">You do not have access to Agent Day.</p>;
@@ -267,7 +276,7 @@ export function AgentDayTeamPage() {
               <th colSpan={3} className="border-l p-2 text-center font-semibold normal-case text-foreground">
                 Time
               </th>
-              <th colSpan={3} className="border-l p-2 text-center font-semibold normal-case text-foreground">
+              <th colSpan={4} className="border-l p-2 text-center font-semibold normal-case text-foreground">
                 Work
               </th>
               <th colSpan={6} className="border-l p-2 text-center font-semibold normal-case text-foreground">
@@ -280,7 +289,8 @@ export function AgentDayTeamPage() {
               <Th label="Logged in" tip={COL_TOOLTIPS.loggedIn} sortable onClick={() => toggleSort("loggedInMinutes")} />
               <Th label="Available" tip={COL_TOOLTIPS.available} sortable onClick={() => toggleSort("availableMinutes")} />
               <Th label="Away" tip={COL_TOOLTIPS.away} sortable onClick={() => toggleSort("awayMinutes")} />
-              <Th label="Ticket time" tip={COL_TOOLTIPS.ticketTime} sortable onClick={() => toggleSort("ticketTimeSeconds")} />
+              <Th label="AHT" tip="Time on ticket screen (Freshdesk stopwatch; pauses on tab switch)." sortable onClick={() => toggleSort("ticketTimeSeconds")} />
+              <Th label="Est. work" tip="Replies × 4m + notes × 2m + resolves × 3m (editable in settings)." />
               <Th label="Call time" tip={COL_TOOLTIPS.callTime} sortable onClick={() => toggleSort("callTimeSeconds")} />
               <Th label="Accounted %" tip={COL_TOOLTIPS.accounted} sortable active={sortKey === "accountedPct"} dir={sortDir} onClick={() => toggleSort("accountedPct")} />
               <Th label="Tickets" tip={COL_TOOLTIPS.tickets} sortable onClick={() => toggleSort("ticketsTouched")} />
@@ -299,20 +309,24 @@ export function AgentDayTeamPage() {
           <tbody>
             {teamQ.isLoading ? (
               <tr>
-                <td colSpan={18} className="p-6 text-muted-foreground">
+                <td colSpan={19} className="p-6 text-muted-foreground">
                   Loading…
                 </td>
               </tr>
             ) : (
               rows.map((row) => {
-                const ticketFmt = formatTicketTimeDisplay(row.tiles);
                 const hasWork =
                   row.replies > 0 || row.notes > 0 || row.resolves > 0 || row.tiles.callTimeSeconds > 0;
                 return (
                   <tr
                     key={row.hubAgentId}
                     className="cursor-pointer border-t hover:bg-muted/30"
-                    onClick={() => navigate(agentDayDetailPath(row.hubAgentId, detailDate))}
+                    onClick={() => {
+                      const q = new URLSearchParams(searchParams);
+                      q.set("agent", row.hubAgentId);
+                      q.set("date", detailDate);
+                      setSearchParams(q);
+                    }}
                   >
                     <td className="p-2 font-medium">{row.agentName}</td>
                     <td
@@ -327,8 +341,15 @@ export function AgentDayTeamPage() {
                     <td className="p-2 tabular-nums">
                       {formatPresenceDuration(row.tiles.awayMinutes ?? 0, row.tiles.hasPresenceData)}
                     </td>
-                    <td className="p-2 tabular-nums" title={ticketFmt.title}>
-                      {ticketFmt.label === "—" && hasWork ? "~0s est." : ticketFmt.label}
+                    <td className="p-2 tabular-nums" title="Time on ticket screen (AHT)">
+                      {formatAhtLabel(row.tiles.ahtSeconds ?? 0)}
+                    </td>
+                    <td className="p-2 tabular-nums" title="Est. ticket work from replies, notes, resolves">
+                      {row.tiles.estimateSeconds
+                        ? formatEstTicketLabel(row.tiles.estimateSeconds)
+                        : hasWork
+                          ? "~0s est."
+                          : "—"}
                     </td>
                     <td className="p-2 tabular-nums">{formatDurationSeconds(row.tiles.callTimeSeconds)}</td>
                     <td className="p-2">
@@ -381,6 +402,25 @@ export function AgentDayTeamPage() {
           </tbody>
         </table>
       </div>
+
+      <AgentDayAgentSheet
+        agentId={panelAgentId}
+        dateIst={panelDate}
+        open={Boolean(panelAgentId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            const q = new URLSearchParams(searchParams);
+            q.delete("agent");
+            setSearchParams(q);
+          }
+        }}
+        onDateChange={(dateIst) => {
+          const q = new URLSearchParams(searchParams);
+          q.set("date", dateIst);
+          if (panelAgentId) q.set("agent", panelAgentId);
+          setSearchParams(q);
+        }}
+      />
     </div>
   );
 }

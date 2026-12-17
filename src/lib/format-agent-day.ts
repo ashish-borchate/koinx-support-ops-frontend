@@ -27,6 +27,18 @@ export function formatAgentDayDateIst(dateIst: string): string {
   }).format(d);
 }
 
+/** `Wed, 17 Dec` */
+export function formatAgentDayWeekdayDateIst(dateIst: string): string {
+  const d = new Date(`${dateIst}T12:00:00+05:30`);
+  if (Number.isNaN(d.getTime())) return dateIst;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(d);
+}
+
 /** `10:06 am` */
 export function formatAgentDayClockIst(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -42,7 +54,7 @@ export function formatAgentDayClockIst(iso: string | null | undefined): string {
   return `${pick("hour")}:${pick("minute")} ${pick("dayPeriod").toLowerCase()}`;
 }
 
-/** `10:06 – 10:30 am` (drops duplicate am/pm on start when same period) */
+/** `10:06 – 10:30 am` */
 export function formatAgentDayClockRangeIst(startIso: string, endIso: string): string {
   const start = formatAgentDayClockIst(startIso);
   const end = formatAgentDayClockIst(endIso);
@@ -56,31 +68,35 @@ export function formatAgentDayClockRangeIst(startIso: string, endIso: string): s
 
 export type TicketTimeTile = {
   ticketTimeSeconds: number;
-  ticketTimeSource?: "timer" | "estimate" | "none";
-  ticketTimerSeconds?: number;
+  ahtSeconds?: number;
+  estimateSeconds?: number;
 };
 
-export function formatTicketTimeDisplay(
-  tiles: TicketTimeTile,
-  opts?: { estimateTooltip?: string },
-): { label: string; title?: string } {
-  const { ticketTimeSeconds, ticketTimeSource, ticketTimerSeconds } = tiles;
-  if (ticketTimeSource === "estimate" && ticketTimeSeconds > 0) {
-    return {
-      label: `~${formatDurationSeconds(ticketTimeSeconds)} est.`,
-      title:
-        opts?.estimateTooltip ??
-        "Estimated from replies, notes, and resolves when Freshdesk timers were not used.",
-    };
+export function formatAhtLabel(seconds: number): string {
+  if (seconds <= 0) return "—";
+  return formatDurationSeconds(seconds);
+}
+
+export function formatEstTicketLabel(seconds: number): string {
+  if (seconds <= 0) return "—";
+  return `~${formatDurationSeconds(seconds)} est.`;
+}
+
+/** Tile / column display for ticket work time */
+export function formatTicketTimeDisplay(tiles: TicketTimeTile): { label: string; title: string } {
+  const aht = tiles.ahtSeconds ?? 0;
+  const est = tiles.estimateSeconds ?? 0;
+  const title = `Time on ticket screen (AHT): ${formatAhtLabel(aht)}. Est. ticket work: ${formatEstTicketLabel(est)}. Accounted uses the higher value. AHT pauses on tab switch and under-counts real work.`;
+  if (aht > 0 && est > 0) {
+    return { label: aht >= est ? formatAhtLabel(aht) : formatEstTicketLabel(est), title };
   }
-  if (ticketTimeSeconds > 0 || (ticketTimerSeconds ?? 0) > 0) {
-    return { label: formatDurationSeconds(ticketTimeSeconds || ticketTimerSeconds || 0) };
-  }
-  return { label: "—" };
+  if (aht > 0) return { label: formatAhtLabel(aht), title };
+  if (est > 0) return { label: formatEstTicketLabel(est), title };
+  return { label: "—", title };
 }
 
 export function formatPresenceDuration(minutes: number, hasPresenceData: boolean | undefined): string {
-  if (!hasPresenceData) return "No status data";
+  if (hasPresenceData === false) return "No status data";
   return formatDurationMinutes(minutes);
 }
 

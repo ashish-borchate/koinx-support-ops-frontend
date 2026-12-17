@@ -293,65 +293,57 @@ export function TrainingMindmapLearnerCard({
 
   if (!imageUrl) return null;
 
+  const mindmapTitle = tree ? `Mindmap · ${tree.label}` : "Mindmap";
+
+  if (!tree) {
+    return (
+      <div className="my-3">
+        <button type="button" className="block w-full cursor-zoom-in text-left" onClick={() => setZoomed(true)} aria-label="Zoom image">
+          <img src={imageUrl} alt="" className="max-h-[480px] w-full rounded-md border object-contain" />
+        </button>
+        <Dialog open={zoomed} onOpenChange={setZoomed}>
+          <DialogContent className="max-h-[92vh] max-w-[96vw] overflow-auto p-2">
+            <img src={imageUrl} alt="" className="h-auto w-full" />
+          </DialogContent>
+        </Dialog>
+      </div>
+    );
+  }
+
   return (
-    <div className="relative my-4 w-full">
-      {tree ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          className="absolute right-0 top-0 z-10 h-8 text-xs shadow-sm"
-          onClick={() => setOpen(true)}
-        >
-          Mindmap
-        </Button>
-      ) : null}
+    <>
       <button
         type="button"
-        className="block w-full cursor-zoom-in text-left"
-        onClick={() => setZoomed(true)}
-        aria-label="Zoom mindmap image"
+        className="my-3 flex h-12 w-full items-center gap-3 rounded-lg border border-border bg-muted/30 px-4 text-left hover:bg-muted/50"
+        onClick={() => setOpen(true)}
       >
-        <img
-          src={imageUrl}
-          alt=""
-          className="w-full rounded-md border border-border object-contain object-left"
-        />
+        <span className="text-xl leading-none" aria-hidden>
+          🧭
+        </span>
+        <span className="truncate text-sm font-medium">{mindmapTitle}</span>
       </button>
-      <Dialog open={zoomed} onOpenChange={setZoomed}>
-        <DialogContent className="max-h-[92vh] max-w-[96vw] overflow-auto p-2">
-          <img src={imageUrl} alt="" className="h-auto w-full" />
-        </DialogContent>
-      </Dialog>
-      {tree ? (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="flex h-[min(92vh,900px)] max-h-[92vh] w-[min(96vw,1200px)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
-              <p className="text-sm font-semibold">Mindmap</p>
-              <div className="flex flex-wrap gap-1">
-                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setExpanded(allExpandableIds(tree))}>
-                  Expand all
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs"
-                  onClick={() => setExpanded(new Set(tree.id ? [tree.id] : []))}
-                >
-                  Collapse all
-                </Button>
-                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setZoom((z) => Math.min(2.2, z + 0.15))}>
-                  Zoom +
-                </Button>
-                <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setZoom((z) => Math.max(0.35, z - 0.15))}>
-                  Zoom −
-                </Button>
-                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={fitToScreen}>
-                  Fit to screen
-                </Button>
-              </div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="flex h-[min(92vh,900px)] max-h-[92vh] w-[min(96vw,1200px)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0">
+          <div className="flex items-center gap-2 border-b px-4 py-2 pr-14">
+            <p className="min-w-0 flex-1 truncate text-sm font-semibold">Mindmap</p>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setExpanded(allExpandableIds(tree))}>
+                Expand all
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setExpanded(new Set(tree.id ? [tree.id] : []))}>
+                Collapse all
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setZoom((z) => Math.max(0.35, z - 0.15))}>
+                Zoom −
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setZoom((z) => Math.min(2.2, z + 0.15))}>
+                Zoom +
+              </Button>
+              <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={fitToScreen}>
+                Fit to screen
+              </Button>
             </div>
+          </div>
             <div
               ref={viewportRef}
               className="relative min-h-0 flex-1 cursor-grab overflow-hidden bg-muted/20 active:cursor-grabbing"
@@ -431,8 +423,7 @@ export function TrainingMindmapLearnerCard({
             </div>
           </DialogContent>
         </Dialog>
-      ) : null}
-    </div>
+    </>
   );
 }
 

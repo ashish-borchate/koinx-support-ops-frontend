@@ -58,8 +58,13 @@ function AgentDayMeRedirect() {
 function AgentDayLegacyRedirect() {
   const { agentId } = useParams<{ agentId: string }>();
   const [search] = useSearchParams();
-  const qs = search.toString();
-  return <Navigate to={`/live-ops/agent-day/${agentId}${qs ? `?${qs}` : ""}`} replace />;
+  const q = new URLSearchParams(search);
+  if (agentId) q.set("agent", agentId);
+  q.delete("date");
+  const date = search.get("date");
+  if (date) q.set("date", date);
+  const qs = q.toString();
+  return <Navigate to={`/live-ops/agent-day${qs ? `?${qs}` : ""}`} replace />;
 }
 
 function AuthLayout() {

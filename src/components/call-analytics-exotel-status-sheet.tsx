@@ -75,7 +75,7 @@ export function CallAnalyticsExotelStatusSheet({
         className="flex w-[50vw] min-w-[720px] max-w-[1000px] flex-col gap-0 p-0 sm:max-w-[1000px]"
       >
         <SheetHeader className="border-b px-4 py-3 pr-12">
-          <SheetTitle className="text-base">Exotel agent status</SheetTitle>
+          <SheetTitle className="text-base">Agent status</SheetTitle>
           <p className="text-xs font-normal text-muted-foreground">
             Live availability from Exotel CCM · polled while Call Analytics is open
           </p>

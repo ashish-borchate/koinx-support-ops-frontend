@@ -45,7 +45,7 @@ type Props = {
   callBlocks: CallBlock[];
   idleGaps: IdleGap[];
   eventMarks: EventMark[];
-  ticketTimeSource?: "timer" | "estimate" | "none";
+  estimateWorkBlocks?: Array<{ start: string; seconds: number; ticketFreshdeskId?: number }>;
 };
 
 function ms(iso: string) {
@@ -82,7 +82,7 @@ export function AgentDayTimeline({
   callBlocks,
   idleGaps,
   eventMarks,
-  ticketTimeSource,
+  estimateWorkBlocks = [],
 }: Props) {
   const [hoverTip, setHoverTip] = useState<string | null>(null);
 
@@ -170,11 +170,16 @@ export function AgentDayTimeline({
               }
             />
           ))}
-          {ticketTimers.length === 0 && ticketTimeSource === "estimate" ? (
-            <span className="absolute inset-0 flex items-center px-3 text-xs text-muted-foreground">
-              Estimated ticket time (no Freshdesk timers) — see tile tooltip
-            </span>
-          ) : null}
+          {estimateWorkBlocks.map((b, i) => (
+            <Bar
+              key={`est-${i}`}
+              left={leftPct(b.start)}
+              width={widthPct(b.start, null, b.seconds)}
+              className="cursor-default bg-violet-600/35 [background-image:repeating-linear-gradient(-45deg,transparent,transparent_4px,rgb(139_92_246/0.35)_4px,rgb(139_92_246/0.35)_8px)]"
+              title={`Est. ticket work · ${formatAgentDayClockIst(b.start)} · ${formatDurationSeconds(b.seconds)}`}
+              onHover={setHoverTip}
+            />
+          ))}
           {callBlocks.map((c) => (
             <Bar
               key={c.id}

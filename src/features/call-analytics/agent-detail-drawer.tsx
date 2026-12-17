@@ -15,6 +15,9 @@ import { cn } from "@/lib/utils";
 import { CI } from "@/lib/call-intelligence-colors";
 import { CALL_ANALYTICS_TABLE_TOOLTIPS, CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
 import type { CallAnalyticsDatePreset } from "@/lib/call-analytics-date-range";
+import { calendarDateIst } from "@/lib/ist-date";
+import { addDays } from "@/lib/format";
+import { metricLabelWithRange } from "@/lib/call-analytics-range-labels";
 import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
 import {
   CallRecordingInlinePlayer,
@@ -195,14 +198,33 @@ export function AgentDetailDrawer({
   const [callDirection, setCallDirection] = useState("all");
   const [callSearch, setCallSearch] = useState("");
   const [expandedRecordingId, setExpandedRecordingId] = useState<string | null>(null);
+  const todayIst = calendarDateIst();
+  const [presenceFrom, setPresenceFrom] = useState(todayIst);
+  const [presenceTo, setPresenceTo] = useState(todayIst);
+  const [presencePreset, setPresencePreset] = useState<CallAnalyticsDatePreset>("today");
+
+  const clampPresenceRange = (f: string, t: string) => {
+    const today = calendarDateIst();
+    let fromIst = f;
+    let toIst = t;
+    if (toIst > today) toIst = today;
+    if (fromIst > toIst) fromIst = toIst;
+    const minFrom = addDays(toIst, -6);
+    if (fromIst < minFrom) fromIst = minFrom;
+    return { from: fromIst, to: toIst };
+  };
 
   useEffect(() => {
     if (open) {
       setCallsFrom(from);
       setCallsTo(to);
       setCallsPreset("custom");
+      const p = clampPresenceRange(todayIst, todayIst);
+      setPresenceFrom(p.from);
+      setPresenceTo(p.to);
+      setPresencePreset("today");
     }
-  }, [open, from, to]);
+  }, [open, from, to, todayIst]);
 
   const callsQueryParams = useMemo(() => {
     const p = new URLSearchParams({
@@ -239,14 +261,30 @@ export function AgentDetailDrawer({
   });
 
   const presenceQ = useQuery({
-    queryKey: ["call-analytics-presence-history", phone, from, to],
+    queryKey: ["call-analytics-presence-history", phone, presenceFrom, presenceTo],
     queryFn: () =>
       api<{ days: Array<Parameters<typeof ExotelPresenceTimeline>[0]["days"][number]> }>(
-        `/api/call-analytics/presence/history?from=${from}&to=${to}&agentPhone=${encodeURIComponent(phone)}`,
+        `/api/call-analytics/presence/history?from=${presenceFrom}&to=${presenceTo}&agentPhone=${encodeURIComponent(phone)}`,
       ),
     enabled: open && Boolean(phone),
     staleTime: STALE.operational,
   });
+
+  const rangeSuffixLabels = useMemo(
+  () => ({
+      assigned: metricLabelWithRange("Assigned", from, to),
+      received: metricLabelWithRange("Received", from, to),
+      answered: metricLabelWithRange("Answered", from, to),
+      outbound: metricLabelWithRange("Outbound", from, to),
+      missed: metricLabelWithRange("Missed", from, to),
+      openCallbacks: metricLabelWithRange("Open callbacks", from, to),
+      callbacksDone: metricLabelWithRange("CB done", from, to),
+      closedByTeammate: metricLabelWithRange("Closed by teammate", from, to),
+      returned: metricLabelWithRange("Returned to queue", from, to),
+      slaMisses: metricLabelWithRange("SLA misses", from, to),
+    }),
+    [from, to],
+  );
 
   if (!agent) return null;
   const ap = agent.agentPhone;
@@ -268,13 +306,13 @@ export function AgentDetailDrawer({
               onClick={() => openDrill("agent_calls_answered", "Inbound answered", { agentPhone: ap })}
             />
             <HeroMini
-              label="Open callbacks"
+              label={rangeSuffixLabels.openCallbacks}
               value={formatNumber(agent.openCallbacks, 0)}
               tone="openOverdue"
               onClick={() => openDrill("agent_open_callbacks", "Open callbacks", { agentPhone: ap })}
             />
             <HeroMini
-              label="CB done"
+              label={rangeSuffixLabels.callbacksDone}
               value={formatNumber(agent.callbacksByAgent, 0)}
               tone="callbackDone"
               onClick={() => openDrill("agent_callbacks_by_agent", "Callbacks done", { agentPhone: ap })}
@@ -282,13 +320,13 @@ export function AgentDetailDrawer({
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
-            <MiniTile label="Received" value={String(agent.callsReceived)} tone="answered" onClick={() => openDrill("agent_calls_received", "Received", { agentPhone: ap })} />
-            <MiniTile label="Answered" value={String(agent.callsAnswered)} tone="answered" onClick={() => openDrill("agent_calls_answered", "Answered", { agentPhone: ap })} />
-            <MiniTile label="Outbound" value={String(agent.outbound)} tone="ivr" onClick={() => openDrill("agent_outbound", "Outbound", { agentPhone: ap })} />
+            <MiniTile label={rangeSuffixLabels.received} value={String(agent.callsReceived)} tone="answered" onClick={() => openDrill("agent_calls_received", "Received", { agentPhone: ap })} />
+            <MiniTile label={rangeSuffixLabels.answered} value={String(agent.callsAnswered)} tone="answered" onClick={() => openDrill("agent_calls_answered", "Answered", { agentPhone: ap })} />
+            <MiniTile label={rangeSuffixLabels.outbound} value={String(agent.outbound)} tone="ivr" onClick={() => openDrill("agent_outbound", "Outbound", { agentPhone: ap })} />
             <MiniTile label="Outbound rate" value={fmtOutboundRate(agent)} hint={CALL_ANALYTICS_TEAM_TOOLTIPS.outboundAnswerRate} />
-            <MiniTile label="Missed" value={String(agent.missed)} tone="missed" onClick={() => openDrill("agent_missed", "Missed", { agentPhone: ap })} />
+            <MiniTile label={rangeSuffixLabels.missed} value={String(agent.missed)} tone="missed" onClick={() => openDrill("agent_missed", "Missed", { agentPhone: ap })} />
             <MiniTile
-              label="Closed by teammate"
+              label={rangeSuffixLabels.closedByTeammate}
               value={String(agent.missedClosedByTeammate ?? 0)}
               tone="customerResolved"
               hint={CALL_ANALYTICS_TEAM_TOOLTIPS.missedClosedByTeammate}
@@ -296,7 +334,7 @@ export function AgentDetailDrawer({
             <MiniTile label="Avg time to CB" value={fmtDuration(agent.avgTimeToCallbackSec)} tone="callbackDone" />
             <MiniTile label="Avg talk" value={fmtDuration(agent.avgTalkTimeSec)} />
             <MiniTile
-              label="Assigned today"
+              label={rangeSuffixLabels.assigned}
               value={String(agent.callbacksAssignedToday ?? 0)}
               hint={CALL_ANALYTICS_TABLE_TOOLTIPS.assignedToday}
             />
@@ -305,15 +343,43 @@ export function AgentDetailDrawer({
               value={agent.callbacksDoneWithinSlaPct != null ? `${agent.callbacksDoneWithinSlaPct}%` : "—"}
               hint={CALL_ANALYTICS_TABLE_TOOLTIPS.slaPct}
             />
-            <MiniTile label="SLA misses" value={String(agent.callbackSlaMisses ?? 0)} tone="missed" hint={CALL_ANALYTICS_TABLE_TOOLTIPS.slaMisses} />
+            <MiniTile label={rangeSuffixLabels.slaMisses} value={String(agent.callbackSlaMisses ?? 0)} tone="missed" hint={CALL_ANALYTICS_TABLE_TOOLTIPS.slaMisses} />
             <MiniTile
-              label="Returned to queue"
+              label={rangeSuffixLabels.returned}
               value={String(agent.callbacksReturned ?? 0)}
               hint={CALL_ANALYTICS_TABLE_TOOLTIPS.returned}
             />
           </div>
 
-          <div className="mt-6">
+          <div className="mt-6 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Exotel presence</p>
+              <CallAnalyticsDateControl
+                from={presenceFrom}
+                to={presenceTo}
+                preset={presencePreset}
+                onPresetChange={(p) => {
+                  setPresencePreset(p);
+                  if (p === "today") {
+                    const c = clampPresenceRange(todayIst, todayIst);
+                    setPresenceFrom(c.from);
+                    setPresenceTo(c.to);
+                  } else if (p === "yesterday") {
+                    const y = addDays(todayIst, -1);
+                    const c = clampPresenceRange(y, y);
+                    setPresenceFrom(c.from);
+                    setPresenceTo(c.to);
+                  }
+                }}
+                onRangeApply={(f, t) => {
+                  const c = clampPresenceRange(f, t);
+                  setPresenceFrom(c.from);
+                  setPresenceTo(c.to);
+                  setPresencePreset("custom");
+                }}
+              />
+            </div>
+            <p className="text-[10px] text-muted-foreground">Up to 7 days · days without data are hidden</p>
             <ExotelPresenceTimeline days={presenceQ.data?.days ?? []} loading={presenceQ.isLoading} />
           </div>
 

@@ -12,6 +12,7 @@ import { ModuleTasksBoard, type DashboardModuleGroup } from "@/components/module
 import { LatestSupportUpdatesSection, type SupportUpdateItem } from "@/components/support-updates-feed";
 import { QaWorkflowSummaryCards } from "@/components/qa-workflow-summary-cards";
 import { DashboardHandbookLink } from "@/components/dashboard-handbook-link";
+import { DashboardAgentStatusControl } from "@/components/dashboard-agent-status";
 import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
 import type { DialOptions } from "@/components/call-analytics-make-call-dialog";
@@ -70,7 +71,10 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <DashboardHandbookLink />
+      <div className="flex flex-wrap items-center gap-3">
+        <DashboardHandbookLink />
+        <DashboardAgentStatusControl />
+      </div>
       {initialLoading ? <LoadingBlock label="Loading dashboard…" /> : null}
       {!initialLoading && !data ? (
         <ErrorBlock message="Dashboard data is unavailable. Refresh the page or try again in a moment." />

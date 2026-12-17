@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { FileArchive, Loader2, Upload } from "lucide-react";
+import { FileArchive, Loader2, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ApiError, api, apiFormDataImport } from "@/lib/api";
+import { ApiError, api, apiFormDataImport, requestImportJobCancel, type ImportUploadControl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { TrainingImportProgressPanel, type ImportProgressUi } from "@/components/training/training-import-progress";
 
@@ -138,8 +138,12 @@ export function TrainingImportPanel({
   const [banner, setBanner] = useState<
     | { kind: "success"; message: string; courseId?: string }
     | { kind: "error"; message: string; step?: string }
+    | { kind: "cancelled"; message: string }
     | null
   >(null);
+  const importControlRef = useRef<ImportUploadControl>({});
+  const abortRef = useRef<AbortController | null>(null);
+  const [importCancelled, setImportCancelled] = useState(false);
 
   const coursesQuery = useQuery({
     queryKey: ["training-manage", "courses", "import-picker"],
@@ -164,13 +168,25 @@ export function TrainingImportPanel({
 
   const courses = coursesQuery.data?.courses || [];
 
+  const resetImportRun = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    importControlRef.current = {};
+  }, []);
+
   const preview = useMutation({
     mutationFn: async () => {
       setBanner(null);
+      setImportCancelled(false);
       setFailedStep(undefined);
+      resetImportRun();
+      const ac = new AbortController();
+      abortRef.current = ac;
       setProgress({ uploadPercent: 0, job: null });
       const form = buildForm(files, formOpts);
       return apiFormDataImport<TrainingImportReport>(previewPath, form, {
+        signal: ac.signal,
+        importControlRef,
         onUploadProgress: (pct) => setProgress((p) => ({ ...p, uploadPercent: pct })),
         onJobUpdate: (job) => setProgress({ uploadPercent: 100, job }),
       });
@@ -182,6 +198,13 @@ export function TrainingImportPanel({
       if (r.errors.length) setBanner({ kind: "error", message: "Fix validation errors before importing.", step: "converting" });
     },
     onError: (e) => {
+      if (e instanceof ApiError && e.payload?.cancelled) {
+        setImportCancelled(true);
+        setFailedStep(undefined);
+        setProgress((p) => ({ ...p, job: { phase: "cancelled", message: "Import cancelled" }, cancelled: true }));
+        setBanner({ kind: "cancelled", message: "Import cancelled" });
+        return;
+      }
       const step = e instanceof ApiError ? String(e.payload?.failedStep || "") : undefined;
       setFailedStep(step || "converting");
       setBanner({ kind: "error", message: e instanceof Error ? e.message : "Preview failed", step });
@@ -191,10 +214,16 @@ export function TrainingImportPanel({
   const commit = useMutation({
     mutationFn: async () => {
       setBanner(null);
+      setImportCancelled(false);
       setFailedStep(undefined);
+      resetImportRun();
+      const ac = new AbortController();
+      abortRef.current = ac;
       setProgress({ uploadPercent: 0, job: null });
       const form = buildForm(files, formOpts);
       return apiFormDataImport<TrainingImportReport>(commitPath, form, {
+        signal: ac.signal,
+        importControlRef,
         onUploadProgress: (pct) => setProgress((p) => ({ ...p, uploadPercent: pct })),
         onJobUpdate: (job) => setProgress({ uploadPercent: 100, job }),
       });
@@ -217,11 +246,53 @@ export function TrainingImportPanel({
       }
     },
     onError: (e) => {
+      if (e instanceof ApiError && e.payload?.cancelled) {
+        setImportCancelled(true);
+        setFailedStep(undefined);
+        setProgress((p) => ({ ...p, job: { phase: "cancelled", message: "Import cancelled" }, cancelled: true }));
+        setBanner({ kind: "cancelled", message: "Import cancelled" });
+        return;
+      }
       const step = e instanceof ApiError ? String(e.payload?.failedStep || "saving") : "saving";
       setFailedStep(step);
       setBanner({ kind: "error", message: e instanceof Error ? e.message : "Import failed", step });
     },
   });
+
+  const cancelImport = useCallback(async () => {
+    importControlRef.current.abortUpload?.();
+    const jobId = importControlRef.current.jobId;
+    if (jobId) {
+      try {
+        await requestImportJobCancel(jobId);
+      } catch {
+        /* ignore */
+      }
+    }
+    abortRef.current?.abort();
+    preview.reset();
+    commit.reset();
+    setImportCancelled(true);
+    setFailedStep(undefined);
+    setProgress((p) => ({ ...p, job: { phase: "cancelled", message: "Import cancelled" }, cancelled: true }));
+    setBanner({ kind: "cancelled", message: "Import cancelled" });
+  }, [commit, preview]);
+
+  const removeFile = useCallback((index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+    setReport(null);
+    setBanner(null);
+    setFailedStep(undefined);
+    setProgress({ uploadPercent: 0, job: null });
+  }, []);
+
+  const clearAllFiles = useCallback(() => {
+    setFiles([]);
+    setReport(null);
+    setBanner(null);
+    setFailedStep(undefined);
+    setProgress({ uploadPercent: 0, job: null });
+  }, []);
 
   const onFiles = useCallback((list: FileList | null) => {
     if (!list?.length) return;
@@ -335,14 +406,36 @@ export function TrainingImportPanel({
       </div>
 
       {files.length > 0 ? (
-        <ul className="space-y-1 rounded-lg border bg-card p-3 text-sm">
-          {files.map((f) => (
-            <li key={`${f.name}-${f.size}`} className="flex items-center gap-2">
-              <FileArchive className="h-4 w-4 shrink-0 text-muted-foreground" />
-              {f.name}
-            </li>
-          ))}
-        </ul>
+        <div className="rounded-lg border bg-card p-3 text-sm">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">{files.length} file(s)</span>
+            <button
+              type="button"
+              className="text-xs text-primary hover:underline disabled:pointer-events-none disabled:opacity-50"
+              disabled={controlsDisabled}
+              onClick={clearAllFiles}
+            >
+              Clear all
+            </button>
+          </div>
+          <ul className="space-y-1">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${f.size}-${i}`} className="flex items-center gap-2">
+                <FileArchive className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${f.name}`}
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                  disabled={controlsDisabled}
+                  onClick={() => removeFile(i)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -375,6 +468,11 @@ export function TrainingImportPanel({
           {preview.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
           {preview.isPending ? "Previewing…" : "Preview"}
         </Button>
+        {preview.isPending ? (
+          <Button type="button" variant="outline" onClick={() => void cancelImport()}>
+            Cancel
+          </Button>
+        ) : null}
         <Button
           variant="default"
           className={cn(!canCommit && "opacity-50")}
@@ -384,6 +482,11 @@ export function TrainingImportPanel({
           {commit.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
           {commit.isPending ? "Importing…" : "Import"}
         </Button>
+        {commit.isPending ? (
+          <Button type="button" variant="outline" onClick={() => void cancelImport()}>
+            Cancel
+          </Button>
+        ) : null}
       </div>
 
       {targetConflict ? (
@@ -397,7 +500,7 @@ export function TrainingImportPanel({
       ) : null}
 
       {busy || progress.uploadPercent > 0 || progress.job ? (
-        <TrainingImportProgressPanel progress={progress} failedStep={failedStep} />
+        <TrainingImportProgressPanel progress={progress} failedStep={failedStep} cancelled={importCancelled} />
       ) : null}
 
       {banner?.kind === "success" ? (
@@ -414,6 +517,11 @@ export function TrainingImportPanel({
         <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-900">
           <p className="font-semibold">Import failed{banner.step ? ` at ${banner.step}` : ""}</p>
           <p className="mt-1">{banner.message}</p>
+        </div>
+      ) : null}
+      {banner?.kind === "cancelled" ? (
+        <div className="rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+          <p className="font-medium">{banner.message}</p>
         </div>
       ) : null}
 

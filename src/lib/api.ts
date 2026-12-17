@@ -134,14 +134,25 @@ async function sleep(ms: number) {
   await new Promise((r) => setTimeout(r, ms));
 }
 
+export async function requestImportJobCancel(jobId: string) {
+  await api(`/api/training/import/jobs/${jobId}/cancel`, { method: "POST" });
+}
+
 export async function pollImportJob<T>(
   jobId: string,
   onJobUpdate?: (job: ImportJobPollState) => void,
+  opts?: { signal?: AbortSignal },
 ): Promise<T> {
   for (;;) {
+    if (opts?.signal?.aborted) {
+      throw new ApiError(499, "Import cancelled", { cancelled: true });
+    }
     const job = await api<ImportJobPollState & { report?: T }>(`/api/training/import/jobs/${jobId}`);
     onJobUpdate?.(job);
     if (job.phase === "done" && job.report !== undefined) return job.report;
+    if (job.phase === "cancelled") {
+      throw new ApiError(499, "Import cancelled", { cancelled: true, failedStep: job.failedStep });
+    }
     if (job.phase === "error") {
       throw new ApiError(400, job.error || job.message || "Import failed", { failedStep: job.failedStep, report: job.report });
     }
@@ -149,16 +160,29 @@ export async function pollImportJob<T>(
   }
 }
 
+export type ImportUploadControl = {
+  abortUpload?: () => void;
+  jobId?: string;
+};
+
 export async function apiFormDataImport<T>(
   path: string,
   formData: FormData,
-  opts?: { onUploadProgress?: (pct: number) => void; onJobUpdate?: (job: ImportJobPollState) => void },
+  opts?: {
+    onUploadProgress?: (pct: number) => void;
+    onJobUpdate?: (job: ImportJobPollState) => void;
+    importControlRef?: { current: ImportUploadControl };
+    signal?: AbortSignal;
+  },
 ): Promise<T> {
   const urlObj = new URL(apiUrl(path));
   urlObj.searchParams.set("async", "1");
   const url = urlObj.toString();
   const result = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    if (opts?.importControlRef) {
+      opts.importControlRef.current.abortUpload = () => xhr.abort();
+    }
     xhr.open("POST", url);
     const headers = authHeaderRecord();
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
@@ -180,13 +204,20 @@ export async function apiFormDataImport<T>(
       }
       resolve({ status: xhr.status, body });
     };
+    xhr.onabort = () => reject(new ApiError(499, "Import cancelled", { cancelled: true }));
     xhr.onerror = () => reject(new ApiError(0, apiUnreachableMessage()));
+    if (opts?.signal?.aborted) {
+      xhr.abort();
+      return;
+    }
+    opts?.signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(formData);
   });
 
   if (result.status === 202 && result.body && typeof result.body === "object" && "jobId" in result.body) {
     const jobId = String((result.body as { jobId: string }).jobId);
-    return pollImportJob<T>(jobId, opts?.onJobUpdate);
+    if (opts?.importControlRef) opts.importControlRef.current.jobId = jobId;
+    return pollImportJob<T>(jobId, opts?.onJobUpdate, { signal: opts?.signal });
   }
   if (result.status >= 200 && result.status < 300) return result.body as T;
   const err = result.body as { error?: string };

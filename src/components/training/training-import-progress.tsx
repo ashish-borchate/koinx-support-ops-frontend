@@ -1,10 +1,11 @@
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ImportJobPollState } from "@/lib/api";
 
 export type ImportProgressUi = {
   uploadPercent: number;
   job?: Pick<ImportJobPollState, "phase" | "message" | "current" | "total"> | null;
+  cancelled?: boolean;
 };
 
 type StepId = "upload" | "unzip" | "screenshots" | "converting" | "saving" | "done";
@@ -22,7 +23,11 @@ function stepIndex(id: StepId) {
   return STEPS.findIndex((s) => s.id === id);
 }
 
-function phaseToActive(phase: string | undefined): StepId {
+function phaseToActive(phase: string | undefined, failedStep?: string): StepId {
+  if (phase === "error" && failedStep) {
+    return failedStepMap(failedStep);
+  }
+  if (phase === "cancelled") return "done";
   switch (phase) {
     case "queued":
     case "unzipping":
@@ -35,26 +40,47 @@ function phaseToActive(phase: string | undefined): StepId {
       return "saving";
     case "done":
       return "done";
-    case "error":
-      return "saving";
     default:
       return "unzip";
   }
 }
 
-export function TrainingImportProgressPanel({ progress, failedStep }: { progress: ImportProgressUi; failedStep?: string }) {
+export function TrainingImportProgressPanel({
+  progress,
+  failedStep,
+  cancelled,
+}: {
+  progress: ImportProgressUi;
+  failedStep?: string;
+  cancelled?: boolean;
+}) {
   const uploadDone = progress.uploadPercent >= 100;
-  const active = uploadDone ? phaseToActive(progress.job?.phase) : "upload";
+  const isError = Boolean(failedStep) && !cancelled;
+  const isCancelled = Boolean(cancelled || progress.cancelled || progress.job?.phase === "cancelled");
+  const active = uploadDone ? phaseToActive(progress.job?.phase, failedStep) : "upload";
   const activeIdx = stepIndex(active);
+  const failIdx = isError && failedStep ? stepIndex(failedStepMap(failedStep)) : -1;
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 text-sm">
       <p className="mb-3 font-medium text-foreground">Import progress</p>
       <ol className="space-y-2">
         {STEPS.map((step, i) => {
-          const done = i < activeIdx || (step.id === "upload" && uploadDone) || (step.id === "done" && progress.job?.phase === "done");
-          const isActive = step.id === active && !(step.id === "done" && progress.job?.phase === "done");
-          const errored = Boolean(failedStep) && step.id === (failedStep === "unknown" ? active : failedStepMap(failedStep!));
+          const errored = isError && step.id === failedStepMap(failedStep!);
+          const skipped = isError && failIdx >= 0 && i > failIdx && step.id !== "done";
+          const skippedCancelled = isCancelled && step.id === "done" && progress.job?.phase !== "done";
+          const done =
+            !errored &&
+            !skipped &&
+            !skippedCancelled &&
+            (i < activeIdx ||
+              (step.id === "upload" && uploadDone) ||
+              (step.id === "done" && progress.job?.phase === "done"));
+          const isActive =
+            !isError &&
+            !isCancelled &&
+            step.id === active &&
+            !(step.id === "done" && progress.job?.phase === "done");
           let detail = "";
           if (step.id === "upload" && (isActive || !uploadDone)) {
             detail = `${progress.uploadPercent}%`;
@@ -67,9 +93,17 @@ export function TrainingImportProgressPanel({ progress, failedStep }: { progress
           }
           return (
             <li key={step.id} className="flex items-center gap-2 text-[13px]">
-              <StepIcon done={done && !errored} active={isActive && !errored} error={errored} />
-              <span className={cn("min-w-0 flex-1", done && !errored && "text-muted-foreground")}>
+              <StepIcon done={done && !errored} active={isActive && !errored} error={errored} skipped={skipped || skippedCancelled} />
+              <span
+                className={cn(
+                  "min-w-0 flex-1",
+                  (done || skipped || skippedCancelled) && !errored && "text-muted-foreground",
+                )}
+              >
                 {step.label}
+                {skipped || skippedCancelled ? (
+                  <span className="ml-1 text-muted-foreground">· skipped</span>
+                ) : null}
                 {detail ? <span className="ml-1 text-muted-foreground">· {detail}</span> : null}
               </span>
             </li>
@@ -85,11 +119,22 @@ function failedStepMap(serverStep: string): StepId {
   if (serverStep === "screenshots") return "screenshots";
   if (serverStep === "converting") return "converting";
   if (serverStep === "saving") return "saving";
-  return "saving";
+  return "converting";
 }
 
-function StepIcon({ done, active, error }: { done: boolean; active: boolean; error: boolean }) {
+function StepIcon({
+  done,
+  active,
+  error,
+  skipped,
+}: {
+  done: boolean;
+  active: boolean;
+  error: boolean;
+  skipped?: boolean;
+}) {
   if (error) return <span className="flex size-5 items-center justify-center rounded-full bg-rose-500 text-xs text-white">!</span>;
+  if (skipped) return <Minus className="size-5 shrink-0 text-muted-foreground/60" />;
   if (done) return <Check className="size-5 shrink-0 text-emerald-600" />;
   if (active) return <Loader2 className="size-5 shrink-0 animate-spin text-primary" />;
   return <span className="size-5 shrink-0 rounded-full border border-muted-foreground/30" />;

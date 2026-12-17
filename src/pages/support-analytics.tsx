@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hubUnderlineNavClass, hubUnderlineTabClass } from "@/components/design/hub-tab-styles";
 import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
@@ -22,7 +22,6 @@ import {
   type PresenceHealth,
 } from "@/components/support-analytics/scheduler-status-panel";
 import { SupportAnalyticsCsatPanel } from "@/components/support-analytics/support-analytics-csat-panel";
-import { SupportAnalyticsAgentActivityPanel } from "@/components/support-analytics/support-analytics-agent-activity-panel";
 import { SupportAnalyticsHistoricalDataAdmin } from "@/components/support-analytics/support-analytics-historical-data-admin";
 import type { LiveMetricDefinition } from "@/components/support-analytics/live-metric-info";
 import { LiveBacklogHeroTiles } from "@/components/support-analytics/live-backlog-hero-tiles";
@@ -155,11 +154,13 @@ export function SupportAnalyticsPage() {
   const [explorerRequest, setExplorerRequest] = useState<SupportAnalyticsTicketExplorerRequest | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabFromUrl = searchParams.get("tab");
-  const mainTab: "live" | "workload" | "activity" | "csat" =
-    tabFromUrl === "workload" || tabFromUrl === "activity" || tabFromUrl === "csat" || tabFromUrl === "live"
-      ? tabFromUrl
-      : "live";
-  const setMainTab = (v: "live" | "workload" | "activity" | "csat") => {
+  if (tabFromUrl === "activity") {
+    return <Navigate to="/live-ops/agent-day" replace />;
+  }
+
+  const mainTab: "live" | "workload" | "csat" =
+    tabFromUrl === "workload" || tabFromUrl === "csat" || tabFromUrl === "live" ? tabFromUrl : "live";
+  const setMainTab = (v: "live" | "workload" | "csat") => {
     const next = new URLSearchParams(searchParams);
     if (v === "live") next.delete("tab");
     else next.set("tab", v);
@@ -323,7 +324,7 @@ export function SupportAnalyticsPage() {
 
       <Tabs
         value={mainTab}
-        onValueChange={(v) => setMainTab(v as "live" | "workload" | "activity" | "csat")}
+        onValueChange={(v) => setMainTab(v as "live" | "workload" | "csat")}
         className="gap-4"
       >
         <nav className={hubUnderlineNavClass} aria-label="Analytics mode">
@@ -331,7 +332,6 @@ export function SupportAnalyticsPage() {
             [
               { id: "live" as const, label: "Live Sync" },
               { id: "workload" as const, label: "Agent Workload" },
-              { id: "activity" as const, label: "Agent activity" },
               { id: "csat" as const, label: "CSAT" },
             ] as const
           ).map((mode) => (
@@ -354,9 +354,6 @@ export function SupportAnalyticsPage() {
           ) : null}
           <SupportAnalyticsLiveAgentWorkload onExplore={setExplorerRequest} showSectionTitle={false} />
           <SupportAnalyticsTicketExplorerModal request={explorerRequest} onClose={() => setExplorerRequest(null)} />
-        </TabsContent>
-        <TabsContent value="activity" className="mt-4">
-          <SupportAnalyticsAgentActivityPanel />
         </TabsContent>
         <TabsContent value="csat" className="mt-4">
           <SupportAnalyticsCsatPanel />

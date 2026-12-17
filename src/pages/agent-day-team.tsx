@@ -2,16 +2,9 @@ import { useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
-import {
-  accountedPctBarClass,
-  formatAgentDayClockIst,
-  formatDurationMinutes,
-  formatDurationSeconds,
-  formatPresenceDuration,
-  formatAhtLabel,
-  formatEstTicketLabel,
-} from "@/lib/format-agent-day";
+import { formatAgentDayClockIst, formatDurationSeconds, formatEstTicketLabel } from "@/lib/format-agent-day";
 import { AGENT_DAY_TEAM_PATH } from "@/lib/agent-day-paths";
 import { AgentDayAgentSheet } from "@/components/agent-day/agent-day-agent-sheet";
 import {
@@ -19,82 +12,87 @@ import {
   presetToRange,
   type AgentDayDatePreset,
 } from "@/components/agent-day/agent-day-period-toolbar";
+import { agentDayStatusDotClass, formatAgentDayTableNum } from "@/lib/agent-day-live-status";
 import { cn } from "@/lib/utils";
+import type { AgentActivityDrawerAgent, AgentActivityDrawerTeam } from "@/components/support-analytics/agent-activity-drill-drawer";
 
 type TeamRow = {
   hubAgentId: string;
   agentName: string;
+  freshdeskAgentId?: number | null;
   tiles: {
-    loggedInMinutes: number;
-    availableMinutes: number;
-    awayMinutes?: number;
-    ticketTimeSeconds: number;
-    ahtSeconds?: number;
     estimateSeconds?: number;
     callTimeSeconds: number;
-    accountedPct: number | null;
-    idleGapCount: number;
-    idleGapMinutes: number;
-    hasPresenceData?: boolean;
   };
-  flags: string[];
+  ticketsTouched: number;
   replies: number;
   notes: number;
   assigns: number;
   resolves: number;
-  ticketsTouched: number;
   openNow: number | null;
-  missedCalls: number;
+  inboundCalls?: number;
+  outboundCalls?: number;
   lastActiveAt: string | null;
 };
 
-type TeamPayload = {
-  rows: TeamRow[];
-  trends: Record<string, number[]>;
-  teamMedianAccountedPct: number;
-  dateFrom?: string;
-  dateTo?: string;
-  dateIst: string;
+type ActivityAgent = {
+  agentFreshdeskId: number;
+  agentName: string;
+  uniqueTicketsTouched: number;
+  publicReplies: number;
+  privateNotes: number;
+  assignedToday: number;
+  resolvedToday: number;
+  openNow: number;
+  presenceStatusLabel?: string | null;
+  lastActivityMinutesAgo: number | null;
+  repliesPerHourOnline: number | null;
 };
 
-function Sparkline({ values }: { values: number[] }) {
-  if (!values.length) return <span className="text-muted-foreground">—</span>;
-  const max = Math.max(...values, 1);
-  const w = 56;
-  const h = 18;
-  const pts = values
-    .map((v, i) => {
-      const x = (i / Math.max(values.length - 1, 1)) * w;
-      const y = h - (v / max) * h;
-      return `${x},${y}`;
-    })
-    .join(" ");
-  return (
-    <svg width={w} height={h} className="text-primary" aria-hidden>
-      <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={pts} />
-    </svg>
-  );
-}
+type ActivityPayload = {
+  availableGroups: string[];
+  teamAverages: {
+    uniqueTicketsTouched: number;
+    publicReplies: number;
+    privateNotes: number;
+    assignedToday: number;
+    resolvedToday: number;
+    repliesPerHourOnline: number | null;
+  };
+  agents: ActivityAgent[];
+};
 
-const COL_TOOLTIPS: Record<string, string> = {
-  agent: "Support agent on today's roster.",
-  loggedIn: "Minutes with any Freshdesk presence (login to logout).",
-  available: "Minutes in Available / Online status.",
-  away: "Minutes in Away, Break, or Lunch.",
-  ticketTime: "Freshdesk timers when present; otherwise estimated from ticket work.",
-  callTime: "Talk time plus 2m wrap per Exotel call.",
-  accounted: "Ticket time + call time ÷ available time.",
-  tickets: "Distinct tickets touched (replies, notes, or ticket events).",
+type MergedRow = {
+  hubAgentId: string;
+  agentName: string;
+  freshdeskAgentId: number | null;
+  presenceStatusLabel?: string | null;
+  tickets: number;
+  replies: number;
+  notes: number;
+  assigned: number;
+  resolved: number;
+  open: number | null;
+  estimateSeconds: number;
+  inboundCalls: number;
+  outboundCalls: number;
+  callTimeSeconds: number;
+  lastActiveAt: string | null;
+  activityAgent?: ActivityAgent;
+};
+
+const COL_TIPS: Record<string, string> = {
+  agent: "Support agent · dot = live Freshdesk / shift status when Today is selected.",
+  tickets: "Distinct tickets touched (replies, notes, or ticket events) in the range.",
   replies: "Public replies on tickets.",
   notes: "Private notes on tickets.",
   assigned: "Assign or reassign events.",
   resolved: "Tickets marked resolved.",
   open: "Open tickets currently assigned (when synced).",
-  idle: "Idle gaps longer than the threshold while Available.",
-  missed: "Inbound calls not connected.",
-  flags: "Attention flags for this period.",
-  lastActive: "Last ticket or call activity timestamp (IST).",
-  trend: "Accounted % over the last 7 days ending on the selected range.",
+  ticketTime: "Estimated ticket work: replies × 4m + notes × 2m + resolves × 3m.",
+  calls: "Inbound / outbound Exotel calls connected in the range.",
+  callTime: "Talk time plus 2m wrap per call.",
+  lastActive: "Last ticket or call activity (IST).",
 };
 
 function Th({
@@ -104,6 +102,7 @@ function Th({
   active,
   dir,
   onClick,
+  className,
 }: {
   label: string;
   tip: string;
@@ -111,10 +110,15 @@ function Th({
   active?: boolean;
   dir?: "asc" | "desc";
   onClick?: () => void;
+  className?: string;
 }) {
   return (
     <th
-      className={cn("p-2 font-medium", sortable && "cursor-pointer select-none hover:text-foreground")}
+      className={cn(
+        "whitespace-nowrap p-2 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground",
+        sortable && "cursor-pointer select-none hover:text-foreground",
+        className,
+      )}
       title={tip}
       onClick={onClick}
     >
@@ -151,43 +155,65 @@ export function AgentDayTeamPage() {
     return <p className="p-6 text-sm text-muted-foreground">You do not have access to Agent Day.</p>;
   }
 
-  const groupsQ = useQuery({
-    queryKey: ["agent-day-groups"],
-    queryFn: () =>
-      api<{ agents: { agentName: string }[]; availableGroups?: string[] }>(
-        `/api/support-analytics/agent-activity?dateFrom=${range.dateFrom}&dateTo=${range.dateTo}`,
-      ).catch(() => ({ agents: [], availableGroups: [] as string[] })),
-    staleTime: 60_000,
+  const activityQ = useQuery({
+    queryKey: ["support-analytics", "agent-activity", range.dateFrom, range.dateTo, groupFilter],
+    queryFn: () => {
+      const p = new URLSearchParams({ dateFrom: range.dateFrom, dateTo: range.dateTo });
+      if (groupFilter) p.set("group", groupFilter);
+      return api<ActivityPayload>(`/api/support-analytics/agent-activity?${p.toString()}`);
+    },
+    staleTime: STALE.operational,
   });
 
   const teamQ = useQuery({
     queryKey: ["agent-day-team", range.dateFrom, range.dateTo],
     queryFn: () =>
-      api<TeamPayload>(
+      api<{ rows: TeamRow[] }>(
         `/api/agent-day/team?dateFrom=${encodeURIComponent(range.dateFrom)}&dateTo=${encodeURIComponent(range.dateTo)}`,
       ),
   });
 
   const rows = useMemo(() => {
-    let list = [...(teamQ.data?.rows ?? [])];
-    if (groupFilter) {
-      // Group filter applies to workload view in SA; roster is unchanged — keep all agents for v2.
-      void groupFilter;
-    }
-    list.sort((a, b) => {
-      const pick = (r: TeamRow): number | string => {
+    const actByFd = new Map((activityQ.data?.agents ?? []).map((a) => [a.agentFreshdeskId, a]));
+    const fdInGroup = groupFilter ? new Set((activityQ.data?.agents ?? []).map((a) => a.agentFreshdeskId)) : null;
+    const merged: MergedRow[] = (teamQ.data?.rows ?? []).map((t) => {
+      const act = t.freshdeskAgentId ? actByFd.get(t.freshdeskAgentId) : undefined;
+      return {
+        hubAgentId: t.hubAgentId,
+        agentName: t.agentName,
+        freshdeskAgentId: t.freshdeskAgentId ?? null,
+        presenceStatusLabel: act?.presenceStatusLabel ?? undefined,
+        tickets: act?.uniqueTicketsTouched ?? t.ticketsTouched,
+        replies: act?.publicReplies ?? t.replies,
+        notes: act?.privateNotes ?? t.notes,
+        assigned: act?.assignedToday ?? t.assigns,
+        resolved: act?.resolvedToday ?? t.resolves,
+        open: act?.openNow ?? t.openNow,
+        estimateSeconds: t.tiles.estimateSeconds ?? 0,
+        inboundCalls: t.inboundCalls ?? 0,
+        outboundCalls: t.outboundCalls ?? 0,
+        callTimeSeconds: t.tiles.callTimeSeconds,
+        lastActiveAt: t.lastActiveAt,
+        activityAgent: act,
+      };
+    });
+    const filtered =
+      fdInGroup ?
+        merged.filter((r) => r.freshdeskAgentId != null && fdInGroup.has(r.freshdeskAgentId))
+      : merged;
+    filtered.sort((a, b) => {
+      const pick = (r: MergedRow): number | string => {
         if (sortKey === "agentName") return r.agentName;
-        if (sortKey === "accountedPct") return r.tiles.accountedPct ?? -1;
-        if (sortKey === "loggedInMinutes") return r.tiles.loggedInMinutes;
-        if (sortKey === "availableMinutes") return r.tiles.availableMinutes;
-        if (sortKey === "awayMinutes") return r.tiles.awayMinutes ?? 0;
-        if (sortKey === "ticketTimeSeconds") return r.tiles.ticketTimeSeconds;
-        if (sortKey === "callTimeSeconds") return r.tiles.callTimeSeconds;
-        if (sortKey === "ticketsTouched") return r.ticketsTouched;
+        if (sortKey === "tickets") return r.tickets;
         if (sortKey === "replies") return r.replies;
         if (sortKey === "notes") return r.notes;
-        if (sortKey === "assigns") return r.assigns;
-        if (sortKey === "resolves") return r.resolves;
+        if (sortKey === "assigned") return r.assigned;
+        if (sortKey === "resolved") return r.resolved;
+        if (sortKey === "open") return r.open ?? -1;
+        if (sortKey === "estimateSeconds") return r.estimateSeconds;
+        if (sortKey === "callTimeSeconds") return r.callTimeSeconds;
+        if (sortKey === "calls") return r.inboundCalls + r.outboundCalls;
+        if (sortKey === "lastActive") return r.lastActiveAt ?? "";
         return 0;
       };
       const av = pick(a);
@@ -196,24 +222,29 @@ export function AgentDayTeamPage() {
       if (av > bv) return sortDir === "asc" ? 1 : -1;
       return 0;
     });
-    return list;
-  }, [teamQ.data?.rows, sortKey, sortDir, groupFilter]);
+    return filtered;
+  }, [teamQ.data?.rows, activityQ.data?.agents, groupFilter, sortKey, sortDir]);
 
-  const totals = useMemo(() => {
-    const list = teamQ.data?.rows ?? [];
-    return {
-      loggedIn: list.reduce((s, r) => s + (r.tiles.hasPresenceData ? r.tiles.loggedInMinutes : 0), 0),
-      available: list.reduce((s, r) => s + r.tiles.availableMinutes, 0),
-      ticket: list.reduce((s, r) => s + r.tiles.ticketTimeSeconds, 0),
-      call: list.reduce((s, r) => s + r.tiles.callTimeSeconds, 0),
-      idle: list.reduce((s, r) => s + r.tiles.idleGapMinutes, 0),
-      missed: list.reduce((s, r) => s + r.missedCalls, 0),
-      accounted:
-        list.length ?
-          list.reduce((s, r) => s + (r.tiles.accountedPct ?? 0), 0) / list.filter((r) => r.tiles.accountedPct != null).length
-        : 0,
-    };
-  }, [teamQ.data?.rows]);
+  const panelRow = rows.find((r) => r.hubAgentId === panelAgentId);
+
+  const teamAverages: AgentActivityDrawerTeam | undefined = activityQ.data?.teamAverages;
+
+  const panelActivityAgent: AgentActivityDrawerAgent | undefined =
+    panelRow?.activityAgent ?
+      {
+        agentFreshdeskId: panelRow.activityAgent.agentFreshdeskId,
+        agentName: panelRow.activityAgent.agentName,
+        presenceStatusLabel: panelRow.activityAgent.presenceStatusLabel,
+        uniqueTicketsTouched: panelRow.activityAgent.uniqueTicketsTouched,
+        publicReplies: panelRow.activityAgent.publicReplies,
+        privateNotes: panelRow.activityAgent.privateNotes,
+        assignedToday: panelRow.activityAgent.assignedToday,
+        resolvedToday: panelRow.activityAgent.resolvedToday,
+        openNow: panelRow.activityAgent.openNow,
+        repliesPerHourOnline: panelRow.activityAgent.repliesPerHourOnline,
+        lastActivityMinutesAgo: panelRow.activityAgent.lastActivityMinutesAgo,
+      }
+    : undefined;
 
   const toggleSort = (key: string) => {
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -226,7 +257,7 @@ export function AgentDayTeamPage() {
   const detailDate = range.dateTo;
 
   return (
-    <div className="mx-auto max-w-[1680px] space-y-5 p-6 print:p-4" data-testid="agent-day-team-page">
+    <div className="mx-auto max-w-[1680px] space-y-4 p-6" data-testid="agent-day-team-page">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Agent Day</h1>
         <p className="text-sm text-muted-foreground">
@@ -243,162 +274,78 @@ export function AgentDayTeamPage() {
         onCustomTo={setCustomTo}
         groupFilter={groupFilter}
         onGroupFilter={setGroupFilter}
-        availableGroups={groupsQ.data?.availableGroups ?? []}
+        availableGroups={activityQ.data?.availableGroups ?? []}
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        {(
-          [
-            ["Team logged in", formatDurationMinutes(totals.loggedIn)],
-            ["Available", formatDurationMinutes(totals.available)],
-            ["Ticket time", formatDurationSeconds(totals.ticket)],
-            ["Call time", formatDurationSeconds(totals.call)],
-            ["Avg accounted %", Number.isFinite(totals.accounted) ? `${Math.round(totals.accounted)}%` : "—"],
-            ["Idle time", formatDurationMinutes(totals.idle)],
-          ] as const
-        ).map(([label, val]) => (
-          <div key={label} className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums">{val}</p>
-          </div>
-        ))}
-        <div className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Missed calls</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums">{totals.missed}</p>
-        </div>
-      </div>
-
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[1400px] text-sm">
-          <thead className="bg-muted/40 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+        <table className="w-full min-w-[1100px] text-sm">
+          <thead className="border-b bg-muted/40">
             <tr>
-              <th colSpan={1} className="p-2" />
-              <th colSpan={3} className="border-l p-2 text-center font-semibold normal-case text-foreground">
-                Time
-              </th>
-              <th colSpan={4} className="border-l p-2 text-center font-semibold normal-case text-foreground">
-                Work
-              </th>
-              <th colSpan={6} className="border-l p-2 text-center font-semibold normal-case text-foreground">
-                Output
-              </th>
-              <th colSpan={4} className="border-l p-2" />
-            </tr>
-            <tr className="border-t">
-              <Th label="Agent" tip={COL_TOOLTIPS.agent} sortable active={sortKey === "agentName"} dir={sortDir} onClick={() => toggleSort("agentName")} />
-              <Th label="Logged in" tip={COL_TOOLTIPS.loggedIn} sortable onClick={() => toggleSort("loggedInMinutes")} />
-              <Th label="Available" tip={COL_TOOLTIPS.available} sortable onClick={() => toggleSort("availableMinutes")} />
-              <Th label="Away" tip={COL_TOOLTIPS.away} sortable onClick={() => toggleSort("awayMinutes")} />
-              <Th label="AHT" tip="Time on ticket screen (Freshdesk stopwatch; pauses on tab switch)." sortable onClick={() => toggleSort("ticketTimeSeconds")} />
-              <Th label="Est. work" tip="Replies × 4m + notes × 2m + resolves × 3m (editable in settings)." />
-              <Th label="Call time" tip={COL_TOOLTIPS.callTime} sortable onClick={() => toggleSort("callTimeSeconds")} />
-              <Th label="Accounted %" tip={COL_TOOLTIPS.accounted} sortable active={sortKey === "accountedPct"} dir={sortDir} onClick={() => toggleSort("accountedPct")} />
-              <Th label="Tickets" tip={COL_TOOLTIPS.tickets} sortable onClick={() => toggleSort("ticketsTouched")} />
-              <Th label="Replies" tip={COL_TOOLTIPS.replies} sortable onClick={() => toggleSort("replies")} />
-              <Th label="Notes" tip={COL_TOOLTIPS.notes} sortable onClick={() => toggleSort("notes")} />
-              <Th label="Assigned" tip={COL_TOOLTIPS.assigned} sortable onClick={() => toggleSort("assigns")} />
-              <Th label="Resolved" tip={COL_TOOLTIPS.resolved} sortable onClick={() => toggleSort("resolves")} />
-              <Th label="Open" tip={COL_TOOLTIPS.open} />
-              <Th label="Idle gaps" tip={COL_TOOLTIPS.idle} />
-              <Th label="Missed" tip={COL_TOOLTIPS.missed} />
-              <Th label="Flags" tip={COL_TOOLTIPS.flags} />
-              <Th label="Last active" tip={COL_TOOLTIPS.lastActive} />
-              <Th label="7-day trend" tip={COL_TOOLTIPS.trend} />
+              <Th label="Agent" tip={COL_TIPS.agent} sortable active={sortKey === "agentName"} dir={sortDir} onClick={() => toggleSort("agentName")} />
+              <Th label="Tickets" tip={COL_TIPS.tickets} sortable onClick={() => toggleSort("tickets")} className="text-right" />
+              <Th label="Replies" tip={COL_TIPS.replies} sortable onClick={() => toggleSort("replies")} className="text-right" />
+              <Th label="Notes" tip={COL_TIPS.notes} sortable onClick={() => toggleSort("notes")} className="text-right" />
+              <Th label="Assigned" tip={COL_TIPS.assigned} sortable onClick={() => toggleSort("assigned")} className="text-right" />
+              <Th label="Resolved" tip={COL_TIPS.resolved} sortable onClick={() => toggleSort("resolved")} className="text-right" />
+              <Th label="Open" tip={COL_TIPS.open} sortable onClick={() => toggleSort("open")} className="text-right" />
+              <Th label="Ticket time (est.)" tip={COL_TIPS.ticketTime} sortable onClick={() => toggleSort("estimateSeconds")} className="text-right" />
+              <Th label="Calls (in / out)" tip={COL_TIPS.calls} sortable onClick={() => toggleSort("calls")} className="text-right" />
+              <Th label="Call time" tip={COL_TIPS.callTime} sortable onClick={() => toggleSort("callTimeSeconds")} className="text-right" />
+              <Th label="Last active" tip={COL_TIPS.lastActive} sortable onClick={() => toggleSort("lastActive")} className="text-right" />
             </tr>
           </thead>
           <tbody>
-            {teamQ.isLoading ? (
+            {teamQ.isLoading || activityQ.isLoading ?
               <tr>
-                <td colSpan={19} className="p-6 text-muted-foreground">
+                <td colSpan={11} className="p-8 text-muted-foreground">
                   Loading…
                 </td>
               </tr>
-            ) : (
-              rows.map((row) => {
-                const hasWork =
-                  row.replies > 0 || row.notes > 0 || row.resolves > 0 || row.tiles.callTimeSeconds > 0;
-                return (
-                  <tr
-                    key={row.hubAgentId}
-                    className="cursor-pointer border-t hover:bg-muted/30"
-                    onClick={() => {
-                      const q = new URLSearchParams(searchParams);
-                      q.set("agent", row.hubAgentId);
-                      q.set("date", detailDate);
-                      setSearchParams(q);
-                    }}
-                  >
-                    <td className="p-2 font-medium">{row.agentName}</td>
-                    <td
-                      className="p-2 tabular-nums"
-                      title={!row.tiles.hasPresenceData ? "No Freshdesk presence for this period" : undefined}
-                    >
-                      {formatPresenceDuration(row.tiles.loggedInMinutes, row.tiles.hasPresenceData)}
-                    </td>
-                    <td className="p-2 tabular-nums">
-                      {formatPresenceDuration(row.tiles.availableMinutes, row.tiles.hasPresenceData)}
-                    </td>
-                    <td className="p-2 tabular-nums">
-                      {formatPresenceDuration(row.tiles.awayMinutes ?? 0, row.tiles.hasPresenceData)}
-                    </td>
-                    <td className="p-2 tabular-nums" title="Time on ticket screen (AHT)">
-                      {formatAhtLabel(row.tiles.ahtSeconds ?? 0)}
-                    </td>
-                    <td className="p-2 tabular-nums" title="Est. ticket work from replies, notes, resolves">
-                      {row.tiles.estimateSeconds
-                        ? formatEstTicketLabel(row.tiles.estimateSeconds)
-                        : hasWork
-                          ? "~0s est."
-                          : "—"}
-                    </td>
-                    <td className="p-2 tabular-nums">{formatDurationSeconds(row.tiles.callTimeSeconds)}</td>
-                    <td className="p-2">
-                      <div className="flex min-w-[88px] items-center gap-2">
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={cn("h-full rounded-full", accountedPctBarClass(row.tiles.accountedPct))}
-                            style={{ width: `${Math.min(100, row.tiles.accountedPct ?? 0)}%` }}
-                          />
-                        </div>
-                        <span className="w-10 text-right text-xs tabular-nums">
-                          {row.tiles.accountedPct != null ? `${row.tiles.accountedPct}%` : "—"}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="p-2 tabular-nums text-right">{row.ticketsTouched || "—"}</td>
-                    <td className="p-2 tabular-nums text-right">{row.replies || "—"}</td>
-                    <td className="p-2 tabular-nums text-right">{row.notes || "—"}</td>
-                    <td className="p-2 tabular-nums text-right">{row.assigns || "—"}</td>
-                    <td className="p-2 tabular-nums text-right">{row.resolves || "—"}</td>
-                    <td className="p-2 tabular-nums text-right">{row.openNow ?? "—"}</td>
-                    <td className="p-2 tabular-nums">
-                      {row.tiles.idleGapCount ? `${row.tiles.idleGapCount} · ${row.tiles.idleGapMinutes}m` : "—"}
-                    </td>
-                    <td className="p-2 tabular-nums">{row.missedCalls || "—"}</td>
-                    <td className="p-2">
-                      <div className="flex max-w-[200px] flex-wrap gap-1">
-                        {row.flags.length ?
-                          row.flags.map((f) => (
-                            <span
-                              key={f}
-                              className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-100"
-                            >
-                              {f}
-                            </span>
-                          ))
-                        : "—"}
-                      </div>
-                    </td>
-                    <td className="p-2 tabular-nums whitespace-nowrap">
-                      {row.lastActiveAt ? formatAgentDayClockIst(row.lastActiveAt) : "—"}
-                    </td>
-                    <td className="p-2">
-                      <Sparkline values={teamQ.data?.trends[row.hubAgentId] ?? []} />
-                    </td>
-                  </tr>
-                );
-              })
-            )}
+            : rows.map((row) => (
+                <tr
+                  key={row.hubAgentId}
+                  className="cursor-pointer border-t hover:bg-muted/30"
+                  onClick={() => {
+                    const q = new URLSearchParams(searchParams);
+                    q.set("agent", row.hubAgentId);
+                    q.set("date", detailDate);
+                    setSearchParams(q);
+                  }}
+                >
+                  <td className="max-w-[200px] p-2">
+                    <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap">
+                      <span
+                        className={cn("size-2 shrink-0 rounded-full", agentDayStatusDotClass(row.presenceStatusLabel))}
+                        title={row.presenceStatusLabel || "Status unknown"}
+                      />
+                      <span className="truncate font-medium">{row.agentName}</span>
+                    </span>
+                  </td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.tickets)}</td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.replies)}</td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.notes)}</td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.assigned)}</td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.resolved)}</td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
+                    {row.open == null ? "—" : formatAgentDayTableNum(row.open)}
+                  </td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
+                    {row.estimateSeconds > 0 ? formatEstTicketLabel(row.estimateSeconds) : row.replies + row.notes + row.resolved > 0 ? "~0s est." : "—"}
+                  </td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
+                    {row.inboundCalls === 0 && row.outboundCalls === 0 ?
+                      "—"
+                    : `${row.inboundCalls} / ${row.outboundCalls}`}
+                  </td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
+                    {row.callTimeSeconds > 0 ? formatDurationSeconds(row.callTimeSeconds) : "—"}
+                  </td>
+                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
+                    {row.lastActiveAt ? formatAgentDayClockIst(row.lastActiveAt) : "—"}
+                  </td>
+                </tr>
+              ))
+            }
           </tbody>
         </table>
       </div>
@@ -407,6 +354,9 @@ export function AgentDayTeamPage() {
         agentId={panelAgentId}
         dateIst={panelDate}
         open={Boolean(panelAgentId)}
+        activityAgent={panelActivityAgent}
+        teamAverages={teamAverages}
+        presenceStatusLabel={panelRow?.presenceStatusLabel}
         onOpenChange={(open) => {
           if (!open) {
             const q = new URLSearchParams(searchParams);

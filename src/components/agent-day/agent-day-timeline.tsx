@@ -41,11 +41,13 @@ type Props = {
   shiftStart: string | null;
   shiftEnd: string | null;
   presenceTimeline: PresenceTimelineSegment[];
-  ticketTimers: TicketTimer[];
+  ticketTimers?: TicketTimer[];
   callBlocks: CallBlock[];
   idleGaps: IdleGap[];
   eventMarks: EventMark[];
   estimateWorkBlocks?: Array<{ start: string; seconds: number; ticketFreshdeskId?: number }>;
+  /** Pin timeline to 9am–9pm IST (Agent Day drawer). */
+  fixedIstDayWindow?: boolean;
 };
 
 function ms(iso: string) {
@@ -62,9 +64,15 @@ function statusLaneClass(seg: PresenceTimelineSegment): string {
   return "bg-slate-400/75";
 }
 
-function shiftWindowMs(dateIst: string, shiftStart: string | null, shiftEnd: string | null) {
+function shiftWindowMs(
+  dateIst: string,
+  shiftStart: string | null,
+  shiftEnd: string | null,
+  fixedIstDayWindow?: boolean,
+) {
   const dayStart = new Date(`${dateIst}T09:00:00+05:30`).getTime();
   const dayEnd = new Date(`${dateIst}T21:00:00+05:30`).getTime();
+  if (fixedIstDayWindow) return { min: dayStart, max: dayEnd };
   const st = shiftStart ? ms(shiftStart) : dayStart;
   const en = shiftEnd ? ms(shiftEnd) : dayEnd;
   const min = st ?? dayStart;
@@ -78,18 +86,19 @@ export function AgentDayTimeline({
   shiftStart,
   shiftEnd,
   presenceTimeline,
-  ticketTimers,
+  ticketTimers: _ticketTimers = [],
   callBlocks,
   idleGaps,
   eventMarks,
-  estimateWorkBlocks = [],
+  estimateWorkBlocks: _estimateWorkBlocks = [],
+  fixedIstDayWindow = false,
 }: Props) {
   const [hoverTip, setHoverTip] = useState<string | null>(null);
 
   const timeWindow = useMemo(() => {
-    const base = shiftWindowMs(dateIst, shiftStart, shiftEnd);
+    const base = shiftWindowMs(dateIst, shiftStart, shiftEnd, fixedIstDayWindow);
     return { ...base, span: base.max - base.min };
-  }, [dateIst, shiftStart, shiftEnd]);
+  }, [dateIst, shiftStart, shiftEnd, fixedIstDayWindow]);
 
   const hourTicks = useMemo(() => {
     const ticks: number[] = [];
@@ -125,7 +134,7 @@ export function AgentDayTimeline({
       Math.max(0, Math.min(100, ((Date.now() - timeWindow.min) / timeWindow.span) * 100))
     : null;
 
-  const clip = "overflow-hidden rounded-lg border bg-muted/20";
+  const clip = "relative overflow-hidden rounded-lg border bg-muted/20";
 
   return (
     <div className="space-y-3" data-testid="agent-day-timeline">
@@ -153,67 +162,24 @@ export function AgentDayTimeline({
           ))}
         </TimelineLane>
 
-        <LaneLabel>Work</LaneLabel>
-        <TimelineLane className="h-12">
-          {ticketTimers.map((t, i) => (
-            <Bar
-              key={`tt-${i}`}
-              left={leftPct(t.start)}
-              width={widthPct(t.start, t.end, t.seconds)}
-              className="cursor-pointer bg-violet-600/90 hover:bg-violet-600"
-              title={`${formatAgentDayClockIst(t.start)} · Ticket timer #${t.ticketDisplayId ?? ""} ${t.subject ?? ""} · ${formatDurationSeconds(t.seconds)}`}
-              onHover={setHoverTip}
-              href={
-                t.ticketFreshdeskId ?
-                  `https://koinx.freshdesk.com/a/tickets/${t.ticketFreshdeskId}`
-                : undefined
-              }
-            />
-          ))}
-          {estimateWorkBlocks.map((b, i) => (
-            <Bar
-              key={`est-${i}`}
-              left={leftPct(b.start)}
-              width={widthPct(b.start, null, b.seconds)}
-              className="cursor-default bg-violet-600/35 [background-image:repeating-linear-gradient(-45deg,transparent,transparent_4px,rgb(139_92_246/0.35)_4px,rgb(139_92_246/0.35)_8px)]"
-              title={`Est. ticket work · ${formatAgentDayClockIst(b.start)} · ${formatDurationSeconds(b.seconds)}`}
-              onHover={setHoverTip}
-            />
-          ))}
-          {callBlocks.map((c) => (
-            <Bar
-              key={c.id}
-              left={leftPct(c.startAt)}
-              width={widthPct(c.startAt, null, c.totalSeconds)}
-              className={cn(
-                "top-auto bottom-1 h-4",
-                c.direction === "inbound" ? "bg-blue-600/90" : "bg-orange-500/90",
-                c.outcome !== "connected" && "opacity-60",
-              )}
-              title={`${formatAgentDayClockRangeIst(c.startAt, new Date((ms(c.startAt) ?? 0) + c.totalSeconds * 1000).toISOString())} · ${c.direction} call ${formatDurationSeconds(c.talkSeconds)}`}
-              onHover={setHoverTip}
-            />
-          ))}
-          {idleGaps.map((g, i) => (
-            <Bar
-              key={`ig-${i}`}
-              left={leftPct(g.start)}
-              width={widthPct(g.start, g.end, g.minutes * 60)}
-              className="bg-red-500/30 ring-1 ring-red-500/40"
-              title={`${formatAgentDayClockRangeIst(g.start, g.end)} · Idle ${g.minutes}m (Available)`}
-              onHover={setHoverTip}
-            />
-          ))}
-        </TimelineLane>
+        {idleGaps.map((g, i) => (
+          <IdleShade
+            key={`ig-${i}`}
+            left={leftPct(g.start)}
+            width={widthPct(g.start, g.end, g.minutes * 60)}
+            title={`${formatAgentDayClockRangeIst(g.start, g.end)} · Idle ${g.minutes}m (Available, no ticket or call)`}
+            onHover={setHoverTip}
+          />
+        ))}
 
-        <LaneLabel>Actions</LaneLabel>
+        <LaneLabel>Tickets</LaneLabel>
         <TimelineLane className="h-8">
           {eventMarks.map((m, i) => {
             const markShape =
-              m.type === "resolved" ? "bg-emerald-600 w-2 h-2 rotate-45"
-              : m.type === "note" ? "bg-amber-500 w-2 h-2 rounded-sm"
-              : m.type === "assigned" ? "bg-indigo-500 w-1.5 h-4 rounded-sm"
-              : m.type === "reply" ? "bg-sky-500 w-0.5 h-5 rounded-full"
+              m.type === "resolved" ? "bg-emerald-600 w-2.5 h-2.5 rotate-45"
+              : m.type === "note" ? "bg-slate-500 w-2 h-2 rounded-full"
+              : m.type === "assigned" ? "bg-indigo-600 w-2 h-2 rotate-45"
+              : m.type === "reply" ? "bg-sky-500 w-2 h-2 rounded-full"
               : "bg-foreground w-0.5 h-5 rounded-full";
             return (
               <button
@@ -237,6 +203,23 @@ export function AgentDayTimeline({
             );
           })}
         </TimelineLane>
+
+        <LaneLabel>Calls</LaneLabel>
+        <TimelineLane className="h-9">
+          {callBlocks.map((c) => (
+            <Bar
+              key={c.id}
+              left={leftPct(c.startAt)}
+              width={widthPct(c.startAt, null, c.totalSeconds)}
+              className={cn(
+                c.direction === "inbound" ? "bg-blue-600/90" : "bg-orange-500/90",
+                c.outcome !== "connected" && "ring-1 ring-red-500/80",
+              )}
+              title={`${formatAgentDayClockRangeIst(c.startAt, new Date((ms(c.startAt) ?? 0) + c.totalSeconds * 1000).toISOString())} · ${c.direction} · ${c.outcome} · ${formatDurationSeconds(c.talkSeconds)}`}
+              onHover={setHoverTip}
+            />
+          ))}
+        </TimelineLane>
       </div>
 
       {hoverTip ? (
@@ -259,10 +242,25 @@ export function AgentDayTimeline({
           <span className="h-2.5 w-5 rounded bg-slate-400/75" /> Offline
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-5 rounded bg-violet-600/90" /> Ticket timer / est.
+          <span className="h-2 w-2 rounded-full bg-sky-500" /> Reply
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-5 rounded bg-red-500/30 ring-1 ring-red-500/40" /> Idle gap
+          <span className="h-2 w-2 rounded-full bg-slate-500" /> Note
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rotate-45 bg-indigo-600" /> Assigned
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rotate-45 bg-emerald-600" /> Resolved
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-5 rounded bg-blue-600/90" /> Inbound call
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-5 rounded bg-orange-500/90" /> Outbound call
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-5 rounded bg-red-500/25" /> Idle gap
         </span>
       </div>
     </div>
@@ -298,6 +296,28 @@ function HourGrid({ hourTicks, window }: { hourTicks: number[]; window: { min: n
         );
       })}
     </div>
+  );
+}
+
+function IdleShade({
+  left,
+  width,
+  title,
+  onHover,
+}: {
+  left: number;
+  width: number;
+  title: string;
+  onHover: (t: string | null) => void;
+}) {
+  return (
+    <div
+      className="pointer-events-none absolute inset-y-0 z-[5] bg-red-500/15"
+      style={{ left: `${left}%`, width: `${width}%` }}
+      title={title}
+      onMouseEnter={() => onHover(title)}
+      onMouseLeave={() => onHover(null)}
+    />
   );
 }
 
@@ -337,58 +357,132 @@ function Bar({
   return <div className={cn("absolute top-0 h-full min-w-[2px]", className)} style={style} title={title} {...handlers} />;
 }
 
-export function AgentDayEventLog({
-  events,
-  filter,
-  onFilter,
+type FeedEvent = {
+  at: string;
+  type: string;
+  durationSeconds?: number;
+  subject?: string;
+  ticketFreshdeskId?: number;
+  ticketDisplayId?: number | null;
+  direction?: string;
+  outcome?: string;
+  customerPhone?: string;
+  recordingUrl?: string | null;
+};
+
+const EVENT_CHIPS = [
+  { id: "all", label: "All" },
+  { id: "reply", label: "Replies" },
+  { id: "note", label: "Notes" },
+  { id: "assigned", label: "Assigned" },
+  { id: "resolved", label: "Resolved" },
+  { id: "call", label: "Calls" },
+] as const;
+
+function maskPhone(p: string) {
+  const d = p.replace(/\D/g, "");
+  if (d.length < 4) return p || "—";
+  return `${d.slice(0, 4)}…${d.slice(-3)}`;
+}
+
+export function AgentDayEventsFeed({
+  ticketEvents,
+  callBlocks: _callBlocks,
 }: {
-  events: { at: string; type: string; durationSeconds?: number; subject?: string; ticketFreshdeskId?: number }[];
-  filter: string;
-  onFilter: (v: string) => void;
+  ticketEvents: FeedEvent[];
+  callBlocks: Array<{ id: string; direction: string; outcome: string; startAt: string; talkSeconds: number; customerPhone?: string; recordingUrl?: string | null }>;
 }) {
-  const types = [...new Set(events.map((e) => e.type))].sort();
-  const rows = filter === "all" ? events : events.filter((e) => e.type === filter);
+  const [filter, setFilter] = useState<(typeof EVENT_CHIPS)[number]["id"]>("all");
+  const events = ticketEvents;
+  const filtered = useMemo(() => {
+    const list = [...events].sort((a, b) => b.at.localeCompare(a.at));
+    if (filter === "all") return list;
+    return list.filter((e) => e.type === filter);
+  }, [events, filter]);
+
+  const grouped = useMemo(() => {
+    const out: Array<{ kind: "ticket"; ticketId: number; events: FeedEvent[] } | { kind: "call"; event: FeedEvent }> = [];
+    const byTicket = new Map<number, FeedEvent[]>();
+    for (const e of filtered) {
+      if (e.type === "call") {
+        out.push({ kind: "call", event: e });
+        continue;
+      }
+      if (!e.ticketFreshdeskId) continue;
+      const list = byTicket.get(e.ticketFreshdeskId) ?? [];
+      list.push(e);
+      byTicket.set(e.ticketFreshdeskId, list);
+    }
+    for (const [ticketId, evs] of byTicket) {
+      out.push({ kind: "ticket", ticketId, events: evs.sort((a, b) => b.at.localeCompare(a.at)) });
+    }
+    out.sort((a, b) => {
+      const ta = a.kind === "call" ? a.event.at : a.events[0]?.at ?? "";
+      const tb = b.kind === "call" ? b.event.at : b.events[0]?.at ?? "";
+      return tb.localeCompare(ta);
+    });
+    return out;
+  }, [filtered]);
+
   return (
     <div className="space-y-3" data-testid="agent-day-event-log">
-      <div className="flex items-center gap-2">
-        <label className="text-sm text-muted-foreground">Filter</label>
-        <select
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-          value={filter}
-          onChange={(e) => onFilter(e.target.value)}
-        >
-          <option value="all">All</option>
-          {types.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
+      <div className="flex flex-wrap gap-2">
+        {EVENT_CHIPS.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className={cn(
+              "rounded-full border px-2.5 py-0.5 text-xs",
+              filter === c.id ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground",
+            )}
+            onClick={() => setFilter(c.id)}
+          >
+            {c.label}
+          </button>
+        ))}
       </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left">
-            <tr>
-              <th className="p-2 font-medium">Time (IST)</th>
-              <th className="p-2 font-medium">Type</th>
-              <th className="p-2 font-medium">Ticket</th>
-              <th className="p-2 font-medium">Duration</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((e, i) => (
-              <tr key={i} className="border-t">
-                <td className="p-2 tabular-nums">{formatAgentDayClockIst(e.at)}</td>
-                <td className="p-2">{e.type}</td>
-                <td className="p-2">
-                  {e.ticketFreshdeskId ? <FreshdeskTicketLink ticketRef={e.ticketFreshdeskId} /> : "—"}
-                </td>
-                <td className="p-2 tabular-nums">{e.durationSeconds ? formatDurationSeconds(e.durationSeconds) : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="space-y-3 text-sm">
+        {grouped.length === 0 ? <li className="text-muted-foreground">No events for this filter.</li> : null}
+        {grouped.map((item, idx) => {
+          if (item.kind === "call") {
+            const e = item.event;
+            const dir = e.direction === "inbound" ? "Inbound call" : "Outbound call";
+            const status =
+              e.outcome === "connected" ? "Connected" : e.outcome === "missed" || e.outcome !== "connected" ? "Missed" : e.outcome || "";
+            return (
+              <li key={`call-${e.at}-${idx}`} className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
+                <span className="tabular-nums text-muted-foreground">{formatAgentDayClockIst(e.at)}</span>
+                <span>
+                  {dir} · {maskPhone(e.customerPhone || "")} · {status} · {formatDurationSeconds(e.durationSeconds ?? 0)}
+                </span>
+                {e.recordingUrl ?
+                  <a href={e.recordingUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" aria-label="Play recording">
+                    ▶
+                  </a>
+                : null}
+              </li>
+            );
+          }
+          const head = item.events[0]!;
+          const display = head.ticketDisplayId ?? head.ticketFreshdeskId ?? item.ticketId;
+          return (
+            <li key={`ticket-${item.ticketId}`} className="rounded-lg border">
+              <div className="border-b bg-muted/30 px-3 py-2">
+                <FreshdeskTicketLink ticketRef={display} className="font-medium text-primary hover:underline" />
+                {item.events.length > 1 ? <span className="text-muted-foreground"> · {item.events.length} events</span> : null}
+              </div>
+              <ul className="divide-y">
+                {item.events.map((e, i) => (
+                  <li key={`${e.at}-${i}`} className="flex gap-2 px-3 py-2">
+                    <span className="w-16 shrink-0 tabular-nums text-xs text-muted-foreground">{formatAgentDayClockIst(e.at)}</span>
+                    <span className="capitalize">{e.type}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

@@ -131,8 +131,21 @@ export function TrainingLessonViewPage() {
   const goNext = useCallback(
     (opts?: { afterComplete?: boolean }) => {
       const payload = lesson.data;
-      const ctx = payload?.context;
-      if (!courseId || !ctx) return;
+      if (!courseId || !payload) return;
+      const ctx = payload.context;
+      const unlockNext = Boolean(opts?.afterComplete || payload.lesson.completed);
+
+      const linearNextId = ctx?.nextLessonId ?? adjacent.next?.id;
+      if (linearNextId) {
+        const locked = Boolean(player.data?.lessonStates[linearNextId]?.locked);
+        if (!locked || unlockNext) {
+          navigate(`/training/courses/${courseId}/lessons/${linearNextId}`);
+          return;
+        }
+      }
+
+      if (!ctx) return;
+
       const lastInSection = ctx.lessonIndexInSection >= ctx.lessonCountInSection;
       if (lastInSection && player.data) {
         const sectionQuiz = quizForRef(player.data, "section", ctx.sectionId);
@@ -142,23 +155,8 @@ export function TrainingLessonViewPage() {
           return;
         }
       }
-      if (payload?.quickCheckQuizId && lastInSection) {
+      if (payload.quickCheckQuizId && lastInSection) {
         navigate(`/training/quizzes/${payload.quickCheckQuizId}?course=${courseId}`);
-        return;
-      }
-      const unlockNext = opts?.afterComplete;
-      if (ctx.nextLessonId) {
-        const nextLocked = !unlockNext && player.data?.lessonStates[ctx.nextLessonId]?.locked;
-        if (!nextLocked) {
-          navigate(`/training/courses/${courseId}/lessons/${ctx.nextLessonId}`);
-          return;
-        }
-      }
-      if (adjacent.next) {
-        const adjLocked = !unlockNext && player.data?.lessonStates[adjacent.next.id]?.locked;
-        if (!adjLocked) {
-          navigate(`/training/courses/${courseId}/lessons/${adjacent.next.id}`);
-        }
       }
     },
     [lesson.data, courseId, navigate, adjacent.next, player.data],
@@ -167,12 +165,14 @@ export function TrainingLessonViewPage() {
   const continueToNextChapter = useCallback(async () => {
     const payload = lesson.data;
     if (!payload || !courseId) return;
-    if (!payload.lesson.completed) {
-      await complete.mutateAsync();
+    try {
+      if (!payload.lesson.completed) {
+        await complete.mutateAsync();
+      }
       goNext({ afterComplete: true });
-      return;
+    } catch {
+      /* complete mutation shows toast */
     }
-    goNext();
   }, [lesson.data, courseId, complete, goNext]);
 
   useEffect(() => {

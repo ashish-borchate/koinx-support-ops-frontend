@@ -11,6 +11,7 @@ import type { LessonHeading } from "@/lib/training-content-utils";
 import { scrollToLessonHeading } from "@/lib/lesson-heading";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+import { TrainingFeedbackTypeChip } from "@/components/training/training-pace-chip";
 
 type CommentRow = {
   id: string;
@@ -19,6 +20,8 @@ type CommentRow = {
   anchorLabel: string;
   authorName: string;
   resolved: boolean;
+  feedbackType?: string;
+  workflowStatus?: string;
   createdAt: string;
   mentions: { userId: string; displayNameSnapshot: string }[];
 };
@@ -35,6 +38,7 @@ export function TrainingLessonComments({
   const canResolve = can("training.edit");
   const [open, setOpen] = useState(false);
   const [anchorId, setAnchorId] = useState("");
+  const [feedbackType, setFeedbackType] = useState<"doubt" | "problem" | "suggestion">("doubt");
   const draft = useMentionDraft();
 
   const list = useQuery({
@@ -44,8 +48,13 @@ export function TrainingLessonComments({
   });
 
   const post = useMutation({
-    mutationFn: (payload: { body: string; mentions: { userId: string }[]; anchorHeadingId: string; anchorLabel: string }) =>
-      api(`/api/training/pages/${pageId}/comments`, { method: "POST", body: JSON.stringify(payload) }),
+    mutationFn: (payload: {
+      body: string;
+      feedbackType: string;
+      mentions: { userId: string }[];
+      anchorHeadingId: string;
+      anchorLabel: string;
+    }) => api(`/api/training/pages/${pageId}/comments`, { method: "POST", body: JSON.stringify(payload) }),
     onSuccess: () => {
       draft.reset();
       setAnchorId("");
@@ -70,6 +79,7 @@ export function TrainingLessonComments({
     const heading = headings.find((h) => h.id === anchorId);
     post.mutate({
       body: payload.message,
+      feedbackType,
       mentions: payload.mentions,
       anchorHeadingId: anchorId,
       anchorLabel: heading?.text || "",
@@ -98,7 +108,10 @@ export function TrainingLessonComments({
           {comments.map((c) => (
             <div key={c.id} className={cn("rounded-lg border border-border p-3 text-sm", c.resolved && "opacity-60")}>
               <div className="mb-1 flex items-start justify-between gap-2">
-                <p className="text-xs font-medium text-foreground">{c.authorName}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs font-medium text-foreground">{c.authorName}</p>
+                  {c.feedbackType ? <TrainingFeedbackTypeChip type={c.feedbackType} /> : null}
+                </div>
                 {canResolve ? (
                   <Button
                     type="button"
@@ -146,6 +159,18 @@ export function TrainingLessonComments({
               </select>
             </label>
           ) : null}
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {(["doubt", "problem", "suggestion"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={cn("rounded-full border px-2 py-0.5 text-[11px]", feedbackType === t && "border-primary bg-primary/10")}
+                onClick={() => setFeedbackType(t)}
+              >
+                {t === "doubt" ? "❓ Doubt" : t === "problem" ? "🐞 Problem" : "💡 Suggestion"}
+              </button>
+            ))}
+          </div>
           <HubMentionTextarea
             scope="training_page"
             recordId={pageId}

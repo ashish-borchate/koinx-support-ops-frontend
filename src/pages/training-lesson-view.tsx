@@ -128,40 +128,49 @@ export function TrainingLessonViewPage() {
     if (adjacent.prev && courseId) navigate(`/training/courses/${courseId}/lessons/${adjacent.prev.id}`);
   }, [adjacent.prev, courseId, navigate]);
 
-  const goNext = useCallback(() => {
-    const payload = lesson.data;
-    const ctx = payload?.context;
-    if (!courseId || !ctx) return;
-    const lastInSection = ctx.lessonIndexInSection >= ctx.lessonCountInSection;
-    if (lastInSection && player.data) {
-      const sectionQuiz = quizForRef(player.data, "section", ctx.sectionId);
-      const secState = player.data.sectionStates[ctx.sectionId];
-      if (sectionQuiz && !secState?.quizPassed) {
-        navigate(`/training/quizzes/${sectionQuiz.id}?course=${courseId}`);
+  const goNext = useCallback(
+    (opts?: { afterComplete?: boolean }) => {
+      const payload = lesson.data;
+      const ctx = payload?.context;
+      if (!courseId || !ctx) return;
+      const lastInSection = ctx.lessonIndexInSection >= ctx.lessonCountInSection;
+      if (lastInSection && player.data) {
+        const sectionQuiz = quizForRef(player.data, "section", ctx.sectionId);
+        const secState = player.data.sectionStates[ctx.sectionId];
+        if (sectionQuiz && !secState?.quizPassed) {
+          navigate(`/training/quizzes/${sectionQuiz.id}?course=${courseId}`);
+          return;
+        }
+      }
+      if (payload?.quickCheckQuizId && lastInSection) {
+        navigate(`/training/quizzes/${payload.quickCheckQuizId}?course=${courseId}`);
         return;
       }
-    }
-    if (payload.quickCheckQuizId && lastInSection) {
-      navigate(`/training/quizzes/${payload.quickCheckQuizId}?course=${courseId}`);
-      return;
-    }
-    if (ctx.nextLessonId) {
-      const nextLocked = player.data?.lessonStates[ctx.nextLessonId]?.locked;
-      if (!nextLocked) {
-        navigate(`/training/courses/${courseId}/lessons/${ctx.nextLessonId}`);
-        return;
+      const unlockNext = opts?.afterComplete;
+      if (ctx.nextLessonId) {
+        const nextLocked = !unlockNext && player.data?.lessonStates[ctx.nextLessonId]?.locked;
+        if (!nextLocked) {
+          navigate(`/training/courses/${courseId}/lessons/${ctx.nextLessonId}`);
+          return;
+        }
       }
-    }
-    if (adjacent.next && !player.data?.lessonStates[adjacent.next.id]?.locked) {
-      navigate(`/training/courses/${courseId}/lessons/${adjacent.next.id}`);
-    }
-  }, [lesson.data, courseId, navigate, adjacent.next, player.data]);
+      if (adjacent.next) {
+        const adjLocked = !unlockNext && player.data?.lessonStates[adjacent.next.id]?.locked;
+        if (!adjLocked) {
+          navigate(`/training/courses/${courseId}/lessons/${adjacent.next.id}`);
+        }
+      }
+    },
+    [lesson.data, courseId, navigate, adjacent.next, player.data],
+  );
 
-  const continueAfterComplete = useCallback(async () => {
+  const continueToNextChapter = useCallback(async () => {
     const payload = lesson.data;
     if (!payload || !courseId) return;
     if (!payload.lesson.completed) {
       await complete.mutateAsync();
+      goNext({ afterComplete: true });
+      return;
     }
     goNext();
   }, [lesson.data, courseId, complete, goNext]);
@@ -171,11 +180,11 @@ export function TrainingLessonViewPage() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (editMode) return;
       if (e.key === "ArrowLeft") goPrev();
-      if (e.key === "ArrowRight") goNext();
+      if (e.key === "ArrowRight") void continueToNextChapter();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goPrev, goNext, editMode]);
+  }, [goPrev, continueToNextChapter, editMode]);
 
   if (!courseId || !lessonId) return null;
 
@@ -194,10 +203,17 @@ export function TrainingLessonViewPage() {
     player.data && ctx ? quizForRef(player.data, "section", ctx.sectionId) : null;
   const sectionQuizPending =
     isLastInSection && sectionQuiz && !player.data?.sectionStates[ctx!.sectionId]?.quizPassed;
+  const nextDestLabel =
+    adjacent.next?.title || (isLastInSection && (sectionQuiz || lesson.data.quickCheckQuizId) ? "Quick check" : null);
   const hasNext =
-    Boolean(adjacent.next && !player.data?.lessonStates[adjacent.next.id]?.locked) ||
-    sectionQuizPending ||
-    (isLastInSection && lesson.data.quickCheckQuizId);
+    Boolean(adjacent.next) || sectionQuizPending || (isLastInSection && lesson.data.quickCheckQuizId);
+  const nextChapterCtaLabel = nextDestLabel
+    ? L.completed
+      ? `Continue to next chapter: ${nextDestLabel}`
+      : `Mark complete and continue to next chapter: ${nextDestLabel}`
+    : L.completed
+      ? "Continue to next chapter"
+      : "Mark complete and continue to next chapter";
 
   const reportSource: ReportIssueSource = {
     sourceType: "training",
@@ -247,7 +263,7 @@ export function TrainingLessonViewPage() {
             onOpenOutline={openOutline}
             subtitle={barSubtitle}
             onPrev={goPrev}
-            onNext={goNext}
+            onNext={() => void continueToNextChapter()}
             prevDisabled={!adjacent.prev}
             nextDisabled={!hasNext}
           />
@@ -283,16 +299,10 @@ export function TrainingLessonViewPage() {
                   type="button"
                   className="h-9 shrink-0 px-4 text-sm"
                   disabled={complete.isPending}
-                  onClick={() => void continueAfterComplete()}
+                  onClick={() => void continueToNextChapter()}
                 >
-                  {L.completed ? (
-                    <>
-                      Next: {adjacent.next?.title || (isLastInSection ? "Quick check" : "Continue")}{" "}
-                      <ArrowRight className="ml-1 size-4" />
-                    </>
-                  ) : (
-                    <>Mark complete & continue →</>
-                  )}
+                  <span className="line-clamp-2 text-left sm:line-clamp-1">{nextChapterCtaLabel}</span>
+                  <ArrowRight className="ml-2 size-4 shrink-0" />
                 </Button>
               </div>
             ) : null}

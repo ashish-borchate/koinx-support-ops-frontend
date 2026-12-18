@@ -530,28 +530,30 @@ export function SupportAnalyticsTicketExplorerModal({
                                 {t.groupName || "Unassigned"}
                               </td>
                             ) : null}
-                            <td className="whitespace-nowrap px-2 py-2 text-xs" title={t.statusLabel}>
-                              <span>{t.statusLabel}</span>
-                              {t.isOutbound || t.frtExcluded ? (
-                                <span
-                                  className="ml-1.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                                  title="Agent-initiated or outbound — excluded from first-response SLA metrics"
-                                >
-                                  Outbound · not in FRT
-                                </span>
-                              ) : null}
-                              {t.isDeletedInFreshdesk ? (
-                                <span
-                                  className="ml-1.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-                                  title={
-                                    t.deletedInFreshdeskAt
-                                      ? `Removed in Freshdesk (detected ${formatWhen(t.deletedInFreshdeskAt)})`
-                                      : "Removed in Freshdesk"
-                                  }
-                                >
-                                  Deleted in Freshdesk
-                                </span>
-                              ) : null}
+                            <td className="px-2 py-2 text-xs" title={t.statusLabel}>
+                              <div className="whitespace-nowrap">{t.statusLabel}</div>
+                              <div className="mt-0.5 flex flex-col gap-0.5">
+                                {t.isOutbound || t.frtExcluded ? (
+                                  <span
+                                    className="inline-block w-fit rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-snug text-muted-foreground"
+                                    title="Agent-initiated or outbound — excluded from first-response SLA metrics"
+                                  >
+                                    Outbound · not in FRT
+                                  </span>
+                                ) : null}
+                                {t.isDeletedInFreshdesk ? (
+                                  <span
+                                    className="inline-block w-fit rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-snug text-muted-foreground"
+                                    title={
+                                      t.deletedInFreshdeskAt
+                                        ? `Removed in Freshdesk (detected ${formatWhen(t.deletedInFreshdeskAt)})`
+                                        : "Removed in Freshdesk"
+                                    }
+                                  >
+                                    Deleted in Freshdesk
+                                  </span>
+                                ) : null}
+                              </div>
                             </td>
                             <td className="whitespace-nowrap px-2 py-2 text-xs">{formatWhen(t.createdAt)}</td>
                             {showResolvedColumn ? (

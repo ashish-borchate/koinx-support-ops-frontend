@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { FreshdeskTicketLink } from "@/lib/freshdesk-ticket";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatAgentDayClockIst } from "@/lib/format-agent-day";
+import { formatAgentDayClockIst, formatDurationSeconds } from "@/lib/format-agent-day";
+import { formatCallOutcomeLabel } from "@/lib/format-call-outcome";
 import type { ActivityDrillMetric } from "@/components/support-analytics/agent-activity-drill-drawer";
 
 export type AgentDayMetricDialogState =
@@ -57,6 +58,7 @@ export function AgentDayMetricDialog({
           customerPhone: string;
           talkSeconds: number;
           recordingUrl: string | null;
+          agentName?: string;
         }>;
       }>(`/api/agent-day/${s.hubAgentId}/calls-drill?${p.toString()}`);
     },
@@ -80,9 +82,14 @@ export function AgentDayMetricDialog({
           : <ul className="space-y-2 text-sm">
               {(activityQ.data?.events ?? []).map((e, i) => (
                 <li key={i} className="rounded-md border px-2 py-1.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-medium">{e.eventLabel}</span>
-                    <span className="text-xs text-muted-foreground">{formatAgentDayClockIst(e.occurredAt)}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 flex-1 truncate font-medium">{e.eventLabel}</span>
+                    <span className="inline-flex shrink-0 items-center gap-2 text-xs">
+                      <span className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-100">
+                        {e.statusLabel || "—"}
+                      </span>
+                      <span className="text-muted-foreground">{formatAgentDayClockIst(e.occurredAt)}</span>
+                    </span>
                   </div>
                   <p className="truncate text-muted-foreground">
                     {e.displayId ? (
@@ -90,7 +97,7 @@ export function AgentDayMetricDialog({
                         #{e.displayId ?? e.ticketFreshdeskId}
                       </FreshdeskTicketLink>
                     ) : null}{" "}
-                    {e.subject || "—"} · {e.statusLabel}
+                    {e.subject || "—"}
                   </p>
                 </li>
               ))}
@@ -102,13 +109,15 @@ export function AgentDayMetricDialog({
           : <ul className="space-y-2 text-sm">
               {(callsQ.data?.calls ?? []).map((c, i) => (
                 <li key={i} className="rounded-md border px-2 py-1.5">
-                  <div className="flex justify-between gap-2">
+                  <div className="flex flex-wrap justify-between gap-2">
                     <span className="font-medium capitalize">
-                      {c.direction} · {c.outcome}
+                      {c.direction} · {formatCallOutcomeLabel(c.outcome)}
+                      {c.talkSeconds > 0 ? ` · ${formatDurationSeconds(c.talkSeconds)}` : ""}
                     </span>
                     <span className="text-xs text-muted-foreground">{formatAgentDayClockIst(c.startAt)}</span>
                   </div>
                   <p className="text-muted-foreground">
+                    {c.agentName ? `${c.agentName} · ` : ""}
                     {c.customerPhone}
                     {c.recordingUrl ?
                       <>

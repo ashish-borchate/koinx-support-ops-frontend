@@ -64,23 +64,21 @@ export function LiveBacklogHeroTiles({
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <StatTile
           label={labelWithInfo(
-            "Total backlog",
-            def("backlog_open", {
-              label: "Total backlog",
-              kind: "snapshot",
-              description: "Unresolved workload in the Live store (Open + Waiting + Other statuses).",
+            "Received today",
+            def("received_today", {
+              label: "Received today",
+              kind: "fact",
+              description:
+                "Tickets created since 12:00 am IST today (Freshdesk created_at). Excludes Exotel voice-call tickets, spam, and deleted. Customer replies on an older ticket do not count.",
             }),
           )}
-          value={formatNumber(metrics.backlogOpen)}
-          onClick={() => onDrill("Total backlog", "backlog")}
-          className="min-h-[7rem]"
-          footer={
-            <StackedBacklogBar
-              open={metrics.statusOpen}
-              waiting={metrics.waitingOnCustomer}
-              other={metrics.backlogOther}
-            />
+          value={formatNumber(metrics.receivedToday)}
+          onClick={() =>
+            onDrill("Received today (created)", "received_today", {
+              dateIst: metrics.receivedTodayDateIst || "",
+            })
           }
+          className="min-h-[7rem]"
         />
 
         <StatTile
@@ -122,21 +120,23 @@ export function LiveBacklogHeroTiles({
 
         <StatTile
           label={labelWithInfo(
-            "Received today",
-            def("received_today", {
-              label: "Received today",
-              kind: "fact",
-              description:
-                "Tickets created since 12:00 am IST today (Freshdesk created_at). Excludes Exotel voice-call tickets, spam, and deleted. Customer replies on an older ticket do not count.",
+            "Total backlog",
+            def("backlog_open", {
+              label: "Total backlog",
+              kind: "snapshot",
+              description: "Unresolved workload in the Live store (Open + Waiting + Other statuses).",
             }),
           )}
-          value={formatNumber(metrics.receivedToday)}
-          onClick={() =>
-            onDrill("Received today (created)", "received_today", {
-              dateIst: metrics.receivedTodayDateIst || "",
-            })
-          }
+          value={formatNumber(metrics.backlogOpen)}
+          onClick={() => onDrill("Total backlog", "backlog")}
           className="min-h-[7rem]"
+          footer={
+            <StackedBacklogBar
+              open={metrics.statusOpen}
+              waiting={metrics.waitingOnCustomer}
+              other={metrics.backlogOther}
+            />
+          }
         />
       </div>
 

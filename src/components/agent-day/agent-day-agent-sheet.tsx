@@ -135,15 +135,6 @@ export function AgentDayAgentSheet({
   const singleDay = sheetFrom === sheetTo;
   const detailDate = singleDay ? sheetFrom : sheetTo;
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onOpenChange(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onOpenChange]);
-
-  useEffect(() => {
     if (pagePreset) setPreset(pagePreset);
   }, [pagePreset, agentId]);
 
@@ -236,11 +227,19 @@ export function AgentDayAgentSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
+        showCloseButton={false}
         className={cn(
           "flex w-[min(100vw,60vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[60vw]",
           "data-[state=open]:duration-300",
         )}
         data-testid="agent-day-agent-sheet"
+        onEscapeKeyDown={(e) => {
+          if (metricDialog || timelineOpen || eventsOpen) return;
+          e.preventDefault();
+          onOpenChange(false);
+        }}
+        onPointerDownOutside={() => onOpenChange(false)}
+        onInteractOutside={() => onOpenChange(false)}
       >
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur">
           <div className="min-w-0 flex-1">

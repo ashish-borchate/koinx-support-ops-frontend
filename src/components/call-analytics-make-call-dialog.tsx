@@ -25,6 +25,8 @@ import {
   manualDialBlockedReasonMessage,
   maskPhoneForDialToast,
   parseCustomerPhoneInput,
+  callerIdPhonesMatch,
+  normalizeCallerIdDigits,
   resolveStoredCallerId,
 } from "@/lib/manual-dial";
 import { cn } from "@/lib/utils";
@@ -132,7 +134,7 @@ export function ManualDialCallerIdSegments({
       {showLabel ? <Label className="text-xs">Caller ID</Label> : null}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Caller ID">
         {callerOptions.map((opt) => {
-          const selected = callerId === opt.phone;
+          const selected = callerIdPhonesMatch(callerId, opt.phone);
           return (
             <button
               key={opt.phone}
@@ -145,7 +147,14 @@ export function ManualDialCallerIdSegments({
                   ? "border-primary bg-primary/5 text-foreground ring-1 ring-primary"
                   : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-muted/30",
               )}
-              onClick={() => onCallerIdChange(opt.phone)}
+              onClick={() => {
+                onCallerIdChange(opt.phone);
+                try {
+                  localStorage.setItem(MANUAL_DIAL_LAST_CALLER_ID_KEY, opt.phone);
+                } catch {
+                  /* ignore */
+                }
+              }}
             >
               {callerSegmentLabel(opt)}
             </button>
@@ -248,7 +257,7 @@ export function CallAnalyticsMakeCallDialog({
 
   const dialM = useMutation({
     mutationFn: () => {
-      const activeCallerId = otherNumber ? customCallerId.replace(/\D/g, "") : callerId;
+      const activeCallerId = otherNumber ? normalizeCallerIdDigits(customCallerId) : normalizeCallerIdDigits(callerId);
       const selectedOption = callerOptions.find((o) => o.phone === activeCallerId);
       const lineLabel = selectedOption ? callerSegmentLabel(selectedOption) : formatExoPhoneDisplay(activeCallerId);
       return placeManualOutboundCall({ to, callerId: activeCallerId, lineLabel });
@@ -261,8 +270,8 @@ export function CallAnalyticsMakeCallDialog({
   const blockedMsg = manualDialBlockedReasonMessage(dialBlockedReason, optionsQ.data?.canClickToCall);
   const agentPhone = optionsQ.data?.agentPhone;
   const phoneOk = isValidCustomerPhoneInput(to);
-  const activeCallerId = otherNumber ? customCallerId.replace(/\D/g, "") : callerId;
-  const readyToCall = Boolean(canDial && phoneOk && activeCallerId.length >= 10);
+  const activeCallerId = otherNumber ? normalizeCallerIdDigits(customCallerId) : normalizeCallerIdDigits(callerId);
+  const readyToCall = Boolean(canDial && phoneOk && activeCallerId.replace(/\D/g, "").length >= 10);
 
   const attemptCall = () => {
     if (!readyToCall) return;

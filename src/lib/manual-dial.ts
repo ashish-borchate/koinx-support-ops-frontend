@@ -48,13 +48,33 @@ export function manualDialBlockReason(input: {
   return null;
 }
 
+export function normalizeCallerIdDigits(phone: string): string {
+  const d = phone.replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("0")) return d;
+  if (d.length === 10) return `0${d}`;
+  if (d.length > 11) return `0${d.slice(-10)}`;
+  return d;
+}
+
+export function callerIdPhonesMatch(a: string, b: string): boolean {
+  const na = normalizeCallerIdDigits(a);
+  const nb = normalizeCallerIdDigits(b);
+  return na.slice(-10) === nb.slice(-10) && na.slice(-10).length === 10;
+}
+
 export function resolveStoredCallerId(
   stored: string | null,
   options: { phone: string }[],
   defaultCallerId: string | null,
 ): string {
-  if (stored && options.some((o) => o.phone === stored)) return stored;
-  if (defaultCallerId && options.some((o) => o.phone === defaultCallerId)) return defaultCallerId;
+  if (stored) {
+    const hit = options.find((o) => callerIdPhonesMatch(o.phone, stored));
+    if (hit) return hit.phone;
+  }
+  if (defaultCallerId) {
+    const hit = options.find((o) => callerIdPhonesMatch(o.phone, defaultCallerId));
+    if (hit) return hit.phone;
+  }
   return options[0]?.phone ?? "";
 }
 

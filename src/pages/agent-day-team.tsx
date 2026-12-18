@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -186,6 +186,7 @@ export function AgentDayTeamPage() {
   const panelDate = searchParams.get("date") || todayIst();
   const canTeam = can("agent_day.view_team");
   const selfOnly = !canTeam && can("agent_day.view_own");
+  const panelDismissedRef = useRef(false);
   const [preset, setPreset] = useState<AgentDayDatePreset>("today");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -238,7 +239,12 @@ export function AgentDayTeamPage() {
   });
 
   useEffect(() => {
-    if (!selfOnly || !effective?.id || panelAgentId === effective.id) return;
+    if (!selfOnly || !effective?.id) return;
+    if (panelAgentId === effective.id) {
+      panelDismissedRef.current = false;
+      return;
+    }
+    if (panelDismissedRef.current) return;
     const q = new URLSearchParams(searchParams);
     q.set("agent", effective.id);
     if (!q.get("date")) q.set("date", range.dateTo);
@@ -456,6 +462,7 @@ export function AgentDayTeamPage() {
                   key={row.hubAgentId}
                   className="cursor-pointer border-t hover:bg-muted/30"
                   onClick={() => {
+                    panelDismissedRef.current = false;
                     const q = new URLSearchParams(searchParams);
                     q.set("agent", row.hubAgentId);
                     q.set("date", detailDate);
@@ -575,9 +582,10 @@ export function AgentDayTeamPage() {
         hubAgentId={panelRow?.hubAgentId}
         onOpenChange={(open) => {
           if (!open) {
+            panelDismissedRef.current = true;
             const q = new URLSearchParams(searchParams);
             q.delete("agent");
-            setSearchParams(q);
+            setSearchParams(q, { replace: true });
           }
         }}
         onDateChange={(dateIst) => {

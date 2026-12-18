@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
-import { formatAgentDayClockIst } from "@/lib/format-agent-day";
+import { formatAgentDayClockIst, formatDurationSeconds } from "@/lib/format-agent-day";
+import { agentFirstNameLastInitial } from "@/lib/agent-display-name";
+import { formatCallOutcomeLabel } from "@/lib/format-call-outcome";
 
 type Glance = {
   dateIst: string;
@@ -14,15 +16,25 @@ type Glance = {
   guidesBehind: { agentId: string; agentName: string; done: number; required: number }[];
   pendingLists: Record<string, { agentName: string; title: string; href?: string; overdue?: boolean }[]>;
   callsDrill: {
-    inbound: { startAt?: string; customerPhone?: string; outcome?: string }[];
-    outbound: { startAt?: string; customerPhone?: string; outcome?: string }[];
-    missed: { startAt?: string; customerPhone?: string; outcome?: string }[];
+    inbound: CallDrillRow[];
+    outbound: CallDrillRow[];
+    missed: CallDrillRow[];
   };
+};
+
+type CallDrillRow = {
+  startAt?: string;
+  customerPhone?: string;
+  outcome?: string;
+  direction?: string;
+  talkSeconds?: number;
+  agentName?: string;
+  hubAgentId?: string;
 };
 
 type Drill =
   | { title: string; kind: "list"; items: { agentName: string; title: string; href?: string }[] }
-  | { title: string; kind: "calls"; rows: { startAt?: string; customerPhone?: string; outcome?: string }[] }
+  | { title: string; kind: "calls"; rows: CallDrillRow[]; showCallFilters?: boolean }
   | null;
 
 function StatCell({
@@ -53,11 +65,79 @@ function StatCell({
   );
 }
 
-function agentInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] || ""}${parts[1]![0] || ""}`.toUpperCase();
+function CallDrillList({ rows, showCallFilters }: { rows: CallDrillRow[]; showCallFilters?: boolean }) {
+  const [agentFilter, setAgentFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const agents = useMemo(() => {
+    const names = [...new Set(rows.map((r) => r.agentName).filter(Boolean))] as string[];
+    return names.sort((a, b) => a.localeCompare(b));
+  }, [rows]);
+  const filtered = useMemo(() => {
+    return rows.filter((r) => {
+      if (agentFilter && r.agentName !== agentFilter) return false;
+      if (statusFilter && formatCallOutcomeLabel(r.outcome) !== statusFilter) return false;
+      return true;
+    });
+  }, [rows, agentFilter, statusFilter]);
+  const statuses = useMemo(() => [...new Set(rows.map((r) => formatCallOutcomeLabel(r.outcome)))].sort(), [rows]);
+
+  return (
+    <>
+      {showCallFilters && rows.length ?
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+          <label className="flex items-center gap-1">
+            <span className="text-muted-foreground">Agent</span>
+            <select
+              className="rounded-md border bg-background px-2 py-1"
+              value={agentFilter}
+              onChange={(e) => setAgentFilter(e.target.value)}
+            >
+              <option value="">All</option>
+              {agents.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1">
+            <span className="text-muted-foreground">Status</span>
+            <select
+              className="rounded-md border bg-background px-2 py-1"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All</option>
+              {statuses.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      : null}
+      {filtered.length ?
+        <ul className="space-y-2 text-sm">
+          {filtered.map((c, i) => (
+            <li key={i} className="rounded-lg border border-border px-3 py-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-medium">
+                  {c.agentName ? `${c.agentName} · ` : ""}
+                  {c.customerPhone || "—"}
+                </span>
+                <span className="text-xs text-muted-foreground">{c.startAt ? formatAgentDayClockIst(c.startAt) : "—"}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {formatCallOutcomeLabel(c.outcome)}
+                {c.talkSeconds && c.talkSeconds > 0 ? ` · ${formatDurationSeconds(c.talkSeconds)}` : ""}
+              </p>
+            </li>
+          ))}
+        </ul>
+      : <p className="text-sm text-muted-foreground">No calls in this list.</p>}
+    </>
+  );
 }
 
 export function AgentDayTodayGlance() {
@@ -80,21 +160,24 @@ export function AgentDayTodayGlance() {
         <StatCell
           label="Calls in"
           value={g.calls.inbound}
-          onClick={() =>
-            setDrill({ title: "Inbound calls today", kind: "calls", rows: g.callsDrill.inbound })
-          }
+          onClick={() => setDrill({ title: "Inbound calls today", kind: "calls", rows: g.callsDrill.inbound })}
         />
         <StatCell
           label="Calls out"
           value={g.calls.outbound}
           onClick={() =>
-            setDrill({ title: "Outbound calls today", kind: "calls", rows: g.callsDrill.outbound })
+            setDrill({
+              title: "Outbound calls today",
+              kind: "calls",
+              rows: g.callsDrill.outbound,
+              showCallFilters: true,
+            })
           }
         />
         <StatCell
           label="Missed"
           value={g.calls.missed}
-          onClick={() => setDrill({ title: "Missed inbound today", kind: "calls", rows: g.callsDrill.missed })}
+          onClick={() => setDrill({ title: "Missed inbound today", kind: "calls", rows: g.callsDrill.missed, showCallFilters: true })}
         />
         <StatCell
           label="Open callbacks"
@@ -143,10 +226,10 @@ export function AgentDayTodayGlance() {
             <Link
               key={a.agentId}
               to={`/live-ops/agent-day?agent=${encodeURIComponent(a.agentId)}`}
-              className="inline-flex size-7 items-center justify-center rounded-full border border-border bg-card text-[10px] font-semibold text-primary"
+              className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium text-primary hover:bg-muted/40"
               title={`${a.agentName} · ${a.done}/${a.required} guides today`}
             >
-              {agentInitials(a.agentName)}
+              {agentFirstNameLastInitial(a.agentName)}
             </Link>
           ))}
         </div>
@@ -178,18 +261,7 @@ export function AgentDayTodayGlance() {
             : <p className="text-sm text-muted-foreground">Nothing in this list right now.</p>
           : null}
           {drill?.kind === "calls" ?
-            drill.rows.length ?
-              <ul className="space-y-2 text-sm">
-                {drill.rows.map((c, i) => (
-                  <li key={i} className="flex justify-between gap-2 rounded-lg border border-border px-3 py-2 tabular-nums">
-                    <span>{c.customerPhone || "—"}</span>
-                    <span className="text-muted-foreground">
-                      {c.startAt ? formatAgentDayClockIst(c.startAt) : "—"} · {c.outcome || "—"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            : <p className="text-sm text-muted-foreground">No calls in this list.</p>
+            <CallDrillList rows={drill.rows} showCallFilters={drill.showCallFilters} />
           : null}
         </DialogContent>
       </Dialog>

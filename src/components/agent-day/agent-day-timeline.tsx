@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { formatCallOutcomeLabel } from "@/lib/format-call-outcome";
 import { cn } from "@/lib/utils";
 import type { PresenceTimelineSegment } from "@/components/support-analytics/presence-daily-types";
 import { formatAgentDayClockIst, formatAgentDayClockRangeIst, formatDurationSeconds } from "@/lib/format-agent-day";
@@ -93,7 +94,29 @@ export function AgentDayTimeline({
   estimateWorkBlocks: _estimateWorkBlocks = [],
   fixedIstDayWindow = false,
 }: Props) {
-  const [hoverTip, setHoverTip] = useState<string | null>(null);
+  type DetailRow = { headline: string; body: string; href?: string };
+  const [detail, setDetail] = useState<DetailRow | null>(null);
+  const [pinned, setPinned] = useState(false);
+
+  const hoverDetail = (row: DetailRow | null) => {
+    if (pinned) return;
+    setDetail(row);
+  };
+  const selectDetail = (row: DetailRow, pin = false) => {
+    setDetail(row);
+    if (pin) setPinned(true);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && pinned) {
+        setPinned(false);
+        setDetail(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pinned]);
 
   const timeWindow = useMemo(() => {
     const base = shiftWindowMs(dateIst, shiftStart, shiftEnd, fixedIstDayWindow);
@@ -156,8 +179,12 @@ export function AgentDayTimeline({
               left={leftPct(seg.start)}
               width={widthPct(seg.start, seg.end, seg.durationMinutes * 60)}
               className={statusLaneClass(seg)}
-              title={`${seg.displayStatus || seg.status} · ${formatAgentDayClockRangeIst(seg.start, seg.end || new Date().toISOString())}`}
-              onHover={setHoverTip}
+              detail={{
+                headline: "Status",
+                body: `${seg.displayStatus || seg.status} · ${formatAgentDayClockRangeIst(seg.start, seg.end || new Date().toISOString())}`,
+              }}
+              onPointerDetail={hoverDetail}
+              onSelectDetail={(d) => selectDetail(d, true)}
             />
           ))}
         </TimelineLane>
@@ -167,8 +194,12 @@ export function AgentDayTimeline({
             key={`ig-${i}`}
             left={leftPct(g.start)}
             width={widthPct(g.start, g.end, g.minutes * 60)}
-            title={`${formatAgentDayClockRangeIst(g.start, g.end)} · Idle ${g.minutes}m (Available, no ticket or call)`}
-            onHover={setHoverTip}
+            detail={{
+              headline: "Idle gap",
+              body: `${formatAgentDayClockRangeIst(g.start, g.end)} · ${g.minutes}m available without ticket or call`,
+            }}
+            onPointerDetail={hoverDetail}
+            onSelectDetail={(d) => selectDetail(d, true)}
           />
         ))}
 
@@ -187,17 +218,23 @@ export function AgentDayTimeline({
                 type="button"
                 className={cn("absolute bottom-1", markShape)}
                 style={{ left: `${leftPct(m.at)}%` }}
-                title={`${formatAgentDayClockIst(m.at)} · ${m.type}${m.ticketDisplayId ? ` on #${m.ticketDisplayId}` : ""}${m.subject ? ` '${m.subject.slice(0, 48)}'` : ""}`}
                 onMouseEnter={() =>
-                  setHoverTip(
-                    `${formatAgentDayClockIst(m.at)} · ${m.type}${m.ticketDisplayId ? ` on #${m.ticketDisplayId}` : ""} ${m.subject ?? ""}`,
-                  )
+                  hoverDetail({
+                    headline: m.type,
+                    body: `${formatAgentDayClockIst(m.at)}${m.ticketDisplayId ? ` · #${m.ticketDisplayId}` : ""}${m.subject ? ` · ${m.subject}` : ""}`,
+                    href: m.ticketFreshdeskId ? `https://koinx.freshdesk.com/a/tickets/${m.ticketFreshdeskId}` : undefined,
+                  })
                 }
-                onMouseLeave={() => setHoverTip(null)}
+                onMouseLeave={() => hoverDetail(null)}
                 onClick={() => {
-                  if (m.ticketFreshdeskId) {
-                    window.open(`https://koinx.freshdesk.com/a/tickets/${m.ticketFreshdeskId}`, "_blank", "noopener");
-                  }
+                  selectDetail(
+                    {
+                      headline: m.type,
+                      body: `${formatAgentDayClockIst(m.at)}${m.ticketDisplayId ? ` · #${m.ticketDisplayId}` : ""}${m.subject ? ` · ${m.subject}` : ""}`,
+                      href: m.ticketFreshdeskId ? `https://koinx.freshdesk.com/a/tickets/${m.ticketFreshdeskId}` : undefined,
+                    },
+                    true,
+                  );
                 }}
               />
             );
@@ -215,18 +252,34 @@ export function AgentDayTimeline({
                 c.direction === "inbound" ? "bg-blue-600/90" : "bg-orange-500/90",
                 c.outcome !== "connected" && "ring-1 ring-red-500/80",
               )}
-              title={`${formatAgentDayClockRangeIst(c.startAt, new Date((ms(c.startAt) ?? 0) + c.totalSeconds * 1000).toISOString())} · ${c.direction} · ${c.outcome} · ${formatDurationSeconds(c.talkSeconds)}`}
-              onHover={setHoverTip}
+              detail={{
+                headline: `${c.direction} call`,
+                body: `${formatAgentDayClockRangeIst(c.startAt, new Date((ms(c.startAt) ?? 0) + c.totalSeconds * 1000).toISOString())} · ${formatCallOutcomeLabel(c.outcome)} · ${formatDurationSeconds(c.talkSeconds)}`,
+              }}
+              onPointerDetail={hoverDetail}
+              onSelectDetail={(d) => selectDetail(d, true)}
             />
           ))}
         </TimelineLane>
       </div>
 
-      {hoverTip ? (
-        <p className="rounded-md border bg-popover px-3 py-2 text-xs shadow-sm" data-testid="agent-day-timeline-tooltip">
-          {hoverTip}
-        </p>
-      ) : null}
+      <div
+        className="min-h-[4.5rem] rounded-md border bg-muted/30 px-3 py-2 text-xs"
+        data-testid="agent-day-timeline-detail"
+      >
+        {detail ?
+          <div className="space-y-1">
+            <p className="font-medium capitalize">{detail.headline}</p>
+            <p className="text-muted-foreground">{detail.body}</p>
+            {detail.href ?
+              <a className="text-primary hover:underline" href={detail.href} target="_blank" rel="noreferrer">
+                Open in Freshdesk
+              </a>
+            : null}
+            {pinned ? <p className="text-[10px] text-muted-foreground">Pinned · Esc to clear</p> : null}
+          </div>
+        : <p className="text-muted-foreground">Hover or click a timeline segment for details.</p>}
+      </div>
 
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
@@ -299,24 +352,30 @@ function HourGrid({ hourTicks, window }: { hourTicks: number[]; window: { min: n
   );
 }
 
+type TimelineDetail = { headline: string; body: string; href?: string };
+
 function IdleShade({
   left,
   width,
-  title,
-  onHover,
+  detail,
+  onPointerDetail,
+  onSelectDetail,
 }: {
   left: number;
   width: number;
-  title: string;
-  onHover: (t: string | null) => void;
+  detail: TimelineDetail;
+  onPointerDetail: (d: TimelineDetail | null) => void;
+  onSelectDetail: (d: TimelineDetail) => void;
 }) {
   return (
-    <div
-      className="pointer-events-none absolute inset-y-0 z-[5] bg-red-500/15"
+    <button
+      type="button"
+      className="absolute inset-y-0 z-[5] bg-red-500/15"
       style={{ left: `${left}%`, width: `${width}%` }}
-      title={title}
-      onMouseEnter={() => onHover(title)}
-      onMouseLeave={() => onHover(null)}
+      onMouseEnter={() => onPointerDetail(detail)}
+      onMouseLeave={() => onPointerDetail(null)}
+      onClick={() => onSelectDetail(detail)}
+      aria-label={detail.headline}
     />
   );
 }
@@ -325,21 +384,24 @@ function Bar({
   left,
   width,
   className,
-  title,
-  onHover,
+  detail,
+  onPointerDetail,
+  onSelectDetail,
   href,
 }: {
   left: number;
   width: number;
   className?: string;
-  title: string;
-  onHover: (t: string | null) => void;
+  detail: TimelineDetail;
+  onPointerDetail: (d: TimelineDetail | null) => void;
+  onSelectDetail: (d: TimelineDetail) => void;
   href?: string;
 }) {
   const style = { left: `${left}%`, width: `${width}%` };
   const handlers = {
-    onMouseEnter: () => onHover(title),
-    onMouseLeave: () => onHover(null),
+    onMouseEnter: () => onPointerDetail(detail),
+    onMouseLeave: () => onPointerDetail(null),
+    onClick: () => onSelectDetail(detail),
   };
   if (href) {
     return (
@@ -349,12 +411,19 @@ function Bar({
         rel="noopener noreferrer"
         className={cn("absolute top-0 h-full min-w-[2px]", className)}
         style={style}
-        title={title}
         {...handlers}
       />
     );
   }
-  return <div className={cn("absolute top-0 h-full min-w-[2px]", className)} style={style} title={title} {...handlers} />;
+  return (
+    <button
+      type="button"
+      className={cn("absolute top-0 h-full min-w-[2px] p-0", className)}
+      style={style}
+      aria-label={detail.headline}
+      {...handlers}
+    />
+  );
 }
 
 type FeedEvent = {

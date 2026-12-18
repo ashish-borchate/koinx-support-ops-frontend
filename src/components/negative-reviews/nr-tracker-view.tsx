@@ -102,7 +102,16 @@ export function NrTrackerView() {
 
   const baseQs = useMemo(() => {
     const p = nrDateQuery(dateFrom, dateTo, dateField);
-    for (const key of ["status", "rootCause", "coachingNeeded", "coachingStatus", "ack", "agentId", "reviewOverdue"]) {
+    for (const key of [
+      "status",
+      "rootCause",
+      "coachingNeeded",
+      "coachingStatus",
+      "ack",
+      "agentId",
+      "reviewOverdue",
+      "ids",
+    ]) {
       const v = searchParams.get(key);
       if (v) p.set(key, v);
     }

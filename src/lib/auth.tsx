@@ -128,7 +128,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function can(...keys: string[]) {
-    return keys.some((key) => effective?.permissions.includes(key));
+    if (!effective) return false;
+    return keys.some((key) => {
+      if (effective.permissions.includes(key)) return true;
+      if (
+        key === "agent_day.view_own" &&
+        (effective.roleKey === "agent" || effective.roleKey === "training_agent" || effective.roleKey === "senior_agent")
+      ) {
+        return true;
+      }
+      return false;
+    });
   }
 
   function canMutate(...keys: string[]) {

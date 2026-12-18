@@ -14,6 +14,7 @@ export type AgentPendingItem = {
   createdAt: string;
   overdue: boolean;
   href: string;
+  onOpen?: () => void;
 };
 
 export type AgentDoneItem = {
@@ -52,15 +53,27 @@ export function AgentDayPendingBlock({ items }: { items: AgentPendingItem[] }) {
               .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
               .map((item, idx) => (
                 <li key={`${item.href}-${idx}`}>
-                  <Link
-                    to={item.href}
-                    className={cn(
-                      "block rounded-md border px-2 py-1.5 text-xs hover:bg-muted/40",
-                      item.overdue && "border-red-300/60 text-red-800",
-                    )}
-                  >
-                    {item.title}
-                  </Link>
+                  {item.onOpen ?
+                    <button
+                      type="button"
+                      onClick={item.onOpen}
+                      className={cn(
+                        "block w-full rounded-md border px-2 py-1.5 text-left text-xs hover:bg-muted/40",
+                        item.overdue && "border-red-300/60 text-red-800",
+                      )}
+                    >
+                      {item.title}
+                    </button>
+                  : <Link
+                      to={item.href}
+                      className={cn(
+                        "block rounded-md border px-2 py-1.5 text-xs hover:bg-muted/40",
+                        item.overdue && "border-red-300/60 text-red-800",
+                      )}
+                    >
+                      {item.title}
+                    </Link>
+                  }
                 </li>
               ))}
           </ul>

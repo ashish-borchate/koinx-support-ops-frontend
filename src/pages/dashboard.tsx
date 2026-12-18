@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { DashboardMakeCallCard } from "@/components/dashboard-make-call-card";
+import { CallAnalyticsMakeCallButton } from "@/components/call-analytics-make-call-dialog";
 import { DashboardNeedsAttentionSection } from "@/components/dashboard-needs-attention-section";
 import { SectionHeader } from "@/components/design/page-header";
 import { DashboardGreetingHero } from "@/components/dashboard-greeting-hero";
@@ -77,6 +77,7 @@ export function DashboardPage() {
       effective?.roleKey === "training_agent" ||
       effective?.roleKey === "senior_agent") &&
     can("agent_day.view_own");
+  const agentHomeLayout = Boolean(data && !data.workspace && showMyDay);
 
   return (
     <div className="space-y-6">
@@ -102,17 +103,41 @@ export function DashboardPage() {
       : null}
       {data ? (
         <>
-      {showMakeCallCard ? <DashboardMakeCallCard dialBlockedReason={makeCallDialBlockedReason} /> : null}
-      {showMyDay ? <DashboardMyDayCard /> : null}
       {data.workspace ? (
         <OperationsWorkspace workspace={data.workspace} />
+      ) : agentHomeLayout ? (
+        <>
+          {effective?.name ?
+            <DashboardGreetingHero
+              displayName={effective.name}
+              compact
+              action={
+                showMakeCallCard ?
+                  <CallAnalyticsMakeCallButton dialBlockedReason={makeCallDialBlockedReason} variant="default" className="h-9" />
+                : null
+              }
+            />
+          : null}
+          <DashboardMyDayCard />
+          <QaWorkflowSummaryCards counters={data.qaWorkflowSummary} />
+          {can("support_updates.view") && data.latestSupportUpdates && data.latestSupportUpdates.length > 0 ?
+            <LatestSupportUpdatesSection items={data.latestSupportUpdates} />
+          : null}
+        </>
       ) : (
         <>
+          {showMakeCallCard ?
+            <section className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-foreground">Make a call</p>
+                <CallAnalyticsMakeCallButton dialBlockedReason={makeCallDialBlockedReason} variant="default" className="h-9" />
+              </div>
+            </section>
+          : null}
+          {showMyDay ? <DashboardMyDayCard /> : null}
           {effective?.name ? <DashboardGreetingHero displayName={effective.name} /> : null}
-
           <DashboardNeedsAttentionSection items={data.attentionItems} />
-
-          {(data.moduleTaskTotal ?? 0) > 0 && data.moduleTaskGroups ? (
+          {(data.moduleTaskTotal ?? 0) > 0 && data.moduleTaskGroups ?
             <section>
               <SectionHeader
                 title="Your pending tasks"
@@ -123,13 +148,11 @@ export function DashboardPage() {
               />
               <ModuleTasksBoard groups={data.moduleTaskGroups} total={data.moduleTaskTotal ?? 0} />
             </section>
-          ) : null}
-
+          : null}
           <QaWorkflowSummaryCards counters={data.qaWorkflowSummary} />
-
-          {can("support_updates.view") && data.latestSupportUpdates && data.latestSupportUpdates.length > 0 ? (
+          {can("support_updates.view") && data.latestSupportUpdates && data.latestSupportUpdates.length > 0 ?
             <LatestSupportUpdatesSection items={data.latestSupportUpdates} />
-          ) : null}
+          : null}
         </>
       )}
         </>

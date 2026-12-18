@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -7,10 +8,13 @@ import { AgentDayDoneTodayBlock, AgentDayPendingBlock } from "@/components/agent
 import type { AgentDoneItem, AgentPendingItem } from "@/components/agent-day/agent-day-pending-sections";
 import { AGENT_TICKET_TIME_TOOLTIP } from "@/lib/agent-day-ticket-time-copy";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AttentionList, type AttentionRow } from "@/components/design/attention-list";
 
 type MyDayPayload = {
   pending: { items: AgentPendingItem[]; count: number };
   doneToday: AgentDoneItem[];
+  attentionItems?: AttentionRow[];
   today: {
     tickets: number;
     replies: number;
@@ -23,6 +27,7 @@ type MyDayPayload = {
 };
 
 export function DashboardMyDayCard() {
+  const [attentionOpen, setAttentionOpen] = useState(false);
   const q = useQuery({
     queryKey: ["agent-pending", "me"],
     queryFn: () => api<MyDayPayload>("/api/agent-pending/me"),
@@ -32,7 +37,9 @@ export function DashboardMyDayCard() {
   if (q.isError) {
     return (
       <div className="rounded-xl border bg-card p-4 text-sm">
-        <p className="text-destructive">Could not load My day.</p>
+        <p className="text-destructive">
+          Could not load My day{q.error instanceof Error && q.error.message ? `: ${q.error.message}` : ""}.
+        </p>
         <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => void q.refetch()}>
           Retry
         </Button>
@@ -41,6 +48,15 @@ export function DashboardMyDayCard() {
   }
   if (!q.data) return null;
   const t = q.data.today;
+  const attentionItems = q.data.attentionItems ?? [];
+  const pendingItems = q.data.pending.items.map((item) =>
+    item.type === "attention" ?
+      {
+        ...item,
+        onOpen: () => setAttentionOpen(true),
+      }
+    : item,
+  );
   return (
     <section className="rounded-xl border bg-card p-4 shadow-[var(--shadow-card)]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -52,7 +68,7 @@ export function DashboardMyDayCard() {
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <h3 className="mb-2 text-sm font-semibold">Pending ({q.data.pending.count})</h3>
-          <AgentDayPendingBlock items={q.data.pending.items} />
+          <AgentDayPendingBlock items={pendingItems} />
         </div>
         <div>
           <h3 className="mb-2 text-sm font-semibold">Done today</h3>
@@ -66,6 +82,17 @@ export function DashboardMyDayCard() {
           {t.estimateSeconds > 0 ? formatEstTicketLabel(t.estimateSeconds) : "—"}
         </p>
       ) : null}
+
+      <Dialog open={attentionOpen} onOpenChange={setAttentionOpen}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Mentions &amp; discussions</DialogTitle>
+          </DialogHeader>
+          {attentionItems.length ?
+            <AttentionList items={attentionItems} embedded />
+          : <p className="text-sm text-muted-foreground">You&apos;re all caught up.</p>}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

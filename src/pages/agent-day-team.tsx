@@ -1,11 +1,10 @@
-import { useMemo, useState, type MouseEvent } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
 import { formatDurationSeconds, formatEstTicketLabel } from "@/lib/format-agent-day";
-import { AGENT_DAY_TEAM_PATH } from "@/lib/agent-day-paths";
 import { AgentDayAgentSheet } from "@/components/agent-day/agent-day-agent-sheet";
 import { AgentDaySettingsDialog } from "@/components/agent-day/agent-day-settings-dialog";
 import {
@@ -181,12 +180,12 @@ function NumBtn({
 }
 
 export function AgentDayTeamPage() {
-  const { effective } = useAuth();
+  const { effective, can } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const panelAgentId = searchParams.get("agent");
   const panelDate = searchParams.get("date") || todayIst();
-  const { can } = useAuth();
   const canTeam = can("agent_day.view_team");
+  const selfOnly = !canTeam && can("agent_day.view_own");
   const [preset, setPreset] = useState<AgentDayDatePreset>("today");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -196,14 +195,6 @@ export function AgentDayTeamPage() {
 
   const range = presetToRange(preset, customFrom, customTo);
 
-  if (!canTeam && can("agent_day.view_own")) {
-    const q = new URLSearchParams({ agent: effective?.id || "" });
-    return <Navigate to={`${AGENT_DAY_TEAM_PATH}?${q.toString()}`} replace />;
-  }
-  if (!canTeam) {
-    return <p className="p-6 text-sm text-muted-foreground">You do not have access to Agent Day.</p>;
-  }
-
   const activityQ = useQuery({
     queryKey: ["support-analytics", "agent-activity", range.dateFrom, range.dateTo],
     queryFn: () => {
@@ -211,6 +202,7 @@ export function AgentDayTeamPage() {
       return api<ActivityPayload>(`/api/support-analytics/agent-activity?${p.toString()}`);
     },
     staleTime: STALE.operational,
+    enabled: canTeam || selfOnly,
   });
 
   const teamQ = useQuery({
@@ -219,6 +211,16 @@ export function AgentDayTeamPage() {
       api<{ rows: TeamRow[] }>(
         `/api/agent-day/team?dateFrom=${encodeURIComponent(range.dateFrom)}&dateTo=${encodeURIComponent(range.dateTo)}`,
       ),
+    enabled: canTeam,
+  });
+
+  const mySummaryQ = useQuery({
+    queryKey: ["agent-day-my-summary", range.dateFrom, range.dateTo],
+    queryFn: () =>
+      api<{ row: TeamRow | null; hubAgentId: string; agentName: string }>(
+        `/api/agent-day/my-summary?dateFrom=${encodeURIComponent(range.dateFrom)}&dateTo=${encodeURIComponent(range.dateTo)}`,
+      ),
+    enabled: selfOnly && Boolean(effective?.id),
   });
 
   const pendingQ = useQuery({
@@ -228,8 +230,53 @@ export function AgentDayTeamPage() {
     staleTime: STALE.operational,
   });
 
+  const selfPendingQ = useQuery({
+    queryKey: ["agent-pending", "me", "summary"],
+    queryFn: () => api<{ pending: PendingSummary }>("/api/agent-pending/me"),
+    enabled: selfOnly && Boolean(effective?.id),
+    staleTime: STALE.operational,
+  });
+
+  useEffect(() => {
+    if (!selfOnly || !effective?.id || panelAgentId === effective.id) return;
+    const q = new URLSearchParams(searchParams);
+    q.set("agent", effective.id);
+    if (!q.get("date")) q.set("date", range.dateTo);
+    setSearchParams(q, { replace: true });
+  }, [selfOnly, effective?.id, panelAgentId, range.dateTo, searchParams, setSearchParams]);
+
   const rows = useMemo(() => {
     const actByFd = new Map((activityQ.data?.agents ?? []).map((a) => [a.agentFreshdeskId, a]));
+    if (selfOnly) {
+      const t = mySummaryQ.data?.row;
+      if (!t) return [];
+      const act = t.freshdeskAgentId ? actByFd.get(t.freshdeskAgentId) : undefined;
+      const pending = selfPendingQ.data?.pending;
+      const hubId = mySummaryQ.data?.hubAgentId || t.hubAgentId;
+      const name = mySummaryQ.data?.agentName || t.agentName;
+      return [
+        {
+          hubAgentId: hubId,
+          agentName: name,
+          freshdeskAgentId: t.freshdeskAgentId ?? null,
+          presenceStatusLabel: act?.presenceStatusLabel ?? undefined,
+          presenceDot: act?.presenceDot ?? undefined,
+          pending,
+          tickets: act?.uniqueTicketsTouched ?? t.ticketsTouched,
+          replies: act?.publicReplies ?? t.replies,
+          notes: act?.privateNotes ?? t.notes,
+          assigned: act?.assignedToday ?? t.assigns,
+          resolved: act?.resolvedToday ?? t.resolves,
+          open: act?.openNow ?? t.openNow,
+          estimateSeconds: t.tiles.estimateSeconds ?? 0,
+          inboundCalls: t.inboundCalls ?? 0,
+          outboundCalls: t.outboundCalls ?? 0,
+          callTimeSeconds: t.tiles.callTimeSeconds,
+          lastActiveAt: act?.lastActivityAt || t.lastActiveAt,
+          activityAgent: act,
+        } satisfies MergedRow,
+      ];
+    }
     const merged: MergedRow[] = (teamQ.data?.rows ?? []).map((t) => {
       const act = t.freshdeskAgentId ? actByFd.get(t.freshdeskAgentId) : undefined;
       return {
@@ -275,7 +322,16 @@ export function AgentDayTeamPage() {
       return 0;
     });
     return filtered;
-  }, [teamQ.data?.rows, activityQ.data?.agents, pendingQ.data?.summaries, sortKey, sortDir]);
+  }, [
+    selfOnly,
+    mySummaryQ.data,
+    selfPendingQ.data?.pending,
+    teamQ.data?.rows,
+    activityQ.data?.agents,
+    pendingQ.data?.summaries,
+    sortKey,
+    sortDir,
+  ]);
 
   const openActivityDrill = (
     row: MergedRow,
@@ -341,6 +397,14 @@ export function AgentDayTeamPage() {
       : AGENT_TICKET_TIME_TIP);
   const colTips = { ...COL_TIPS, ticketTime: ticketTimeTip };
 
+  if (!canTeam && !selfOnly) {
+    return <p className="p-6 text-sm text-muted-foreground">You do not have access to Agent Day.</p>;
+  }
+
+  const tableLoading = selfOnly ?
+    mySummaryQ.isLoading || activityQ.isLoading || selfPendingQ.isLoading
+  : teamQ.isLoading || activityQ.isLoading;
+
   return (
     <div className="mx-auto max-w-[1680px] space-y-4 p-6" data-testid="agent-day-team-page">
       <div>
@@ -359,7 +423,7 @@ export function AgentDayTeamPage() {
           onCustomFrom={setCustomFrom}
           onCustomTo={setCustomTo}
         />
-        <AgentDaySettingsDialog />
+        {canTeam ? <AgentDaySettingsDialog /> : null}
       </div>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
@@ -381,7 +445,7 @@ export function AgentDayTeamPage() {
             </tr>
           </thead>
           <tbody>
-            {teamQ.isLoading || activityQ.isLoading ?
+            {tableLoading ?
               <tr>
                 <td colSpan={12} className="p-8 text-muted-foreground">
                   Loading…
@@ -493,7 +557,7 @@ export function AgentDayTeamPage() {
         </table>
       </div>
 
-      <AgentDayTodayGlance />
+      {canTeam ? <AgentDayTodayGlance /> : null}
 
       <AgentDayMetricDialog state={metricDialog} onClose={() => setMetricDialog(null)} />
 

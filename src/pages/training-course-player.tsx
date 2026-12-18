@@ -104,6 +104,7 @@ export function TrainingCoursePlayerPage() {
               onClick={() => {
                 if (!cont) return;
                 if (cont.kind === "lesson") navigate(`/training/courses/${courseId}/lessons/${cont.lessonId}`);
+                else if (cont.scope === "final") navigate(`/training/final/${cont.quizId}?course=${courseId}`);
                 else navigate(`/training/quizzes/${cont.quizId}?course=${courseId}`);
               }}
             >

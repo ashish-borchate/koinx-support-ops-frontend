@@ -134,7 +134,12 @@ export function moduleUnlockHint(data: TrainingPlayerResponse, moduleIndex: numb
   return `Complete Module ${prevNum} to unlock`;
 }
 
-export function findContinueTarget(data: TrainingPlayerResponse): { kind: "lesson"; lessonId: string; title: string } | { kind: "quiz"; quizId: string; title: string } | null {
+export function findContinueTarget(
+  data: TrainingPlayerResponse,
+):
+  | { kind: "lesson"; lessonId: string; title: string }
+  | { kind: "quiz"; quizId: string; title: string; scope?: string }
+  | null {
   for (const mod of data.outline) {
     const ms = data.moduleStates[mod.id];
     if (progressionLocked(data, ms?.locked)) continue;
@@ -155,7 +160,22 @@ export function findContinueTarget(data: TrainingPlayerResponse): { kind: "lesso
     const modQuiz = ms?.quizId;
     if (modQuiz && ms.quizPassed === false) {
       const q = data.quizzes.find((x) => x.id === modQuiz);
-      return { kind: "quiz", quizId: modQuiz, title: q?.title || "Module quiz" };
+      return { kind: "quiz", quizId: modQuiz, title: q?.title || "Module quiz", scope: q?.scope };
+    }
+    const finalQ = data.quizzes.find((q) => q.scope === "final" && q.refId === mod.id);
+    if (finalQ) {
+      const att = data.quizAttempts[finalQ.id];
+      if (!att?.passed) {
+        const allModsPassed = data.outline.every((m) => {
+          if (m.id === mod.id) return true;
+          const mq = data.quizzes.find((q) => q.scope === "module" && q.refId === m.id);
+          if (!mq?.gated) return true;
+          return data.moduleStates[m.id]?.quizPassed;
+        });
+        if (allModsPassed && !progressionLocked(data, ms?.locked)) {
+          return { kind: "quiz", quizId: finalQ.id, title: finalQ.title || "Final assessment", scope: "final" };
+        }
+      }
     }
   }
   const first = data.outline[0]?.sections[0]?.lessons[0];

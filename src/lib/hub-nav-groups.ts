@@ -233,6 +233,13 @@ export const HUB_NAV_GROUPS: HubNavGroupDef[] = [
         resolveTo: () => "/training/dashboard",
         matchesPath: (pathname) => pathname.startsWith("/training/dashboard"),
       },
+      {
+        id: "training-assessment-marking",
+        label: "Assessment marking",
+        any: ["training.edit"],
+        resolveTo: () => "/training/assessment-marking",
+        matchesPath: (pathname) => pathname.startsWith("/training/assessment-marking"),
+      },
     ],
   },
   {

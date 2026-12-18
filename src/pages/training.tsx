@@ -13,6 +13,8 @@ import { TrainingReportsPage } from "@/pages/training-reports";
 import { TrainingCertificatePage } from "@/pages/training-certificate";
 import { TrainingImportPage } from "@/pages/training-import";
 import { TrainingDashboardPage } from "@/pages/training-dashboard";
+import { TrainingFinalExamPage } from "@/pages/training-final-exam";
+import { TrainingAssessmentMarkingPage } from "@/pages/training-assessment-marking";
 
 function TrainingSandboxRoute() {
   const { can } = useAuth();
@@ -50,6 +52,15 @@ export function TrainingRoutes() {
         <Route path="courses/:courseId/lessons/:lessonId" element={<TrainingLessonViewPage />} />
         <Route path="courses/:courseId/certificate" element={<TrainingCertificatePage />} />
         <Route path="quizzes/:quizId" element={<TrainingQuizPage />} />
+        <Route path="final/:quizId" element={<TrainingFinalExamPage />} />
+        <Route
+          path="assessment-marking"
+          element={
+            <TrainingEditRoute>
+              <TrainingAssessmentMarkingPage />
+            </TrainingEditRoute>
+          }
+        />
         <Route
           path="quizzes/:quizId/edit"
           element={

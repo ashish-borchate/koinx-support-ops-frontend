@@ -34,7 +34,18 @@ export type TrainingImportReport = {
       }[];
       quiz: { externalId: string; action: ImportRowAction; id?: string; questionCount: number; quizEditUrl?: string };
     }[];
-    quiz: { externalId: string; action: ImportRowAction; id?: string; questionCount: number; quizEditUrl?: string };
+    quiz: {
+      externalId: string;
+      action: ImportRowAction;
+      id?: string;
+      questionCount: number;
+      quizEditUrl?: string;
+      scope?: string;
+      totalMarks?: number;
+      imageCount?: number;
+      parts?: { id: string; title: string; questionCount: number; writtenCount?: number; marks: number }[];
+      cases?: { id: string; title: string; marks: number; questionCount: number }[];
+    };
   }[];
   screenshots: { found: string[]; missing: string[] };
   videoSlots: string[];
@@ -640,6 +651,24 @@ export function TrainingImportReportView({ report, imported }: { report: Trainin
               <ActionBadge action={mod.action} />
               {mod.title}
             </div>
+            {mod.quiz?.scope === "final" && mod.quiz.parts?.length ? (
+              <div className="ml-3 mt-2 rounded-lg border border-violet-500/30 bg-violet-500/5 p-3 text-xs">
+                <p className="font-semibold">
+                  Final assessment · {mod.quiz.totalMarks ?? 100} marks · {mod.quiz.imageCount ?? 0} exam images
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {mod.quiz.parts.map((p) => (
+                    <li key={p.id}>
+                      {p.title}: {p.questionCount} questions, {p.marks} marks
+                      {p.writtenCount ? ` (${p.writtenCount} written)` : ""}
+                    </li>
+                  ))}
+                </ul>
+                {mod.quiz.cases?.length ? (
+                  <p className="mt-2 text-muted-foreground">{mod.quiz.cases.length} case studies</p>
+                ) : null}
+              </div>
+            ) : null}
             {mod.sections.map((sec) => (
               <div key={sec.externalId} className="ml-3 mt-2 border-l pl-3">
                 <div className="flex items-center gap-2 text-sm">

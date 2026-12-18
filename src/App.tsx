@@ -43,6 +43,7 @@ import { AgentDayDetailPage } from "@/pages/agent-day-detail";
 import { LegacyPerformanceRedirect, PerformanceCenterPage } from "@/pages/performance-center";
 import { NotificationsPage } from "@/pages/notifications";
 import { NotificationSettingsPage } from "@/pages/notification-settings";
+import { SlackSettingsPage } from "@/pages/slack-settings";
 import { PageLoader } from "@/components/bits";
 
 const HandbookRoutes = lazy(() =>
@@ -425,6 +426,14 @@ export default function App() {
           element={
             <Permit any={["notification_center.manage"]}>
               <NotificationSettingsPage />
+            </Permit>
+          }
+        />
+        <Route
+          path="/admin/slack-settings"
+          element={
+            <Permit any={["notification_center.manage"]}>
+              <SlackSettingsPage />
             </Permit>
           }
         />

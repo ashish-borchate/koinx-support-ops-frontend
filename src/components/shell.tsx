@@ -143,6 +143,12 @@ function AccountMenu() {
             Notification settings
           </DropdownMenuItem>
         ) : null}
+        {can("notification_center.manage") ? (
+          <DropdownMenuItem onClick={() => navigate("/admin/slack-settings")}>
+            <Bell />
+            Slack
+          </DropdownMenuItem>
+        ) : null}
         {can("view_as") ? (
           <DropdownMenuItem onClick={() => navigate("/view-as")}>
             <Eye />

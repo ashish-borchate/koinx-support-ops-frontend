@@ -127,6 +127,9 @@ export function TrainingCoursePlayerPage() {
           const target = mod.sections[0]?.lessons[0];
           const outcome = moduleLearningOutcome(mod.description);
           const moduleLocked = progressionLocked(data, data.moduleStates[mod.id]?.locked);
+          const isFinalModule = Boolean(data.moduleStates[mod.id]?.isFinalAssessment);
+          const finalQuizId = data.moduleStates[mod.id]?.quizId;
+          const displayNum = mi + 1;
           return (
             <article key={mod.id} id={`training-module-${mod.id}`} className="rounded-xl border border-border bg-card scroll-mt-20">
               <div className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -136,7 +139,7 @@ export function TrainingCoursePlayerPage() {
                   onClick={() => toggleModule(mod.id)}
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-sm font-semibold text-primary">
-                    {mi + 1}
+                    {displayNum}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 font-semibold">
@@ -153,7 +156,9 @@ export function TrainingCoursePlayerPage() {
                       </p>
                     ) : (
                       <p className="text-[13px] text-muted-foreground">
-                        {lessonCount} lessons · {est} min · {qCount} quizzes
+                        {isFinalModule
+                          ? `${lessonCount} lesson · ${est} min · 100-mark final exam`
+                          : `${lessonCount} lessons · ${est} min · ${qCount} quizzes`}
                       </p>
                     )}
                   </div>
@@ -166,21 +171,26 @@ export function TrainingCoursePlayerPage() {
                     <div className="h-full bg-primary" style={{ width: `${prog.pct}%` }} />
                   </div>
                 </div>
-                <StatusChip status={status} hint={moduleUnlockHint(data, mi)} />
+                <StatusChip status={status} hint={moduleUnlockHint(data, mi, mod.id)} />
                 <Button
                   size="sm"
                   variant={moduleLocked ? "outline" : "default"}
                   className={cn("h-9", moduleLocked && "pointer-events-auto cursor-not-allowed opacity-50")}
                   disabled={moduleLocked}
+                  title={moduleLocked ? data.moduleStates[mod.id]?.lockHint || undefined : undefined}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (moduleLocked) return;
+                    if (isFinalModule && finalQuizId) {
+                      navigate(`/training/final/${finalQuizId}?course=${courseId}`);
+                      return;
+                    }
                     if (prog.done < prog.total && target && !progressionLocked(data, data.lessonStates[target.id]?.locked)) {
                       navigate(`/training/courses/${courseId}/lessons/${target.id}`);
                     } else if (cont?.kind === "lesson") navigate(`/training/courses/${courseId}/lessons/${cont.lessonId}`);
                   }}
                 >
-                  {prog.done === 0 ? "Start" : "Continue"}
+                  {isFinalModule ? "Start" : prog.done === 0 ? "Start" : "Continue"}
                 </Button>
                 <button
                   type="button"

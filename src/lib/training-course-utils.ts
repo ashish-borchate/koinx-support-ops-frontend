@@ -124,7 +124,9 @@ export function moduleStatus(data: TrainingPlayerResponse, moduleId: string): Mo
   return "in_progress";
 }
 
-export function moduleUnlockHint(data: TrainingPlayerResponse, moduleIndex: number) {
+export function moduleUnlockHint(data: TrainingPlayerResponse, moduleIndex: number, moduleId?: string) {
+  const hint = moduleId ? data.moduleStates[moduleId]?.lockHint : undefined;
+  if (hint) return hint;
   if (moduleIndex <= 0) return null;
   const prev = data.outline[moduleIndex - 1];
   if (!prev) return "Complete the previous module to unlock";
@@ -210,6 +212,7 @@ export function adjacentLessonTitles(data: TrainingPlayerResponse, lessonId: str
 
 export function moduleQuizCount(data: TrainingPlayerResponse, moduleId: string) {
   let n = 0;
+  if (quizForRef(data, "final", moduleId)) return 1;
   if (quizForRef(data, "module", moduleId)) n += 1;
   const mod = data.outline.find((m) => m.id === moduleId);
   for (const sec of mod?.sections || []) {

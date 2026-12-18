@@ -7,6 +7,7 @@ export type TrainingPlayerResponse = {
   quizAttempts: Record<string, { score: number; passed: boolean; retakeAvailable?: boolean }>;
   outline: {
     id: string;
+    externalId?: string;
     title: string;
     description: string;
     order: number;
@@ -23,5 +24,8 @@ export type TrainingPlayerResponse = {
     string,
     { locked: boolean; quizPassed: boolean; quizId?: string; lessonsComplete: boolean }
   >;
-  moduleStates: Record<string, { locked: boolean; quizPassed: boolean; quizId?: string }>;
+  moduleStates: Record<
+    string,
+    { locked: boolean; quizPassed: boolean; quizId?: string; lockHint?: string; isFinalAssessment?: boolean }
+  >;
 };

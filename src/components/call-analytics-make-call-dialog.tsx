@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Phone } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +25,7 @@ import {
   manualDialBlockedReasonMessage,
   maskPhoneForDialToast,
   parseCustomerPhoneInput,
+  resolveStoredCallerId,
 } from "@/lib/manual-dial";
 import { cn } from "@/lib/utils";
 
@@ -191,6 +193,8 @@ export function CallAnalyticsMakeCallDialog({
 }) {
   const [to, setTo] = useState("");
   const [callerId, setCallerId] = useState<string>("");
+  const [otherNumber, setOtherNumber] = useState(false);
+  const [customCallerId, setCustomCallerId] = useState("");
   const [goOnlineOpen, setGoOnlineOpen] = useState(false);
   const [busyOpen, setBusyOpen] = useState(false);
 
@@ -207,15 +211,28 @@ export function CallAnalyticsMakeCallDialog({
 
   useEffect(() => {
     if (!open) return;
-    setCallerId("");
     setTo(initialTo ? customerPhoneDisplayValue(initialTo) : "");
+    setOtherNumber(false);
+    setCustomCallerId("");
   }, [open, initialTo]);
+
+  useEffect(() => {
+    if (!open || !callerOptions.length) return;
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(MANUAL_DIAL_LAST_CALLER_ID_KEY);
+    } catch {
+      stored = null;
+    }
+    setCallerId(resolveStoredCallerId(stored, callerOptions, optionsQ.data?.defaultCallerId ?? null));
+  }, [open, callerOptions, optionsQ.data?.defaultCallerId]);
 
   const dialM = useMutation({
     mutationFn: () => {
-      const selectedOption = callerOptions.find((o) => o.phone === callerId);
-      const lineLabel = selectedOption ? callerSegmentLabel(selectedOption) : formatExoPhoneDisplay(callerId);
-      return placeManualOutboundCall({ to, callerId, lineLabel });
+      const activeCallerId = otherNumber ? customCallerId.replace(/\D/g, "") : callerId;
+      const selectedOption = callerOptions.find((o) => o.phone === activeCallerId);
+      const lineLabel = selectedOption ? callerSegmentLabel(selectedOption) : formatExoPhoneDisplay(activeCallerId);
+      return placeManualOutboundCall({ to, callerId: activeCallerId, lineLabel });
     },
     onSuccess: () => onOpenChange(false),
     onError: (e: Error) => toast.error(e.message),
@@ -225,7 +242,8 @@ export function CallAnalyticsMakeCallDialog({
   const blockedMsg = manualDialBlockedReasonMessage(dialBlockedReason, optionsQ.data?.canClickToCall);
   const agentPhone = optionsQ.data?.agentPhone;
   const phoneOk = isValidCustomerPhoneInput(to);
-  const readyToCall = Boolean(canDial && phoneOk && callerId);
+  const activeCallerId = otherNumber ? customCallerId.replace(/\D/g, "") : callerId;
+  const readyToCall = Boolean(canDial && phoneOk && activeCallerId.length >= 10);
 
   const attemptCall = () => {
     if (!readyToCall) return;
@@ -261,11 +279,48 @@ export function CallAnalyticsMakeCallDialog({
               </div>
             ) : null}
 
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Caller ID</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 text-xs"
+                onClick={() =>
+                  void api<{ callerIdOptions: CallerIdOption[] }>("/api/call-analytics/dial/caller-ids/refresh", {
+                    method: "POST",
+                  }).then(() => optionsQ.refetch())
+                }
+              >
+                <RefreshCw className="size-3" />
+                Refresh
+              </Button>
+            </div>
             <ManualDialCallerIdSegments
               callerId={callerId}
-              onCallerIdChange={setCallerId}
+              onCallerIdChange={(v) => {
+                setOtherNumber(false);
+                setCallerId(v);
+              }}
               callerOptions={callerOptions}
             />
+            <button
+              type="button"
+              className={cn(
+                "rounded-lg border px-3 py-2 text-left text-xs",
+                otherNumber ? "border-primary ring-1 ring-primary" : "border-border",
+              )}
+              onClick={() => setOtherNumber(true)}
+            >
+              Other number…
+            </button>
+            {otherNumber ? (
+              <Input
+                placeholder="ExoPhone on our account"
+                value={customCallerId}
+                onChange={(e) => setCustomCallerId(e.target.value)}
+              />
+            ) : null}
 
             <Button
               type="button"

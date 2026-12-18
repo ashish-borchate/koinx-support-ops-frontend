@@ -60,7 +60,7 @@ import {
 // Offline / on-call guards
 {
   assert.equal(manualDialBlockReason({ exotelDeviceOn: false, exotelPresenceState: "available" }), "offline");
-  assert.equal(manualDialBlockReason({ exotelDeviceOn: true, exotelPresenceState: "on_call" }), "on_call");
+  assert.equal(manualDialBlockReason({ exotelDeviceOn: true, exotelPresenceState: "on_call" }), null);
   assert.equal(manualDialBlockReason({ exotelDeviceOn: true, exotelPresenceState: "available" }), null);
 }
 

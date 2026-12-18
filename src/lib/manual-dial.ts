@@ -45,7 +45,6 @@ export function manualDialBlockReason(input: {
   exotelPresenceState: ManualDialPresenceState;
 }): ManualDialBlock | null {
   if (input.exotelDeviceOn === false) return "offline";
-  if (input.exotelPresenceState === "on_call") return "on_call";
   return null;
 }
 

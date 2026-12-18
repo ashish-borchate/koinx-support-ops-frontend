@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { formatAgentDayClockIst, formatDurationSeconds, formatEstTicketLabel } from "@/lib/format-agent-day";
 import { AGENT_DAY_TEAM_PATH } from "@/lib/agent-day-paths";
 import { AgentDayAgentSheet } from "@/components/agent-day/agent-day-agent-sheet";
+import { AgentDaySettingsDialog } from "@/components/agent-day/agent-day-settings-dialog";
 import {
   AgentDayPeriodToolbar,
   presetToRange,
@@ -89,7 +90,7 @@ const COL_TIPS: Record<string, string> = {
   assigned: "Assign or reassign events.",
   resolved: "Tickets marked resolved.",
   open: "Open tickets currently assigned (when synced).",
-  ticketTime: "Estimated ticket work: replies × 4m + notes × 2m + resolves × 3m.",
+  ticketTime: "Estimated ticket work from replies and private notes. Calls are separate.",
   calls: "Inbound / outbound Exotel calls connected in the range.",
   callTime: "Talk time plus 2m wrap per call.",
   lastActive: "Last ticket or call activity (IST).",
@@ -132,7 +133,11 @@ function todayIst() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 }
 
+const AGENT_TICKET_TIME_TIP =
+  "This is an estimate. The confirmed number is updated the next day.";
+
 export function AgentDayTeamPage() {
+  const { effective } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const panelAgentId = searchParams.get("agent");
   const panelDate = searchParams.get("date") || todayIst();
@@ -255,6 +260,20 @@ export function AgentDayTeamPage() {
   };
 
   const detailDate = range.dateTo;
+  const settingsQ = useQuery({
+    queryKey: ["agent-day-settings"],
+    queryFn: () => api<{ estimateTooltip?: string }>("/api/agent-day/settings"),
+    enabled:
+      effective?.roleKey === "admin" ||
+      effective?.roleKey === "supervisor" ||
+      effective?.roleKey === "senior_agent",
+  });
+  const ticketTimeTip =
+    settingsQ.data?.estimateTooltip ??
+    (effective?.roleKey === "admin" || effective?.roleKey === "supervisor" || effective?.roleKey === "senior_agent"
+      ? "Estimate: replies × 7m + notes × 5m. Calls counted separately."
+      : AGENT_TICKET_TIME_TIP);
+  const colTips = { ...COL_TIPS, ticketTime: ticketTimeTip };
 
   return (
     <div className="mx-auto max-w-[1680px] space-y-4 p-6" data-testid="agent-day-team-page">
@@ -265,17 +284,20 @@ export function AgentDayTeamPage() {
         </p>
       </div>
 
-      <AgentDayPeriodToolbar
-        preset={preset}
-        onPresetChange={setPreset}
-        customFrom={customFrom}
-        customTo={customTo}
-        onCustomFrom={setCustomFrom}
-        onCustomTo={setCustomTo}
-        groupFilter={groupFilter}
-        onGroupFilter={setGroupFilter}
-        availableGroups={activityQ.data?.availableGroups ?? []}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <AgentDayPeriodToolbar
+          preset={preset}
+          onPresetChange={setPreset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onCustomFrom={setCustomFrom}
+          onCustomTo={setCustomTo}
+          groupFilter={groupFilter}
+          onGroupFilter={setGroupFilter}
+          availableGroups={activityQ.data?.availableGroups ?? []}
+        />
+        <AgentDaySettingsDialog />
+      </div>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full min-w-[1100px] text-sm">
@@ -288,7 +310,7 @@ export function AgentDayTeamPage() {
               <Th label="Assigned" tip={COL_TIPS.assigned} sortable onClick={() => toggleSort("assigned")} className="text-right" />
               <Th label="Resolved" tip={COL_TIPS.resolved} sortable onClick={() => toggleSort("resolved")} className="text-right" />
               <Th label="Open" tip={COL_TIPS.open} sortable onClick={() => toggleSort("open")} className="text-right" />
-              <Th label="Ticket time (est.)" tip={COL_TIPS.ticketTime} sortable onClick={() => toggleSort("estimateSeconds")} className="text-right" />
+              <Th label="Ticket time (est.)" tip={colTips.ticketTime} sortable onClick={() => toggleSort("estimateSeconds")} className="text-right" />
               <Th label="Calls (in / out)" tip={COL_TIPS.calls} sortable onClick={() => toggleSort("calls")} className="text-right" />
               <Th label="Call time" tip={COL_TIPS.callTime} sortable onClick={() => toggleSort("callTimeSeconds")} className="text-right" />
               <Th label="Last active" tip={COL_TIPS.lastActive} sortable onClick={() => toggleSort("lastActive")} className="text-right" />

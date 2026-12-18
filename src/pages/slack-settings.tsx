@@ -66,6 +66,18 @@ type SlackUserRow = {
 
 type SlackActionFeedback = { kind: "success" | "error"; message: string } | null;
 
+function manualSlackUserIdInlineError(raw: string): string | null {
+  const id = raw.trim();
+  if (!id) return null;
+  if (id.startsWith("D")) {
+    return "This is a DM channel ID (D…). Open the member's profile in Slack → ⋮ → Copy member ID (starts with U or W).";
+  }
+  if (!/^[UW][A-Z0-9]+$/i.test(id)) {
+    return "Member ID must start with U or W.";
+  }
+  return null;
+}
+
 function ActionBanner({ feedback }: { feedback: SlackActionFeedback }) {
   if (!feedback) return null;
   return (
@@ -103,6 +115,7 @@ function SlackUserMappingRow({
 
   const dirty =
     slackEmailOverride !== u.slackEmailOverride || manualSlackUserId !== u.manualSlackUserId;
+  const manualIdError = manualSlackUserIdInlineError(manualSlackUserId);
 
   return (
     <li className="space-y-2 px-3 py-3">
@@ -163,7 +176,11 @@ function SlackUserMappingRow({
             placeholder="U01234567"
             value={manualSlackUserId}
             onChange={(e) => setManualSlackUserId(e.target.value)}
+            aria-invalid={Boolean(manualIdError)}
           />
+          {manualIdError ?
+            <p className="text-xs text-red-700">{manualIdError}</p>
+          : null}
         </div>
       </div>
       <div className="flex justify-end">
@@ -172,7 +189,7 @@ function SlackUserMappingRow({
           size="sm"
           variant="secondary"
           className="h-7 text-xs"
-          disabled={!dirty || savePending}
+          disabled={!dirty || savePending || Boolean(manualIdError)}
           onClick={() => onSaveOverride({ slackEmailOverride, manualSlackUserId })}
         >
           {savePending ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
@@ -189,6 +206,7 @@ export function SlackSettingsPage() {
   const [tab, setTab] = useState("rules");
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [connFeedback, setConnFeedback] = useState<SlackActionFeedback>(null);
+  const [teamChannelIdInput, setTeamChannelIdInput] = useState("");
   const [usersFeedback, setUsersFeedback] = useState<SlackActionFeedback>(null);
   const [recheckId, setRecheckId] = useState<string | null>(null);
   const [saveOverrideId, setSaveOverrideId] = useState<string | null>(null);
@@ -233,6 +251,28 @@ export function SlackSettingsPage() {
       setLocalRules(null);
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  useEffect(() => {
+    const id = statusQ.data?.teamChannelId;
+    if (typeof id === "string") setTeamChannelIdInput(id);
+  }, [statusQ.data?.teamChannelId]);
+
+  const saveChannelIdMut = useMutation({
+    mutationFn: (channelId: string) =>
+      api<Record<string, unknown>>("/api/slack/settings", {
+        method: "PUT",
+        body: JSON.stringify({ teamChannelId: channelId }),
+      }),
+    onSuccess: async () => {
+      setConnFeedback({ kind: "success", message: "Team channel ID saved and validated with Slack." });
+      toast.success("Channel ID saved");
+      await statusQ.refetch();
+    },
+    onError: (e: Error) => {
+      setConnFeedback({ kind: "error", message: e.message });
+      toast.error(e.message);
+    },
   });
 
   const detectChannelMut = useMutation({
@@ -382,6 +422,27 @@ export function SlackSettingsPage() {
           : statusQ.data?.configured === false ?
             <p className="text-sm text-muted-foreground">Slack bot token is not configured on the server.</p>
           : null}
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[14rem] flex-1 space-y-1">
+              <Label className="text-xs">Channel ID (manual)</Label>
+              <Input
+                className="h-8 font-mono text-xs"
+                placeholder="C0123ABCDE or G…"
+                value={teamChannelIdInput}
+                onChange={(e) => setTeamChannelIdInput(e.target.value.trim().toUpperCase())}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={saveChannelIdMut.isPending || !teamChannelIdInput.trim()}
+              onClick={() => saveChannelIdMut.mutate(teamChannelIdInput.trim())}
+            >
+              {saveChannelIdMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+              Save channel ID
+            </Button>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"

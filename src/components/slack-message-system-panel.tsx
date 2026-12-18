@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, Eye, Loader2, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { LoadingBlock } from "@/components/bits";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -37,15 +39,66 @@ type Settings = {
 const GROUP_ORDER = ["agent", "supervisor", "senior_agent", "admin", "channel"] as const;
 const GROUP_LABEL: Record<string, string> = {
   agent: "Agents",
-  supervisor: "Prabhat (supervisor)",
-  senior_agent: "Harsh (senior agent)",
-  admin: "Ashish (admin)",
-  channel: "Team channel",
+  supervisor: "Prabhat",
+  senior_agent: "Harsh",
+  admin: "Admin",
+  channel: "Channel",
 };
+
+const SCHEDULE_LABEL: Record<string, string> = {
+  instant: "Instant",
+  shift_start: "Shift start",
+  shift_mid: "Mid-shift",
+  shift_wrap: "Pre wrap-up",
+  shift_guides: "Before shift end",
+  daily_fixed: "Daily",
+  scheduled_poll: "Scheduled",
+};
+
+type PreviewPayload = {
+  text: string;
+  title: string;
+  message?: string;
+  destinationUrl?: string;
+  actionLabel?: string;
+  secondaryDestinationUrl?: string;
+  secondaryActionLabel?: string;
+};
+
+function whenLabel(row: MessageTypeRow, st?: { hourIst?: number; minuteIst?: number }) {
+  if (row.scheduleKind !== "daily_fixed" && !row.editableTime) {
+    return SCHEDULE_LABEL[row.scheduleKind] || row.scheduleKind;
+  }
+  const h = st?.hourIst ?? row.defaultHourIst ?? 9;
+  const m = st?.minuteIst ?? row.defaultMinuteIst ?? 0;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function SlackBubble({ preview }: { preview: PreviewPayload }) {
+  const lines = [preview.title, preview.message].filter(Boolean).join("\n");
+  return (
+    <div className="space-y-3">
+      <div className="rounded-lg border border-l-4 border-l-[#611f69] bg-muted/40 px-3 py-2 text-sm shadow-sm">
+        <p className="whitespace-pre-wrap font-medium text-foreground">{lines}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {preview.actionLabel && preview.destinationUrl ? (
+            <span className="rounded border bg-background px-2 py-0.5 text-xs text-primary">{preview.actionLabel}</span>
+          ) : null}
+          {preview.secondaryActionLabel ? (
+            <span className="rounded border bg-background px-2 py-0.5 text-xs text-primary">{preview.secondaryActionLabel}</span>
+          ) : null}
+        </div>
+      </div>
+      <pre className="whitespace-pre-wrap rounded-md border bg-card p-2 text-xs text-muted-foreground">{preview.text}</pre>
+    </div>
+  );
+}
 
 export function SlackMessageSystemPanel({ adminUsers }: { adminUsers: { id: string; name: string }[] }) {
   const qc = useQueryClient();
-  const [preview, setPreview] = useState<string | null>(null);
+  const [previewRow, setPreviewRow] = useState<PreviewPayload | null>(null);
+  const [previewLabel, setPreviewLabel] = useState("");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const q = useQuery({
     queryKey: ["slack-message-system"],
@@ -56,7 +109,7 @@ export function SlackMessageSystemPanel({ adminUsers }: { adminUsers: { id: stri
     mutationFn: (body: Partial<Settings>) =>
       api<Settings>("/api/slack/message-system", { method: "PUT", body: JSON.stringify(body) }),
     onSuccess: () => {
-      toast.success("Message settings saved");
+      toast.success("Saved");
       void qc.invalidateQueries({ queryKey: ["slack-message-system"] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -64,11 +117,38 @@ export function SlackMessageSystemPanel({ adminUsers }: { adminUsers: { id: stri
 
   const previewM = useMutation({
     mutationFn: (typeId: string) =>
-      api<{ text: string }>("/api/slack/message-system/preview", {
+      api<PreviewPayload>("/api/slack/message-system/preview", {
         method: "POST",
         body: JSON.stringify({ typeId }),
       }),
-    onSuccess: (data) => setPreview(data.text),
+    onSuccess: (data, typeId) => {
+      const label = q.data?.types.find((t) => t.id === typeId)?.label || typeId;
+      setPreviewLabel(label);
+      setPreviewRow(data);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const testM = useMutation({
+    mutationFn: (typeId: string) =>
+      api<{ ok: boolean }>("/api/slack/message-system/send-test", {
+        method: "POST",
+        body: JSON.stringify({ typeId }),
+      }),
+    onSuccess: () => toast.success("Test sent to your Slack DM"),
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const testAllM = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; results: { typeId: string; ok: boolean }[] }>("/api/slack/message-system/send-test", {
+        method: "POST",
+        body: JSON.stringify({ all: true }),
+      }),
+    onSuccess: (data) => {
+      const n = data.results.filter((r) => r.ok).length;
+      toast.success(`Sent ${n}/${data.results.length} test messages`);
+    },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -95,127 +175,205 @@ export function SlackMessageSystemPanel({ adminUsers }: { adminUsers: { id: stri
     });
   };
 
+  const enabledCount = types.filter((t) => settings.types[t.id]?.enabled).length;
+
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Global</CardTitle>
-          <CardDescription>
-            TEST mode sends every message only to the admin recipient, prefixed with the intended recipient. Start in TEST until you switch to LIVE.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-6">
-          <div className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={!settings.paused}
-              onChange={(e) => save.mutate({ ...settings, paused: !e.target.checked })}
-            />
-            <Label>Slack messages active</Label>
-          </div>
-          <div className="space-y-1">
-            <Label>Mode</Label>
-            <Select
-              value={settings.mode}
-              onValueChange={(mode) => save.mutate({ ...settings, mode: mode as "TEST" | "LIVE" })}
-            >
-              <SelectTrigger className="w-[140px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="TEST">TEST</SelectItem>
-                <SelectItem value="LIVE">LIVE</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label>Admin alerts recipient</Label>
-            <Select
-              value={settings.adminRecipientUserId}
-              onValueChange={(id) => save.mutate({ ...settings, adminRecipientUserId: id })}
-            >
-              <SelectTrigger className="w-[220px]">
-                <SelectValue placeholder="Admin" />
-              </SelectTrigger>
-              <SelectContent>
-                {adminUsers.map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="space-y-4">
+      <SlackMessageSystemGlobalBar
+        settings={settings}
+        adminUsers={adminUsers}
+        onPatch={(body) => save.mutate(body)}
+        pending={save.isPending}
+      />
 
-      {grouped.map((group) => (
-        <Card key={group.id}>
-          <CardHeader>
-            <CardTitle className="text-base">{group.label}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {group.rows.map((row) => {
-              const st = settings.types[row.id];
-              return (
-                <div
-                  key={row.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{row.label}</p>
-                    <p className="text-xs text-muted-foreground">{row.description}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {row.editableTime ? (
-                      <input
-                        type="time"
-                        className="h-8 rounded border bg-card px-2 text-xs"
-                        value={`${String(st?.hourIst ?? row.defaultHourIst ?? 9).padStart(2, "0")}:${String(st?.minuteIst ?? 0).padStart(2, "0")}`}
-                        onChange={(e) => {
-                          const [h, m] = e.target.value.split(":").map(Number);
-                          patchType(row.id, { hourIst: h, minuteIst: m });
-                        }}
-                      />
-                    ) : null}
-                    <input
-                      type="checkbox"
-                      checked={Boolean(st?.enabled)}
-                      onChange={(e) => patchType(row.id, { enabled: e.target.checked })}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={previewM.isPending}
-                      onClick={() => previewM.mutate(row.id)}
-                    >
-                      Preview
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      ))}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+        <p className="text-sm text-muted-foreground">
+          {enabledCount} of {types.length} on
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={testAllM.isPending}
+          onClick={() => testAllM.mutate()}
+        >
+          {testAllM.isPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Send className="mr-1 size-3" />}
+          Send all tests
+        </Button>
+      </div>
 
-      {preview ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Preview</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <pre className="whitespace-pre-wrap text-sm">{preview}</pre>
-          </CardContent>
-        </Card>
-      ) : null}
+      {grouped.map((group) => {
+        const onInGroup = group.rows.filter((r) => settings.types[r.id]?.enabled).length;
+        const open = collapsed[group.id] !== true;
+        return (
+          <section key={group.id} className="rounded-lg border">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-muted/50"
+              onClick={() => setCollapsed((c) => ({ ...c, [group.id]: open }))}
+            >
+              <span>
+                {group.label}{" "}
+                <span className="font-normal text-muted-foreground">
+                  ({onInGroup} of {group.rows.length} on)
+                </span>
+              </span>
+              <ChevronDown className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} />
+            </button>
+            {open ? (
+              <div className="border-t">
+                <table className="w-full table-fixed text-sm">
+                  <tbody>
+                    {group.rows.map((row) => {
+                      const st = settings.types[row.id];
+                      return (
+                        <tr key={row.id} className="border-b last:border-0 hover:bg-muted/30">
+                          <td className="w-[38%] px-3 py-2 align-middle">
+                            <p className="font-medium leading-tight">{row.label}</p>
+                            <p className="line-clamp-1 text-xs text-muted-foreground">{row.description}</p>
+                          </td>
+                          <td className="w-[14%] px-2 py-2 align-middle">
+                            {row.editableTime ? (
+                              <Input
+                                type="time"
+                                className="h-8 w-full min-w-0 px-1 text-xs"
+                                value={`${String(st?.hourIst ?? row.defaultHourIst ?? 9).padStart(2, "0")}:${String(st?.minuteIst ?? 0).padStart(2, "0")}`}
+                                onChange={(e) => {
+                                  const [h, m] = e.target.value.split(":").map(Number);
+                                  patchType(row.id, { hourIst: h, minuteIst: m });
+                                }}
+                              />
+                            ) : (
+                              <span className="text-xs text-muted-foreground">{whenLabel(row, st)}</span>
+                            )}
+                          </td>
+                          <td className="w-[10%] px-2 py-2 align-middle">
+                            <ToggleSwitch
+                              checked={Boolean(st?.enabled)}
+                              onCheckedChange={(enabled) => patchType(row.id, { enabled })}
+                              aria-label={`Toggle ${row.label}`}
+                            />
+                          </td>
+                          <td className="w-[18%] px-2 py-2 align-middle">
+                            <div className="flex justify-end gap-0.5">
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                title="Preview"
+                                disabled={previewM.isPending}
+                                onClick={() => previewM.mutate(row.id)}
+                              >
+                                <Eye className="size-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                title="Send test to me"
+                                disabled={testM.isPending}
+                                onClick={() => testM.mutate(row.id)}
+                              >
+                                <Send className="size-4" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </section>
+        );
+      })}
+
+      <Sheet open={Boolean(previewRow)} onOpenChange={(o) => !o && setPreviewRow(null)}>
+        <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>{previewLabel || "Preview"}</SheetTitle>
+          </SheetHeader>
+          {previewRow ? <div className="mt-4">{<SlackBubble preview={previewRow} />}</div> : null}
+        </SheetContent>
+      </Sheet>
 
       {save.isPending ? (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="size-3 animate-spin" /> Saving…
         </p>
       ) : null}
+    </div>
+  );
+}
+
+export function SlackMessageSystemGlobalBar({
+  settings,
+  adminUsers,
+  onPatch,
+  pending,
+}: {
+  settings: Settings;
+  adminUsers: { id: string; name: string }[];
+  onPatch: (body: Partial<Settings>) => void;
+  pending?: boolean;
+}) {
+  const adminName = adminUsers.find((u) => u.id === settings.adminRecipientUserId)?.name || "admin";
+  return (
+    <div
+      className={cn(
+        "sticky top-0 z-20 -mx-1 mb-4 space-y-2 rounded-lg border bg-background/95 px-3 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80",
+        settings.mode === "TEST" && "border-amber-200",
+        settings.mode === "LIVE" && "border-emerald-200",
+      )}
+    >
+      {settings.mode === "TEST" ? (
+        <p className="text-xs font-medium text-amber-900">Test mode: all messages go to {adminName} only</p>
+      ) : (
+        <p className="text-xs font-medium text-emerald-800">Live mode: messages route to real recipients</p>
+      )}
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex rounded-md border p-0.5 text-xs">
+          {(["TEST", "LIVE"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className={cn(
+                "rounded px-3 py-1.5 font-medium transition-colors",
+                settings.mode === mode ? (mode === "TEST" ? "bg-amber-100 text-amber-950" : "bg-emerald-100 text-emerald-950") : "text-muted-foreground",
+              )}
+              onClick={() => onPatch({ ...settings, mode })}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Pause all</span>
+          <ToggleSwitch checked={settings.paused} onCheckedChange={(paused) => onPatch({ ...settings, paused })} aria-label="Pause all Slack messages" />
+        </label>
+        <div className="flex min-w-[12rem] flex-1 flex-col gap-0.5 sm:max-w-xs">
+          <span className="text-xs text-muted-foreground">Admin recipient</span>
+          <Select
+            value={settings.adminRecipientUserId}
+            onValueChange={(id) => onPatch({ ...settings, adminRecipientUserId: id })}
+            disabled={pending}
+          >
+            <SelectTrigger className="h-8">
+              <SelectValue placeholder="Select person" />
+            </SelectTrigger>
+            <SelectContent>
+              {adminUsers.map((u) => (
+                <SelectItem key={u.id} value={u.id}>
+                  {u.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
     </div>
   );
 }

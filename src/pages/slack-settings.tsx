@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, Pencil, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { ErrorBlock, LoadingBlock } from "@/components/bits";
@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SlackMessageSystemPanel } from "@/components/slack-message-system-panel";
+import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import {
   Select,
   SelectContent,
@@ -36,13 +37,6 @@ type SlackRule = {
 
 type CatalogEntry = { eventType: string; label: string; category: string; supportsOverdueOnly?: boolean };
 
-const ROLE_OPTS: { id: SlackRule["destinations"]["roles"][0]; label: string }[] = [
-  { id: "admin", label: "Admin" },
-  { id: "supervisor", label: "Supervisor" },
-  { id: "senior_agent", label: "Senior Agent" },
-  { id: "agent", label: "Agent" },
-];
-
 type SlackScopeStatus = {
   granted: string[];
   required: string[];
@@ -51,10 +45,13 @@ type SlackScopeStatus = {
   authError?: string;
 };
 
+const SUPPORT_ROLE_KEYS = new Set(["agent", "training_agent", "supervisor", "senior_agent", "admin"]);
+
 type SlackUserRow = {
   hubUserId: string;
   name: string;
   email: string;
+  roleKey?: string;
   status: string;
   lastError: string;
   lastErrorDetail?: string;
@@ -94,110 +91,110 @@ function ActionBanner({ feedback }: { feedback: SlackActionFeedback }) {
   );
 }
 
-function SlackUserMappingRow({
+function roleLabel(roleKey?: string) {
+  if (!roleKey) return "—";
+  return roleKey.replace(/_/g, " ");
+}
+
+function SlackMatchChip({ status }: { status: string }) {
+  const label = status === "matched" ? "Matched" : status === "guest" ? "Guest" : "Not found";
+  return (
+    <span
+      className={cn(
+        "rounded px-1.5 py-0.5 text-xs",
+        status === "matched" && "bg-emerald-100 text-emerald-800",
+        status === "guest" && "bg-amber-100 text-amber-900",
+        status === "not_found" && "bg-red-100 text-red-800",
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+function SlackUserTableRow({
   u,
   recheckPending,
   savePending,
+  editing,
+  onEdit,
   onRecheck,
   onSaveOverride,
+  onCancelEdit,
 }: {
   u: SlackUserRow;
   recheckPending: boolean;
   savePending: boolean;
+  editing: boolean;
+  onEdit: () => void;
   onRecheck: () => void;
   onSaveOverride: (payload: { slackEmailOverride: string; manualSlackUserId: string }) => void;
+  onCancelEdit: () => void;
 }) {
   const [slackEmailOverride, setSlackEmailOverride] = useState(u.slackEmailOverride);
   const [manualSlackUserId, setManualSlackUserId] = useState(u.manualSlackUserId);
   useEffect(() => {
     setSlackEmailOverride(u.slackEmailOverride);
     setManualSlackUserId(u.manualSlackUserId);
-  }, [u.slackEmailOverride, u.manualSlackUserId]);
+  }, [u.slackEmailOverride, u.manualSlackUserId, editing]);
 
-  const dirty =
-    slackEmailOverride !== u.slackEmailOverride || manualSlackUserId !== u.manualSlackUserId;
   const manualIdError = manualSlackUserIdInlineError(manualSlackUserId);
 
   return (
-    <li className="space-y-2 px-3 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="font-medium">{u.name}</p>
-          <p className="text-xs text-muted-foreground">Hub email: {u.email}</p>
-          {u.lookupEmail && u.lookupEmail !== u.email ?
-            <p className="text-xs text-muted-foreground">Lookup email: {u.lookupEmail}</p>
-          : null}
-          {u.slackUserId ?
-            <p className="text-xs text-muted-foreground">
-              Slack: {u.slackDisplayName || u.slackUserId} ({u.slackUserId})
-            </p>
-          : null}
-          {u.status === "not_found" && (u.lastErrorDetail || u.lastError) ?
-            <p className="text-xs text-red-700">{u.lastErrorDetail || u.lastError}</p>
-          : null}
-        </div>
-        <span className="flex items-center gap-2">
-          <span
-            className={cn(
-              "rounded px-2 py-0.5 text-xs capitalize",
-              u.status === "matched" && "bg-emerald-100 text-emerald-800",
-              u.status === "guest" && "bg-amber-100 text-amber-900",
-              u.status === "not_found" && "bg-muted text-muted-foreground",
-            )}
-          >
-            {u.status.replace("_", " ")}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 text-xs"
-            disabled={recheckPending}
-            onClick={onRecheck}
-          >
-            {recheckPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
-            Re-check
+    <>
+      <tr className="border-b text-sm">
+        <td className="px-2 py-2 font-medium">{u.name}</td>
+        <td className="px-2 py-2 capitalize text-muted-foreground">{roleLabel(u.roleKey)}</td>
+        <td className="px-2 py-2 text-xs text-muted-foreground">{u.email}</td>
+        <td className="px-2 py-2">
+          <SlackMatchChip status={u.status} />
+        </td>
+        <td className="px-2 py-2 text-xs text-muted-foreground">{u.slackDisplayName || u.slackUserId || "—"}</td>
+        <td className="px-2 py-2 text-right">
+          <Button type="button" size="icon" variant="ghost" className="size-8" disabled={recheckPending} onClick={onRecheck}>
+            {recheckPending ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
           </Button>
-        </span>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label className="text-xs">Slack email override</Label>
-          <Input
-            className="h-8 text-xs"
-            placeholder="slack@company.com"
-            value={slackEmailOverride}
-            onChange={(e) => setSlackEmailOverride(e.target.value)}
-          />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Slack user ID override</Label>
-          <Input
-            className="h-8 text-xs font-mono"
-            placeholder="U01234567"
-            value={manualSlackUserId}
-            onChange={(e) => setManualSlackUserId(e.target.value)}
-            aria-invalid={Boolean(manualIdError)}
-          />
-          {manualIdError ?
-            <p className="text-xs text-red-700">{manualIdError}</p>
-          : null}
-        </div>
-      </div>
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          className="h-7 text-xs"
-          disabled={!dirty || savePending || Boolean(manualIdError)}
-          onClick={() => onSaveOverride({ slackEmailOverride, manualSlackUserId })}
-        >
-          {savePending ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
-          Save override
-        </Button>
-      </div>
-    </li>
+          <Button type="button" size="icon" variant="ghost" className="size-8" onClick={onEdit}>
+            <Pencil className="size-4" />
+          </Button>
+        </td>
+      </tr>
+      {editing ? (
+        <tr className="border-b bg-muted/30">
+          <td colSpan={6} className="px-3 py-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label className="text-xs">Slack email</Label>
+                <Input className="h-8 text-xs" value={slackEmailOverride} onChange={(e) => setSlackEmailOverride(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Slack member ID (U…)</Label>
+                <Input
+                  className="h-8 font-mono text-xs"
+                  value={manualSlackUserId}
+                  onChange={(e) => setManualSlackUserId(e.target.value)}
+                />
+                {manualIdError ? <p className="text-xs text-red-700">{manualIdError}</p> : null}
+              </div>
+            </div>
+            <div className="mt-2 flex justify-end gap-2">
+              <Button type="button" size="sm" variant="ghost" onClick={onCancelEdit}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={savePending || Boolean(manualIdError)}
+                onClick={() => onSaveOverride({ slackEmailOverride, manualSlackUserId })}
+              >
+                {savePending ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
+                Save
+              </Button>
+            </div>
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 }
 
@@ -211,6 +208,12 @@ export function SlackSettingsPage() {
   const [usersFeedback, setUsersFeedback] = useState<SlackActionFeedback>(null);
   const [recheckId, setRecheckId] = useState<string | null>(null);
   const [saveOverrideId, setSaveOverrideId] = useState<string | null>(null);
+  const [editUserId, setEditUserId] = useState<string | null>(null);
+  const [connDetailsOpen, setConnDetailsOpen] = useState(false);
+  const [usersProblemsOnly, setUsersProblemsOnly] = useState(false);
+  const [showAllHubUsers, setShowAllHubUsers] = useState(false);
+  const [logMsgFilter, setLogMsgFilter] = useState("");
+  const [logStatusFilter, setLogStatusFilter] = useState("all");
 
   const statusQ = useQuery({
     queryKey: ["slack-status"],
@@ -241,8 +244,6 @@ export function SlackSettingsPage() {
   const [localRules, setLocalRules] = useState<SlackRule[] | null>(null);
   const rules = localRules ?? catalogQ.data?.rules ?? [];
   const catalog = catalogQ.data?.catalog ?? [];
-
-  const labelByType = useMemo(() => new Map(catalog.map((c) => [c.eventType, c.label])), [catalog]);
 
   const saveRulesMut = useMutation({
     mutationFn: (payload: SlackRule[]) => api("/api/slack/rules", { method: "PUT", body: JSON.stringify({ rules: payload }) }),
@@ -363,6 +364,32 @@ export function SlackSettingsPage() {
   });
 
   const scopes = statusQ.data?.scopes as SlackScopeStatus | null | undefined;
+  const scopesOk = scopes ? scopes.missing.length === 0 && scopes.authOk : Boolean(statusQ.data?.configured);
+  const scopeCount = scopes ? `${scopes.granted.filter((s) => scopes.required.includes(s)).length}/${scopes.required.length}` : "—";
+  const channelName = String(statusQ.data?.teamChannelName || "koinx-support-hub-notifications");
+
+  const filteredUsers = useMemo(() => {
+    let list = usersQ.data?.users ?? [];
+    if (!showAllHubUsers) {
+      list = list.filter((u) => u.roleKey && SUPPORT_ROLE_KEYS.has(u.roleKey));
+    }
+    if (usersProblemsOnly) {
+      list = list.filter((u) => u.status !== "matched");
+    }
+    return list;
+  }, [usersQ.data?.users, showAllHubUsers, usersProblemsOnly]);
+
+  const logItems = useMemo(() => {
+    let items = logQ.data?.items ?? [];
+    if (logMsgFilter.trim()) {
+      const q = logMsgFilter.trim().toLowerCase();
+      items = items.filter((r) => (r.hubEventType || r.preview || "").toLowerCase().includes(q));
+    }
+    if (logStatusFilter !== "all") {
+      items = items.filter((r) => r.status === logStatusFilter);
+    }
+    return items;
+  }, [logQ.data?.items, logMsgFilter, logStatusFilter]);
 
   const patchRule = (eventType: string, patch: Partial<SlackRule>) => {
     setLocalRules(
@@ -382,87 +409,63 @@ export function SlackSettingsPage() {
         </p>
       </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Connection</CardTitle>
-          <CardDescription>
-            Team channel: #{String(statusQ.data?.teamChannelName || "koinx-support-hub-notifications")}
-            {statusQ.data?.teamChannelId ? ` · ${String(statusQ.data.teamChannelId)}` : " · not detected yet"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {scopes ?
-            <div className="space-y-2 text-sm">
-              <p className="font-medium">Bot token scopes</p>
-              {!scopes.authOk && scopes.authError ?
-                <p className="text-xs text-red-700">auth.test failed: {scopes.authError}</p>
-              : null}
-              <div className="flex flex-wrap gap-1.5">
-                {scopes.required.map((s) => {
-                  const granted = scopes.granted.includes(s);
-                  return (
-                    <span
-                      key={s}
-                      className={cn(
-                        "rounded border px-2 py-0.5 font-mono text-xs",
-                        granted ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-800",
-                      )}
-                    >
-                      {granted ? "✓ " : "✗ "}
-                      {s}
-                    </span>
-                  );
-                })}
+      <div className="text-sm">
+        <p className={cn("flex flex-wrap items-center gap-2", !scopesOk && "text-red-700")}>
+          <span className={cn("inline-block size-2 rounded-full", scopesOk ? "bg-emerald-500" : "bg-red-500")} aria-hidden />
+          {scopesOk ?
+            <span>
+              Connected · #{channelName} · {scopeCount} scopes ✓
+            </span>
+          : <span>Connection issue — check bot token and scopes</span>}
+          <button
+            type="button"
+            className="text-primary underline-offset-2 hover:underline"
+            onClick={() => setConnDetailsOpen((v) => !v)}
+          >
+            Details
+          </button>
+        </p>
+        {!scopesOk && scopes?.authError ? <p className="mt-1 text-xs text-red-700">{scopes.authError}</p> : null}
+        {connDetailsOpen ? (
+          <div className="mt-3 space-y-3 rounded-lg border p-3">
+            {scopes ?
+              <ul className="space-y-0.5 font-mono text-xs text-muted-foreground">
+                {scopes.required.map((s) => (
+                  <li key={s}>{scopes.granted.includes(s) ? "✓" : "✗"} {s}</li>
+                ))}
+              </ul>
+            : null}
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[14rem] flex-1 space-y-1">
+                <Label className="text-xs">Channel ID</Label>
+                <Input
+                  className="h-8 font-mono text-xs"
+                  value={teamChannelIdInput}
+                  onChange={(e) => setTeamChannelIdInput(e.target.value.trim().toUpperCase())}
+                />
               </div>
-              {scopes.missing.length ?
-                <p className="text-xs text-muted-foreground">
-                  Missing scopes must be added in the Slack app, then reinstall the bot to the workspace.
-                </p>
-              : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={saveChannelIdMut.isPending || !teamChannelIdInput.trim()}
+                onClick={() => saveChannelIdMut.mutate(teamChannelIdInput.trim())}
+              >
+                Save
+              </Button>
             </div>
-          : statusQ.data?.configured === false ?
-            <p className="text-sm text-muted-foreground">Slack bot token is not configured on the server.</p>
-          : null}
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[14rem] flex-1 space-y-1">
-              <Label className="text-xs">Channel ID (manual)</Label>
-              <Input
-                className="h-8 font-mono text-xs"
-                placeholder="C0123ABCDE or G…"
-                value={teamChannelIdInput}
-                onChange={(e) => setTeamChannelIdInput(e.target.value.trim().toUpperCase())}
-              />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={detectChannelMut.isPending} onClick={() => detectChannelMut.mutate()}>
+                Detect channel
+              </Button>
+              <Button type="button" size="sm" disabled={testSlackMut.isPending} onClick={() => testSlackMut.mutate()}>
+                Send test
+              </Button>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={saveChannelIdMut.isPending || !teamChannelIdInput.trim()}
-              onClick={() => saveChannelIdMut.mutate(teamChannelIdInput.trim())}
-            >
-              {saveChannelIdMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-              Save channel ID
-            </Button>
+            <ActionBanner feedback={connFeedback} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={detectChannelMut.isPending}
-              onClick={() => detectChannelMut.mutate()}
-            >
-              {detectChannelMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-              Detect channel
-            </Button>
-            <Button type="button" size="sm" disabled={testSlackMut.isPending} onClick={() => testSlackMut.mutate()}>
-              {testSlackMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-              Send test
-            </Button>
-          </div>
-          <ActionBanner feedback={connFeedback} />
-        </CardContent>
-      </Card>
+        ) : null}
+      </div>
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
@@ -481,239 +484,191 @@ export function SlackSettingsPage() {
         </TabsContent>
 
         <TabsContent value="rules" className="space-y-4">
-          <div className="flex flex-wrap gap-4 rounded-lg border p-3 text-sm">
-            <div className="space-y-1">
-              <Label>Morning digest (IST hour)</Label>
-              <Input
-                type="number"
-                min={0}
-                max={23}
-                className="w-24"
-                defaultValue={Number(statusQ.data?.digestTimes && (statusQ.data.digestTimes as { morningHourIst: number }).morningHourIst) || 9}
-                onBlur={(e) => {
-                  const morningHourIst = Number(e.target.value);
-                  const evening =
-                    statusQ.data?.digestTimes && (statusQ.data.digestTimes as { eveningHourIst: number }).eveningHourIst;
-                  void api("/api/slack/settings", {
-                    method: "PUT",
-                    body: JSON.stringify({ digestTimes: { morningHourIst, eveningHourIst: evening ?? 18 } }),
-                  }).then(() => statusQ.refetch());
-                }}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Evening digest (IST hour)</Label>
-              <Input
-                type="number"
-                min={0}
-                max={23}
-                className="w-24"
-                defaultValue={Number(statusQ.data?.digestTimes && (statusQ.data.digestTimes as { eveningHourIst: number }).eveningHourIst) || 18}
-                onBlur={(e) => {
-                  const eveningHourIst = Number(e.target.value);
-                  const morning =
-                    statusQ.data?.digestTimes && (statusQ.data.digestTimes as { morningHourIst: number }).morningHourIst;
-                  void api("/api/slack/settings", {
-                    method: "PUT",
-                    body: JSON.stringify({ digestTimes: { morningHourIst: morning ?? 9, eveningHourIst } }),
-                  }).then(() => statusQ.refetch());
-                }}
-              />
-            </div>
-          </div>
-
-          {rules.map((rule) => {
-            const meta = catalog.find((c) => c.eventType === rule.eventType);
-            return (
-              <Card key={rule.eventType}>
-                <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
-                  <div>
-                    <CardTitle className="text-sm">{meta?.label || labelByType.get(rule.eventType) || rule.eventType}</CardTitle>
-                    <CardDescription className="text-xs">{rule.eventType}</CardDescription>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label htmlFor={`on-${rule.eventType}`} className="text-xs">
-                      On
-                    </Label>
-                    <input
-                      id={`on-${rule.eventType}`}
-                      type="checkbox"
-                      checked={rule.enabled}
-                      onChange={(e) => {
-                        const enabled = e.target.checked;
-                        patchRule(rule.eventType, { enabled });
-                        saveRulesMut.mutate(rules.map((r) => (r.eventType === rule.eventType ? { ...r, enabled } : r)));
-                      }}
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  <div className="flex flex-wrap gap-3">
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={rule.destinations.owner}
-                        onChange={(e) => patchRule(rule.eventType, { destinations: { ...rule.destinations, owner: e.target.checked } })}
-                      />
-                      Owner / assignee
-                    </label>
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={rule.destinations.teamChannel}
-                        onChange={(e) =>
-                          patchRule(rule.eventType, { destinations: { ...rule.destinations, teamChannel: e.target.checked } })
-                        }
-                      />
-                      Team channel
-                    </label>
-                  </div>
-                  {usersQ.data?.users.length ?
-                    <details className="text-xs">
-                      <summary className="cursor-pointer text-muted-foreground">Specific people</summary>
-                      <div className="mt-2 max-h-32 overflow-y-auto space-y-1">
-                        {usersQ.data.users.map((u) => (
-                          <label key={u.hubUserId} className="flex items-center gap-2">
+          <details className="rounded-lg border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Show legacy rules (not used by the message system)</summary>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b text-left text-muted-foreground">
+                    <th className="px-2 py-2">Event</th>
+                    <th className="px-2 py-2">On</th>
+                    <th className="px-2 py-2">Channel</th>
+                    <th className="px-2 py-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rules.map((rule) => {
+                    const meta = catalog.find((c) => c.eventType === rule.eventType);
+                    return (
+                      <tr key={rule.eventType} className="border-b">
+                        <td className="px-2 py-2">
+                          <p className="font-medium">{meta?.label || rule.eventType}</p>
+                          <p className="text-muted-foreground">{rule.eventType}</p>
+                        </td>
+                        <td className="px-2 py-2">
+                          <ToggleSwitch
+                            checked={rule.enabled}
+                            onCheckedChange={(enabled) => {
+                              patchRule(rule.eventType, { enabled });
+                              saveRulesMut.mutate(rules.map((r) => (r.eventType === rule.eventType ? { ...r, enabled } : r)));
+                            }}
+                            aria-label={`Toggle ${rule.eventType}`}
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <label className="flex items-center gap-1">
                             <input
                               type="checkbox"
-                              checked={rule.destinations.userIds.includes(u.hubUserId)}
-                              onChange={(e) => {
-                                const userIds = e.target.checked
-                                  ? [...rule.destinations.userIds, u.hubUserId]
-                                  : rule.destinations.userIds.filter((id) => id !== u.hubUserId);
-                                patchRule(rule.eventType, { destinations: { ...rule.destinations, userIds } });
-                              }}
+                              checked={rule.destinations.teamChannel}
+                              onChange={(e) =>
+                                patchRule(rule.eventType, {
+                                  destinations: { ...rule.destinations, teamChannel: e.target.checked },
+                                })
+                              }
                             />
-                            {u.name}
+                            Team
                           </label>
-                        ))}
-                      </div>
-                    </details>
-                  : null}
-                  <div className="flex flex-wrap gap-2">
-                    {ROLE_OPTS.map((role) => (
-                      <label key={role.id} className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={rule.destinations.roles.includes(role.id)}
-                          onChange={(e) => {
-                            const roles = e.target.checked
-                              ? [...rule.destinations.roles, role.id]
-                              : rule.destinations.roles.filter((x) => x !== role.id);
-                            patchRule(rule.eventType, { destinations: { ...rule.destinations, roles } });
-                          }}
-                        />
-                        {role.label}
-                      </label>
-                    ))}
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <div>
-                      <Label className="text-xs">Channel style</Label>
-                      <Select
-                        value={rule.channelStyle}
-                        onValueChange={(v) => patchRule(rule.eventType, { channelStyle: v as "plain" | "mention" })}
-                      >
-                        <SelectTrigger className="h-9">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="plain">Plain</SelectItem>
-                          <SelectItem value="mention">@mention person</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {meta?.supportsOverdueOnly ?
-                      <label className="flex items-center gap-2 pt-6 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={rule.onlyWhenOverdue}
-                          onChange={(e) => patchRule(rule.eventType, { onlyWhenOverdue: e.target.checked })}
-                        />
-                        Only when overdue
-                      </label>
-                    : null}
-                    <label className="flex items-center gap-2 pt-6 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={rule.respectQuietHours}
-                        onChange={(e) => patchRule(rule.eventType, { respectQuietHours: e.target.checked })}
-                      />
-                      Respect quiet hours
-                    </label>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        api<{ text: string }>(`/api/slack/preview/${encodeURIComponent(rule.eventType)}`).then((res) =>
-                          setPreviewText(res.text),
-                        )
-                      }
-                    >
-                      Preview
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => saveRulesMut.mutate(rules.map((r) => (r.eventType === rule.eventType ? rule : r)))}
-                    >
-                      Save row
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+                        </td>
+                        <td className="px-2 py-2 text-right">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7"
+                            onClick={() => saveRulesMut.mutate(rules.map((r) => (r.eventType === rule.eventType ? rule : r)))}
+                          >
+                            Save
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </TabsContent>
 
         <TabsContent value="users">
-          <p className="mb-3 text-sm text-muted-foreground">
-            If Hub Gmail differs from Slack (e.g. Divya, Sayali, Monttu, Aditya, Akshath), set a Slack email or paste their Slack
-            user ID, save, then Re-check.
-          </p>
-          <div className="mb-3 flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={usersQ.isFetching} onClick={() => void usersQ.refetch()}>
-              Refresh list
-            </Button>
+          <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
             <Button type="button" size="sm" disabled={refreshUsersMut.isPending} onClick={() => refreshUsersMut.mutate()}>
               {refreshUsersMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-              Re-check all (Slack API)
+              Re-check all
             </Button>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={usersProblemsOnly} onChange={(e) => setUsersProblemsOnly(e.target.checked)} />
+              Show problems only
+            </label>
+            <button type="button" className="text-xs text-primary underline" onClick={() => setShowAllHubUsers((v) => !v)}>
+              {showAllHubUsers ? "Show support users only" : "Show all users"}
+            </button>
           </div>
           <ActionBanner feedback={usersFeedback} />
           {usersQ.isLoading ? <LoadingBlock label="Loading users…" /> : null}
-          <ul className="divide-y rounded-lg border text-sm">
-            {usersQ.data?.users.map((u) => (
-              <SlackUserMappingRow
-                key={u.hubUserId}
-                u={u}
-                recheckPending={recheckId === u.hubUserId}
-                savePending={saveOverrideId === u.hubUserId}
-                onRecheck={() => recheckUserMut.mutate(u.hubUserId)}
-                onSaveOverride={(payload) =>
-                  saveOverrideMut.mutate({ hubUserId: u.hubUserId, ...payload })
-                }
-              />
-            ))}
-          </ul>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b text-left text-xs text-muted-foreground">
+                  <th className="px-2 py-2 font-medium">Name</th>
+                  <th className="px-2 py-2 font-medium">Role</th>
+                  <th className="px-2 py-2 font-medium">Hub email</th>
+                  <th className="px-2 py-2 font-medium">Slack match</th>
+                  <th className="px-2 py-2 font-medium">Slack name</th>
+                  <th className="px-2 py-2 text-right font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {filteredUsers.map((u) => (
+                  <SlackUserTableRow
+                    key={u.hubUserId}
+                    u={u}
+                    editing={editUserId === u.hubUserId}
+                    recheckPending={recheckId === u.hubUserId}
+                    savePending={saveOverrideId === u.hubUserId}
+                    onEdit={() => setEditUserId(u.hubUserId)}
+                    onCancelEdit={() => setEditUserId(null)}
+                    onRecheck={() => recheckUserMut.mutate(u.hubUserId)}
+                    onSaveOverride={(payload) => {
+                      saveOverrideMut.mutate(
+                        { hubUserId: u.hubUserId, ...payload },
+                        { onSuccess: () => setEditUserId(null) },
+                      );
+                    }}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         </TabsContent>
 
         <TabsContent value="log">
-          <ul className="divide-y rounded-lg border text-xs">
-            {logQ.data?.items.map((row) => (
-              <li key={row.id} className="space-y-0.5 px-3 py-2">
-                <p className="font-medium">{row.hubEventType || row.preview}</p>
-                <p className="text-muted-foreground">
-                  {new Date(row.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} · {row.recipientKind} ·{" "}
-                  <span className={row.status === "failed" ? "text-red-600" : ""}>{row.status}</span>
-                  {row.error ? ` · ${row.error}` : ""}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <div className="mb-3 flex flex-wrap items-end gap-2 text-sm">
+            <Input
+              className="h-8 min-w-[8rem] flex-1 text-xs"
+              placeholder="Filter message…"
+              value={logMsgFilter}
+              onChange={(e) => setLogMsgFilter(e.target.value)}
+            />
+            <Select value={logStatusFilter} onValueChange={setLogStatusFilter}>
+              <SelectTrigger className="h-8 w-[8rem] text-xs">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="sent">Sent</SelectItem>
+                <SelectItem value="test">Test</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+                <SelectItem value="skipped">Skipped</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b text-left text-muted-foreground">
+                  <th className="px-2 py-2">Time (IST)</th>
+                  <th className="px-2 py-2">Message</th>
+                  <th className="px-2 py-2">Recipient</th>
+                  <th className="px-2 py-2">Status</th>
+                  <th className="px-2 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {logItems.map((row) => (
+                  <tr key={row.id} className="border-b">
+                    <td className="whitespace-nowrap px-2 py-2">
+                      {new Date(row.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                    </td>
+                    <td className="px-2 py-2">{row.hubEventType || row.preview}</td>
+                    <td className="px-2 py-2 text-muted-foreground">{row.recipientKind}</td>
+                    <td className="px-2 py-2">
+                      <span
+                        className={cn(
+                          "rounded px-1.5 py-0.5 capitalize",
+                          row.status === "failed" && "bg-red-100 text-red-800",
+                          row.status === "sent" && "bg-emerald-100 text-emerald-800",
+                          row.status === "test" && "bg-amber-100 text-amber-900",
+                        )}
+                      >
+                        {row.status}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7"
+                        onClick={() => setPreviewText(row.preview || row.hubEventType)}
+                      >
+                        View
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </TabsContent>
       </Tabs>
 

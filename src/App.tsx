@@ -44,6 +44,7 @@ import { LegacyPerformanceRedirect, PerformanceCenterPage } from "@/pages/perfor
 import { NotificationsPage } from "@/pages/notifications";
 import { NotificationSettingsPage } from "@/pages/notification-settings";
 import { SlackSettingsPage } from "@/pages/slack-settings";
+import { ResponsibilitySettingsPage } from "@/pages/responsibility-settings";
 import { PageLoader } from "@/components/bits";
 
 const HandbookRoutes = lazy(() =>
@@ -84,6 +85,12 @@ function AuthLayout() {
 function Permit({ any, children }: { any: string[]; children: ReactNode }) {
   const { can } = useAuth();
   if (!can(...any)) return <Navigate to="/" replace />;
+  return children;
+}
+
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { user, readOnly } = useAuth();
+  if (readOnly || user?.roleKey !== "admin") return <Navigate to="/" replace />;
   return children;
 }
 
@@ -435,6 +442,14 @@ export default function App() {
             <Permit any={["notification_center.manage"]}>
               <SlackSettingsPage />
             </Permit>
+          }
+        />
+        <Route
+          path="/admin/responsibility-settings"
+          element={
+            <AdminOnly>
+              <ResponsibilitySettingsPage />
+            </AdminOnly>
           }
         />
         <Route path="/admin/freshdesk" element={<Navigate to="/" replace />} />

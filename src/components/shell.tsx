@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Eye, KeyRound, LogOut, Menu, Bell, UserRound, Users } from "lucide-react";
+import { ChevronDown, Eye, KeyRound, LogOut, Menu, Bell, Settings, UserRound, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -9,6 +9,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -148,6 +151,19 @@ function AccountMenu() {
             <Bell />
             Slack
           </DropdownMenuItem>
+        ) : null}
+        {user.roleKey === "admin" ? (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Settings />
+              Settings
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem onClick={() => navigate("/admin/responsibility-settings")}>
+                Responsibilities
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
         ) : null}
         {can("view_as") ? (
           <DropdownMenuItem onClick={() => navigate("/view-as")}>

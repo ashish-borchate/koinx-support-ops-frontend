@@ -4,6 +4,7 @@ import { DashboardNeedsAttentionSection } from "@/components/dashboard-needs-att
 import { SectionHeader } from "@/components/design/page-header";
 import { DashboardGreetingHero } from "@/components/dashboard-greeting-hero";
 import { ErrorBlock, LoadingBlock } from "@/components/bits";
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { STALE } from "@/lib/query-client";
@@ -12,7 +13,6 @@ import { ModuleTasksBoard, type DashboardModuleGroup } from "@/components/module
 import { LatestSupportUpdatesSection, type SupportUpdateItem } from "@/components/support-updates-feed";
 import { QaWorkflowSummaryCards } from "@/components/qa-workflow-summary-cards";
 import { DashboardHandbookLink } from "@/components/dashboard-handbook-link";
-import { DashboardAgentStatusControl } from "@/components/dashboard-agent-status";
 import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
 import type { DialOptions } from "@/components/call-analytics-make-call-dialog";
@@ -62,36 +62,53 @@ export function DashboardPage() {
   const query = useQuery({
     queryKey: ["dashboard", effective?.id],
     queryFn: () => api<Dash>("/api/dashboard"),
+    enabled: Boolean(effective?.id),
     staleTime: STALE.workspace,
     placeholderData: (prev) => prev,
   });
 
   const initialLoading = query.isPending && !query.data;
   const data = query.data;
-  if (query.isError) return <ErrorBlock message={query.error.message} />;
+  const retryDashboard = () => {
+    void query.refetch();
+  };
+  const showMyDay =
+    (effective?.roleKey === "agent" ||
+      effective?.roleKey === "training_agent" ||
+      effective?.roleKey === "senior_agent") &&
+    can("agent_day.view_own");
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <DashboardHandbookLink />
-        <DashboardAgentStatusControl />
       </div>
+      {query.isError ?
+        <div className="space-y-2">
+          <ErrorBlock message={query.error instanceof Error ? query.error.message : "Could not load dashboard."} />
+          <Button type="button" size="sm" variant="outline" onClick={retryDashboard}>
+            Retry
+          </Button>
+        </div>
+      : null}
       {initialLoading ? <LoadingBlock label="Loading dashboard…" /> : null}
-      {!initialLoading && !data ? (
-        <ErrorBlock message="Dashboard data is unavailable. Refresh the page or try again in a moment." />
-      ) : null}
+      {!initialLoading && !data && !query.isError ?
+        <div className="space-y-2">
+          <ErrorBlock message="Dashboard data is unavailable." />
+          <Button type="button" size="sm" variant="outline" onClick={retryDashboard}>
+            Retry
+          </Button>
+        </div>
+      : null}
       {data ? (
         <>
       {showMakeCallCard ? <DashboardMakeCallCard dialBlockedReason={makeCallDialBlockedReason} /> : null}
+      {showMyDay ? <DashboardMyDayCard /> : null}
       {data.workspace ? (
         <OperationsWorkspace workspace={data.workspace} />
       ) : (
         <>
           {effective?.name ? <DashboardGreetingHero displayName={effective.name} /> : null}
-
-          {(effective?.roleKey === "agent" || effective?.roleKey === "training_agent") && can("agent_day.view_own") ? (
-            <DashboardMyDayCard />
-          ) : null}
 
           <DashboardNeedsAttentionSection items={data.attentionItems} />
 

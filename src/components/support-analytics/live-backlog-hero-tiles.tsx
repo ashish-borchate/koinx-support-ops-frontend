@@ -1,6 +1,6 @@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { StatTile, type StatTileTone } from "@/components/design/stat-tile";
+import { StatTile } from "@/components/design/stat-tile";
 import { LiveMetricInfoButton, type LiveMetricDefinition } from "./live-metric-info";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -12,8 +12,8 @@ type BacklogMetrics = {
   backlogOther: number;
   backlogOtherStatuses: { id: number; label: string; count: number }[];
   unassignedOpen: number;
-  overdueFirstResponse: number;
-  frBreachingSoon: number;
+  receivedToday: number;
+  receivedTodayDateIst?: string;
 };
 
 function StackedBacklogBar({ open, waiting, other }: { open: number; waiting: number; other: number }) {
@@ -50,7 +50,7 @@ export function LiveBacklogHeroTiles({
 }: {
   metrics: BacklogMetrics;
   definitions: Record<string, LiveMetricDefinition>;
-  onDrill: (title: string, kind: string) => void;
+  onDrill: (title: string, kind: string, extra?: Record<string, string>) => void;
 }) {
   const def = (id: string, fallback: LiveMetricDefinition) => definitions[id] ?? fallback;
 
@@ -58,17 +58,6 @@ export function LiveBacklogHeroTiles({
     metrics.backlogOtherStatuses.length > 0
       ? metrics.backlogOtherStatuses.map((s) => `${s.label} ${s.count}`).join(" · ")
       : "Pending, Assigned to AI, and other backlog statuses";
-
-  const frOverdue = metrics.overdueFirstResponse;
-  const frTone: StatTileTone = frOverdue > 0 ? "critical" : "muted";
-  const frValue =
-    frOverdue === 0 ? (
-      <span className="text-2xl font-semibold tabular-nums tracking-tight text-muted-foreground">
-        0 <span className="text-sm font-normal">· all on time</span>
-      </span>
-    ) : (
-      formatNumber(frOverdue)
-    );
 
   return (
     <div className="space-y-2">
@@ -133,31 +122,19 @@ export function LiveBacklogHeroTiles({
 
         <StatTile
           label={labelWithInfo(
-            "FRT overdue",
-            def("overdue_first_response", {
-              label: "FR SLA overdue",
+            "Received today",
+            def("received_today", {
+              label: "Received today",
               kind: "fact",
-              description: "Past fr_due_by with no first response.",
+              description:
+                "Tickets created since 12:00 am IST today (Freshdesk created_at). Excludes Exotel voice-call tickets, spam, and deleted. Customer replies on an older ticket do not count.",
             }),
           )}
-          tone={frTone}
-          value={frValue}
-          onClick={() => onDrill("FRT overdue (no first response)", "overdue_first_response")}
-          target={
-            metrics.frBreachingSoon > 0 ? (
-              <button
-                type="button"
-                className="text-[11px] text-amber-800 hover:underline dark:text-amber-200"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDrill("FRT breaching soon", "fr_breaching_soon");
-                }}
-              >
-                {formatNumber(metrics.frBreachingSoon)} breaching in next 30 min
-              </button>
-            ) : (
-              <span className="text-[11px] text-muted-foreground">0 breaching in next 30 min</span>
-            )
+          value={formatNumber(metrics.receivedToday)}
+          onClick={() =>
+            onDrill("Received today (created)", "received_today", {
+              dateIst: metrics.receivedTodayDateIst || "",
+            })
           }
           className="min-h-[7rem]"
         />

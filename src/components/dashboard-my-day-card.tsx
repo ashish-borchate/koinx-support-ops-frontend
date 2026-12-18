@@ -6,6 +6,7 @@ import { formatEstTicketLabel } from "@/lib/format-agent-day";
 import { AgentDayDoneTodayBlock, AgentDayPendingBlock } from "@/components/agent-day/agent-day-pending-sections";
 import type { AgentDoneItem, AgentPendingItem } from "@/components/agent-day/agent-day-pending-sections";
 import { AGENT_TICKET_TIME_TOOLTIP } from "@/lib/agent-day-ticket-time-copy";
+import { Button } from "@/components/ui/button";
 
 type MyDayPayload = {
   pending: { items: AgentPendingItem[]; count: number };
@@ -28,6 +29,16 @@ export function DashboardMyDayCard() {
     staleTime: STALE.operational,
   });
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading your day…</p>;
+  if (q.isError) {
+    return (
+      <div className="rounded-xl border bg-card p-4 text-sm">
+        <p className="text-destructive">Could not load My day.</p>
+        <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => void q.refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
   if (!q.data) return null;
   const t = q.data.today;
   return (

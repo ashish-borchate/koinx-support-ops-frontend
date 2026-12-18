@@ -153,12 +153,13 @@ export function AgentDayAgentSheet({
     queryFn: () => api<AgentDayPayload>(`/api/agent-day/${agentId}?dateIst=${encodeURIComponent(detailDate)}`),
   });
 
+  const pendingAgentId = hubAgentId || agentId;
   const pendingQ = useQuery({
-    queryKey: ["agent-pending", agentId, sheetFrom, sheetTo],
-    enabled: open && Boolean(agentId),
+    queryKey: ["agent-pending", pendingAgentId, sheetFrom, sheetTo],
+    enabled: open && Boolean(pendingAgentId),
     queryFn: () =>
       api<{ pendingItems: AgentPendingItem[]; doneToday: AgentDoneItem[]; week: AgentWeekRow }>(
-        `/api/agent-pending/${agentId}?dateFrom=${encodeURIComponent(sheetFrom)}&dateTo=${encodeURIComponent(sheetTo)}`,
+        `/api/agent-pending/${pendingAgentId}?dateFrom=${encodeURIComponent(sheetFrom)}&dateTo=${encodeURIComponent(sheetTo)}`,
       ),
   });
 
@@ -277,9 +278,18 @@ export function AgentDayAgentSheet({
             <>
               <section className="space-y-2">
                 <h2 className="text-sm font-semibold">Pending</h2>
-                {pendingQ.data ?
+                {pendingQ.isError ?
+                  <div className="space-y-2 text-sm text-destructive">
+                    <p>Could not load pending items.</p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void pendingQ.refetch()}>
+                      Retry
+                    </Button>
+                  </div>
+                : pendingQ.isLoading ?
+                  <p className="text-sm text-muted-foreground">Loading…</p>
+                : pendingQ.data ?
                   <AgentDayPendingBlock items={pendingQ.data.pendingItems} />
-                : <p className="text-sm text-muted-foreground">Loading…</p>}
+                : null}
               </section>
 
               <section className="mt-4 space-y-2">

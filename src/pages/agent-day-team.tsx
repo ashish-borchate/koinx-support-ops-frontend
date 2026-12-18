@@ -98,11 +98,11 @@ type MergedRow = {
 
 const COL_TIPS: Record<string, string> = {
   agent: "Support agent · dot = live Freshdesk / shift status when Today is selected.",
-  tickets: "Distinct tickets touched (replies, notes, or ticket events) in the range.",
+  tickets: "Tickets you replied to or noted today.",
   replies: "Public replies on tickets.",
   notes: "Private notes on tickets.",
-  assigned: "Assign or reassign events.",
-  resolved: "Tickets marked resolved.",
+  assigned: "Tickets newly assigned to you today.",
+  resolved: "Tickets you resolved after you replied or noted on them that day (excludes automation-only closes).",
   open: "Open tickets currently assigned (when synced).",
   ticketTime: "Estimated ticket work from replies and private notes. Calls are separate.",
   calls: "Inbound / outbound Exotel calls connected in the range.",

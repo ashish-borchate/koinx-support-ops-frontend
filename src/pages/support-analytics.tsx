@@ -104,6 +104,8 @@ type OverviewPayload = {
       backlogOther: number;
       backlogOtherStatuses: { id: number; label: string; count: number }[];
       unassignedOpen: number;
+      receivedToday: number;
+      receivedTodayDateIst?: string;
     };
     breakdown: {
       byStatus: { id: number; label: string; count: number }[];
@@ -384,8 +386,8 @@ export function SupportAnalyticsPage() {
                   backlogOther: data.snapshot.metrics.backlogOther ?? 0,
                   backlogOtherStatuses: data.snapshot.metrics.backlogOtherStatuses ?? [],
                   unassignedOpen: data.snapshot.metrics.unassignedOpen ?? 0,
-                  overdueFirstResponse: data.snapshot.metrics.overdueFirstResponse,
-                  frBreachingSoon: data.snapshot.metrics.frBreachingSoon ?? 0,
+                  receivedToday: data.snapshot.metrics.receivedToday ?? 0,
+                  receivedTodayDateIst: data.snapshot.metrics.receivedTodayDateIst,
                 }}
                 definitions={{
                   ...metricDefinitions,
@@ -398,7 +400,7 @@ export function SupportAnalyticsPage() {
                   status_open: definitionFromApi(definitions, "status_open", SNAPSHOT_FALLBACKS.status_open),
                   waiting: definitionFromApi(definitions, "waiting", SNAPSHOT_FALLBACKS.waiting),
                 }}
-                onDrill={(title, kind) => openLiveTickets(title, kind)}
+                onDrill={(title, kind, extra) => openLiveTickets(title, kind, extra ?? {})}
               />
               <SupportAnalyticsLiveFrtPanel />
               {(data.snapshot.metrics.assignedToAi ?? 0) > 0 ? (

@@ -45,6 +45,7 @@ import { NotificationsPage } from "@/pages/notifications";
 import { NotificationSettingsPage } from "@/pages/notification-settings";
 import { SlackSettingsPage } from "@/pages/slack-settings";
 import { ResponsibilitySettingsPage } from "@/pages/responsibility-settings";
+import { PageUsageReportPage } from "@/pages/page-usage-report";
 import { PageLoader } from "@/components/bits";
 
 const HandbookRoutes = lazy(() =>
@@ -449,6 +450,14 @@ export default function App() {
           element={
             <AdminOnly>
               <ResponsibilitySettingsPage />
+            </AdminOnly>
+          }
+        />
+        <Route
+          path="/admin/reporting/page-usage"
+          element={
+            <AdminOnly>
+              <PageUsageReportPage />
             </AdminOnly>
           }
         />

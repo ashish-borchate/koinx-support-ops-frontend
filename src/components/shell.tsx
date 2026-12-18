@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { HubNotificationToasts } from "@/components/hub-notification-toasts";
+import { PageUsageTracker } from "@/components/page-usage-tracker";
 import { NotificationBell } from "@/components/notification-bell";
 import { ThemeSwitcher } from "@/components/design/theme-switcher";
 import { HubGroupTabStrip } from "@/components/hub-group-tab-strip";
@@ -162,6 +163,14 @@ function AccountMenu() {
               <DropdownMenuItem onClick={() => navigate("/admin/responsibility-settings")}>
                 Responsibilities
               </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>Reporting</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem onClick={() => navigate("/admin/reporting/page-usage")}>
+                    Page usage
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         ) : null}
@@ -328,6 +337,7 @@ function ShellInner({ children }: { children: ReactNode }) {
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <TrainingHubSidebarProvider>
+      <PageUsageTracker />
       <ShellInner>{children}</ShellInner>
     </TrainingHubSidebarProvider>
   );

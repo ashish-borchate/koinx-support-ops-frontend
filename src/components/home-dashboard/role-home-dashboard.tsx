@@ -156,37 +156,61 @@ function ActivityFeed({
   items,
   actionFilter,
   onActionFilter,
+  actorFilter,
+  onActorFilter,
+  actorOptions,
+  showActorFilter,
   onLoadMore,
   loadingMore,
 }: {
   items: RoleHomePayload["activity"]["items"];
   actionFilter: string;
   onActionFilter: (v: string) => void;
+  actorFilter: string;
+  onActorFilter: (v: string) => void;
+  actorOptions: { id: string; name: string }[];
+  showActorFilter: boolean;
   onLoadMore?: () => void;
   loadingMore?: boolean;
 }) {
   const types = Array.from(new Set(items.map((a) => a.actionType))).sort();
-  const filtered = actionFilter ? items.filter((a) => a.actionType === actionFilter) : items;
   return (
     <section className="rounded-xl border bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Activity feed</h2>
-        <select
-          className="h-8 rounded-md border bg-background px-2 text-xs"
-          value={actionFilter}
-          onChange={(e) => onActionFilter(e.target.value)}
-          aria-label="Filter by type"
-        >
-          <option value="">All types</option>
-          {types.map((t) => (
-            <option key={t} value={t}>
-              {t.replace(/_/g, " ")}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap gap-2">
+          {showActorFilter ?
+            <select
+              className="h-8 max-w-[11rem] rounded-md border bg-background px-2 text-xs"
+              value={actorFilter}
+              onChange={(e) => onActorFilter(e.target.value)}
+              aria-label="Filter by person"
+            >
+              <option value="">All people</option>
+              {actorOptions.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          : null}
+          <select
+            className="h-8 rounded-md border bg-background px-2 text-xs"
+            value={actionFilter}
+            onChange={(e) => onActionFilter(e.target.value)}
+            aria-label="Filter by type"
+          >
+            <option value="">All types</option>
+            {types.map((t) => (
+              <option key={t} value={t}>
+                {t.replace(/_/g, " ")}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       <ul className="space-y-2 text-sm">
-        {filtered.map((a) => (
+        {items.map((a) => (
           <li key={a.id} className="flex flex-wrap justify-between gap-2 border-b border-border/50 pb-2 last:border-0">
             {a.href ?
               <Link to={a.href} className="hover:underline">
@@ -206,12 +230,23 @@ function ActivityFeed({
   );
 }
 
+function activityQueryParams(actionType: string, actorId: string, cursor?: string) {
+  const p = new URLSearchParams();
+  p.set("limit", "50");
+  if (actionType) p.set("actionType", actionType);
+  if (actorId) p.set("actorId", actorId);
+  if (cursor) p.set("cursor", cursor);
+  return p.toString();
+}
+
 export function RoleHomeDashboard({ displayName }: { displayName: string }) {
   const [period, setPeriod] = useState<HomePeriod>("today");
   const [drill, setDrill] = useState<HomeDrillPayload | null>(null);
   const [activityCursor, setActivityCursor] = useState<string | null>(null);
   const [extraActivity, setExtraActivity] = useState<RoleHomePayload["activity"]["items"]>([]);
   const [activityTypeFilter, setActivityTypeFilter] = useState("");
+  const [activityActorFilter, setActivityActorFilter] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const q = useQuery({
     queryKey: ["home-dashboard", period],
@@ -219,6 +254,24 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
     staleTime: STALE.operational,
   });
   const data = q.data;
+
+  const usersQ = useQuery({
+    queryKey: ["users-directory"],
+    queryFn: () => api<{ users: { id: string; name: string; active?: boolean }[] }>("/api/users"),
+    enabled: data?.layout === "admin",
+    staleTime: STALE.catalog,
+  });
+
+  const filteredActivityQ = useQuery({
+    queryKey: ["home-activity", activityTypeFilter, activityActorFilter],
+    queryFn: () =>
+      api<RoleHomePayload["activity"]>(
+        `/api/home-dashboard/activity?${activityQueryParams(activityTypeFilter, activityActorFilter)}`,
+      ),
+    enabled: Boolean(data && (activityTypeFilter || activityActorFilter)),
+    staleTime: STALE.operational,
+  });
+
   if (!data) return <p className="text-sm text-muted-foreground">Loading home…</p>;
 
   const layoutTitle =
@@ -226,17 +279,42 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
     : data.layout === "supervisor" ? "Supervisor Home"
     : "Senior Agent Home";
 
-  const activityItems = [...data.activity.items, ...extraActivity];
+  const useFilteredFeed = Boolean(activityTypeFilter || activityActorFilter);
+  const baseActivity = useFilteredFeed ? filteredActivityQ.data : data.activity;
+  const activityItems = [...(baseActivity?.items ?? []), ...extraActivity];
+  const activityNextCursor = useFilteredFeed ? filteredActivityQ.data?.nextCursor : data.activity.nextCursor;
+
+  const setActivityTypeFilterWrapped = (v: string) => {
+    setActivityTypeFilter(v);
+    setActivityCursor(null);
+    setExtraActivity([]);
+  };
+  const setActivityActorFilterWrapped = (v: string) => {
+    setActivityActorFilter(v);
+    setActivityCursor(null);
+    setExtraActivity([]);
+  };
 
   const loadMoreActivity = async () => {
-    const cursor = activityCursor ?? data.activity.nextCursor;
+    const cursor = activityCursor ?? activityNextCursor;
     if (!cursor) return;
-    const res = await api<RoleHomePayload["activity"]>(
-      `/api/home-dashboard/activity?cursor=${encodeURIComponent(cursor)}`,
-    );
-    setExtraActivity((prev) => [...prev, ...res.items]);
-    setActivityCursor(res.nextCursor);
+    setLoadingMore(true);
+    try {
+      const res = await api<RoleHomePayload["activity"]>(
+        `/api/home-dashboard/activity?${activityQueryParams(activityTypeFilter, activityActorFilter, cursor)}`,
+      );
+      setExtraActivity((prev) => [...prev, ...res.items]);
+      setActivityCursor(res.nextCursor);
+    } finally {
+      setLoadingMore(false);
+    }
   };
+
+  const actorOptions =
+    usersQ.data?.users
+      .filter((u) => u.active !== false)
+      .map((u) => ({ id: u.id, name: u.name }))
+      .sort((a, b) => a.name.localeCompare(b.name)) ?? [];
 
   return (
     <div className="space-y-5">
@@ -395,8 +473,13 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
       <ActivityFeed
         items={activityItems}
         actionFilter={activityTypeFilter}
-        onActionFilter={setActivityTypeFilter}
-        onLoadMore={data.activity.nextCursor ? loadMoreActivity : undefined}
+        onActionFilter={setActivityTypeFilterWrapped}
+        actorFilter={activityActorFilter}
+        onActorFilter={setActivityActorFilterWrapped}
+        actorOptions={actorOptions}
+        showActorFilter={data.layout === "admin"}
+        onLoadMore={activityNextCursor ? loadMoreActivity : undefined}
+        loadingMore={loadingMore}
       />
 
       <HomeDrillDialog drill={drill} onClose={() => setDrill(null)} />

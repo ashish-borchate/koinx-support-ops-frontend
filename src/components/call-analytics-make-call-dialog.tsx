@@ -267,7 +267,12 @@ export function CallAnalyticsMakeCallDialog({
   });
 
   const canDial = optionsQ.data?.canClickToCall && !dialBlockedReason;
-  const blockedMsg = manualDialBlockedReasonMessage(dialBlockedReason, optionsQ.data?.canClickToCall);
+  const blockedMsg =
+    optionsQ.isError
+      ? optionsQ.error instanceof Error
+        ? optionsQ.error.message
+        : "Could not load dial settings. Try again."
+      : manualDialBlockedReasonMessage(dialBlockedReason, optionsQ.data?.canClickToCall);
   const agentPhone = optionsQ.data?.agentPhone;
   const phoneOk = isValidCustomerPhoneInput(to);
   const activeCallerId = otherNumber ? normalizeCallerIdDigits(customCallerId) : normalizeCallerIdDigits(callerId);

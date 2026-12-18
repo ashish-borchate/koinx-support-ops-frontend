@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,11 +42,156 @@ const ROLE_OPTS: { id: SlackRule["destinations"]["roles"][0]; label: string }[] 
   { id: "agent", label: "Agent" },
 ];
 
+type SlackScopeStatus = {
+  granted: string[];
+  required: string[];
+  missing: string[];
+  authOk: boolean;
+  authError?: string;
+};
+
+type SlackUserRow = {
+  hubUserId: string;
+  name: string;
+  email: string;
+  status: string;
+  lastError: string;
+  lastErrorDetail?: string;
+  slackUserId: string;
+  slackDisplayName: string;
+  slackEmailOverride: string;
+  manualSlackUserId: string;
+  lookupEmail: string;
+};
+
+type SlackActionFeedback = { kind: "success" | "error"; message: string } | null;
+
+function ActionBanner({ feedback }: { feedback: SlackActionFeedback }) {
+  if (!feedback) return null;
+  return (
+    <p
+      className={cn(
+        "mt-3 rounded-md border px-3 py-2 text-sm",
+        feedback.kind === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-900",
+      )}
+      role="status"
+    >
+      {feedback.message}
+    </p>
+  );
+}
+
+function SlackUserMappingRow({
+  u,
+  recheckPending,
+  savePending,
+  onRecheck,
+  onSaveOverride,
+}: {
+  u: SlackUserRow;
+  recheckPending: boolean;
+  savePending: boolean;
+  onRecheck: () => void;
+  onSaveOverride: (payload: { slackEmailOverride: string; manualSlackUserId: string }) => void;
+}) {
+  const [slackEmailOverride, setSlackEmailOverride] = useState(u.slackEmailOverride);
+  const [manualSlackUserId, setManualSlackUserId] = useState(u.manualSlackUserId);
+  useEffect(() => {
+    setSlackEmailOverride(u.slackEmailOverride);
+    setManualSlackUserId(u.manualSlackUserId);
+  }, [u.slackEmailOverride, u.manualSlackUserId]);
+
+  const dirty =
+    slackEmailOverride !== u.slackEmailOverride || manualSlackUserId !== u.manualSlackUserId;
+
+  return (
+    <li className="space-y-2 px-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="font-medium">{u.name}</p>
+          <p className="text-xs text-muted-foreground">Hub email: {u.email}</p>
+          {u.lookupEmail && u.lookupEmail !== u.email ?
+            <p className="text-xs text-muted-foreground">Lookup email: {u.lookupEmail}</p>
+          : null}
+          {u.slackUserId ?
+            <p className="text-xs text-muted-foreground">
+              Slack: {u.slackDisplayName || u.slackUserId} ({u.slackUserId})
+            </p>
+          : null}
+          {u.status === "not_found" && (u.lastErrorDetail || u.lastError) ?
+            <p className="text-xs text-red-700">{u.lastErrorDetail || u.lastError}</p>
+          : null}
+        </div>
+        <span className="flex items-center gap-2">
+          <span
+            className={cn(
+              "rounded px-2 py-0.5 text-xs capitalize",
+              u.status === "matched" && "bg-emerald-100 text-emerald-800",
+              u.status === "guest" && "bg-amber-100 text-amber-900",
+              u.status === "not_found" && "bg-muted text-muted-foreground",
+            )}
+          >
+            {u.status.replace("_", " ")}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-7 text-xs"
+            disabled={recheckPending}
+            onClick={onRecheck}
+          >
+            {recheckPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
+            Re-check
+          </Button>
+        </span>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label className="text-xs">Slack email override</Label>
+          <Input
+            className="h-8 text-xs"
+            placeholder="slack@company.com"
+            value={slackEmailOverride}
+            onChange={(e) => setSlackEmailOverride(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Slack user ID override</Label>
+          <Input
+            className="h-8 text-xs font-mono"
+            placeholder="U01234567"
+            value={manualSlackUserId}
+            onChange={(e) => setManualSlackUserId(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="h-7 text-xs"
+          disabled={!dirty || savePending}
+          onClick={() => onSaveOverride({ slackEmailOverride, manualSlackUserId })}
+        >
+          {savePending ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
+          Save override
+        </Button>
+      </div>
+    </li>
+  );
+}
+
 export function SlackSettingsPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
   const [tab, setTab] = useState("rules");
   const [previewText, setPreviewText] = useState<string | null>(null);
+  const [connFeedback, setConnFeedback] = useState<SlackActionFeedback>(null);
+  const [usersFeedback, setUsersFeedback] = useState<SlackActionFeedback>(null);
+  const [recheckId, setRecheckId] = useState<string | null>(null);
+  const [saveOverrideId, setSaveOverrideId] = useState<string | null>(null);
 
   const statusQ = useQuery({
     queryKey: ["slack-status"],
@@ -61,9 +207,7 @@ export function SlackSettingsPage() {
 
   const usersQ = useQuery({
     queryKey: ["slack-users"],
-    queryFn: () => api<{ users: { hubUserId: string; name: string; email: string; status: string; lastError: string }[] }>(
-      "/api/slack/users",
-    ),
+    queryFn: () => api<{ users: SlackUserRow[] }>("/api/slack/users"),
     enabled: can("notification_center.manage") && (tab === "users" || tab === "rules"),
   });
 
@@ -91,6 +235,94 @@ export function SlackSettingsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const detectChannelMut = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; message: string; channelId?: string }>("/api/slack/detect-channel", { method: "POST" }),
+    onSuccess: (data) => {
+      setConnFeedback({ kind: data.ok ? "success" : "error", message: data.message });
+      if (data.ok) toast.success(data.message);
+      else toast.error(data.message);
+      void statusQ.refetch();
+    },
+    onError: (e: Error) => {
+      setConnFeedback({ kind: "error", message: e.message });
+      toast.error(e.message);
+    },
+  });
+
+  const testSlackMut = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; message: string; dm: { ok: boolean; message: string }; channel: { ok: boolean; message: string } }>(
+        "/api/slack/test",
+        { method: "POST" },
+      ),
+    onSuccess: (data) => {
+      setConnFeedback({ kind: data.ok ? "success" : "error", message: data.message });
+      if (data.ok) toast.success(data.message);
+      else toast.error(data.message);
+      void logQ.refetch();
+    },
+    onError: (e: Error) => {
+      setConnFeedback({ kind: "error", message: e.message });
+      toast.error(e.message);
+    },
+  });
+
+  const refreshUsersMut = useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; message: string; matched: number; notFound: number; guest: number }>("/api/slack/users/refresh", {
+        method: "POST",
+      }),
+    onSuccess: async (data) => {
+      setUsersFeedback({ kind: data.ok ? "success" : "error", message: data.message });
+      if (data.ok) toast.success(data.message);
+      else toast.error(data.message);
+      await qc.invalidateQueries({ queryKey: ["slack-users"] });
+      void statusQ.refetch();
+    },
+    onError: (e: Error) => {
+      setUsersFeedback({ kind: "error", message: e.message });
+      toast.error(e.message);
+    },
+  });
+
+  const recheckUserMut = useMutation({
+    mutationFn: (hubUserId: string) =>
+      api<{ ok: boolean; message: string; user: SlackUserRow }>(`/api/slack/users/${hubUserId}/recheck`, { method: "POST" }),
+    onMutate: (hubUserId) => setRecheckId(hubUserId),
+    onSettled: () => setRecheckId(null),
+    onSuccess: async (data) => {
+      setUsersFeedback({ kind: data.ok ? "success" : "error", message: data.message });
+      if (data.ok) toast.success(data.message);
+      else toast.error(data.message);
+      await qc.invalidateQueries({ queryKey: ["slack-users"] });
+    },
+    onError: (e: Error) => {
+      setUsersFeedback({ kind: "error", message: e.message });
+      toast.error(e.message);
+    },
+  });
+
+  const saveOverrideMut = useMutation({
+    mutationFn: (input: { hubUserId: string; slackEmailOverride: string; manualSlackUserId: string }) =>
+      api<{ ok: boolean; message: string; user: SlackUserRow }>(`/api/slack/users/${input.hubUserId}/override`, {
+        method: "PUT",
+        body: JSON.stringify({
+          slackEmailOverride: input.slackEmailOverride,
+          manualSlackUserId: input.manualSlackUserId,
+        }),
+      }),
+    onMutate: (input) => setSaveOverrideId(input.hubUserId),
+    onSettled: () => setSaveOverrideId(null),
+    onSuccess: async (data) => {
+      toast.success(data.message);
+      await qc.invalidateQueries({ queryKey: ["slack-users"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const scopes = statusQ.data?.scopes as SlackScopeStatus | null | undefined;
+
   const patchRule = (eventType: string, patch: Partial<SlackRule>) => {
     setLocalRules(
       rules.map((r) => (r.eventType === eventType ? { ...r, ...patch, destinations: { ...r.destinations, ...(patch.destinations || {}) } } : r)),
@@ -117,29 +349,56 @@ export function SlackSettingsPage() {
             {statusQ.data?.teamChannelId ? ` · ${String(statusQ.data.teamChannelId)}` : " · not detected yet"}
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              api("/api/slack/detect-channel", { method: "POST" }).then(() => {
-                toast.success("Channel detection requested");
-                void statusQ.refetch();
-              })
-            }
-          >
-            Detect channel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() =>
-              api("/api/slack/test", { method: "POST" }).then(() => toast.success("Test messages queued — check Slack and Send log"))
-            }
-          >
-            Send test
-          </Button>
+        <CardContent className="space-y-3">
+          {scopes ?
+            <div className="space-y-2 text-sm">
+              <p className="font-medium">Bot token scopes</p>
+              {!scopes.authOk && scopes.authError ?
+                <p className="text-xs text-red-700">auth.test failed: {scopes.authError}</p>
+              : null}
+              <div className="flex flex-wrap gap-1.5">
+                {scopes.required.map((s) => {
+                  const granted = scopes.granted.includes(s);
+                  return (
+                    <span
+                      key={s}
+                      className={cn(
+                        "rounded border px-2 py-0.5 font-mono text-xs",
+                        granted ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-red-200 bg-red-50 text-red-800",
+                      )}
+                    >
+                      {granted ? "✓ " : "✗ "}
+                      {s}
+                    </span>
+                  );
+                })}
+              </div>
+              {scopes.missing.length ?
+                <p className="text-xs text-muted-foreground">
+                  Missing scopes must be added in the Slack app, then reinstall the bot to the workspace.
+                </p>
+              : null}
+            </div>
+          : statusQ.data?.configured === false ?
+            <p className="text-sm text-muted-foreground">Slack bot token is not configured on the server.</p>
+          : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={detectChannelMut.isPending}
+              onClick={() => detectChannelMut.mutate()}
+            >
+              {detectChannelMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+              Detect channel
+            </Button>
+            <Button type="button" size="sm" disabled={testSlackMut.isPending} onClick={() => testSlackMut.mutate()}>
+              {testSlackMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+              Send test
+            </Button>
+          </div>
+          <ActionBanner feedback={connFeedback} />
         </CardContent>
       </Card>
 
@@ -340,54 +599,33 @@ export function SlackSettingsPage() {
         </TabsContent>
 
         <TabsContent value="users">
-          <div className="mb-3 flex gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => usersQ.refetch()}>
+          <p className="mb-3 text-sm text-muted-foreground">
+            If Hub Gmail differs from Slack (e.g. Divya, Sayali, Monttu, Aditya, Akshath), set a Slack email or paste their Slack
+            user ID, save, then Re-check.
+          </p>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={usersQ.isFetching} onClick={() => void usersQ.refetch()}>
               Refresh list
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() =>
-                api("/api/slack/users/refresh", { method: "POST" }).then(() => {
-                  toast.success("User mapping refresh started");
-                  void usersQ.refetch();
-                })
-              }
-            >
+            <Button type="button" size="sm" disabled={refreshUsersMut.isPending} onClick={() => refreshUsersMut.mutate()}>
+              {refreshUsersMut.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
               Re-check all (Slack API)
             </Button>
           </div>
+          <ActionBanner feedback={usersFeedback} />
           {usersQ.isLoading ? <LoadingBlock label="Loading users…" /> : null}
           <ul className="divide-y rounded-lg border text-sm">
             {usersQ.data?.users.map((u) => (
-              <li key={u.hubUserId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                <span>
-                  {u.name} · {u.email}
-                </span>
-                <span className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      "rounded px-2 py-0.5 text-xs capitalize",
-                      u.status === "matched" && "bg-emerald-100 text-emerald-800",
-                      u.status === "guest" && "bg-amber-100 text-amber-900",
-                      u.status === "not_found" && "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {u.status.replace("_", " ")}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 text-xs"
-                    onClick={() =>
-                      api(`/api/slack/users/${u.hubUserId}/recheck`, { method: "POST" }).then(() => usersQ.refetch())
-                    }
-                  >
-                    Re-check
-                  </Button>
-                </span>
-              </li>
+              <SlackUserMappingRow
+                key={u.hubUserId}
+                u={u}
+                recheckPending={recheckId === u.hubUserId}
+                savePending={saveOverrideId === u.hubUserId}
+                onRecheck={() => recheckUserMut.mutate(u.hubUserId)}
+                onSaveOverride={(payload) =>
+                  saveOverrideMut.mutate({ hubUserId: u.hubUserId, ...payload })
+                }
+              />
             ))}
           </ul>
         </TabsContent>

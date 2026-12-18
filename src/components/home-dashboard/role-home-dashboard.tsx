@@ -1,0 +1,405 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { api } from "@/lib/api";
+import { STALE } from "@/lib/query-client";
+import { DashboardGreetingHero } from "@/components/dashboard-greeting-hero";
+import { DashboardMyDayCard } from "@/components/dashboard-my-day-card";
+import { cn } from "@/lib/utils";
+import { HomeDrillDialog, type HomeDrillPayload } from "./home-drill-dialog";
+import { formatIstLongDate, formatIstTime } from "@/lib/format-ist-display";
+
+export type HomePeriod = "today" | "week" | "month";
+
+export type RoleHomePayload = {
+  layout: "admin" | "supervisor" | "senior_agent";
+  period: HomePeriod;
+  periodLabel: string;
+  dateFrom: string;
+  dateTo: string;
+  todayStrip: {
+    id: string;
+    label: string;
+    value: number | string;
+    drill: { title: string; items: { title: string; subtitle?: string; href?: string; overdue?: boolean }[]; emptyMessage?: string };
+  }[];
+  roleCards: { roleKey: string; title: string; metrics: { label: string; value: number | string; href?: string }[]; href?: string; readOnly?: boolean }[];
+  guideChanges: { guideId: string; guideName: string; changeSummary: string; actorName: string; at: string; status: string; href: string }[];
+  trainingChanges: { title: string; at: string; href: string }[];
+  needsAction: { title: string; detail?: string; href: string; overdue?: boolean }[];
+  thisWeek: { title: string; metrics: { label: string; value: number | string; href?: string }[] };
+  activity: { items: { id: string; actorName: string; title: string; href: string; at: string; actionType: string }[]; nextCursor: string | null };
+  myQueue?: { title: string; href: string }[];
+  myDone?: { title: string; metrics: { label: string; value: number | string; href?: string }[] };
+  seniorAgentCard?: { title: string; metrics: { label: string; value: number | string; href?: string }[]; readOnly?: boolean };
+  agentDayRows?: { hubAgentId: string; agentName: string; tickets: number; replies: number; estimateLabel: string; pending: number; href: string }[];
+  myTasks?: { title: string; href: string; overdue?: boolean }[];
+  scorecard?: { weekLabel: string; progressPercent: number; sections: { label: string; value: number | string }[]; href: string };
+};
+
+function PeriodPills({ period, onChange }: { period: HomePeriod; onChange: (p: HomePeriod) => void }) {
+  const opts: { id: HomePeriod; label: string }[] = [
+    { id: "today", label: "Today" },
+    { id: "week", label: "This week" },
+    { id: "month", label: "This month" },
+  ];
+  return (
+    <div className="flex flex-wrap gap-1 rounded-lg border bg-muted/30 p-1" role="tablist" aria-label="Period">
+      {opts.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="tab"
+          aria-selected={period === o.id}
+          className={cn(
+            "rounded-md px-3 py-1.5 text-xs font-medium",
+            period === o.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => onChange(o.id)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StatStrip({
+  cells,
+  onDrill,
+}: {
+  cells: RoleHomePayload["todayStrip"];
+  onDrill: (d: HomeDrillPayload) => void;
+}) {
+  if (!cells.length) return null;
+  return (
+    <section className="rounded-xl border bg-card p-3">
+      <p className="mb-2 text-xs font-semibold text-muted-foreground">Team today</p>
+      <div className="flex flex-wrap gap-2">
+        {cells.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className="min-w-[5.5rem] flex-1 rounded-lg border px-2 py-2 text-center hover:bg-muted/40"
+            onClick={() => onDrill(c.drill)}
+          >
+            <p className="text-lg font-semibold tabular-nums leading-none">{c.value}</p>
+            <p className="mt-1 text-[10px] leading-tight text-muted-foreground">{c.label}</p>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RoleCardBlock({
+  card,
+  onMetricDrill,
+}: {
+  card: RoleHomePayload["roleCards"][0];
+  onMetricDrill: (title: string, items: HomeDrillPayload["items"]) => void;
+}) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{card.title}</h3>
+        {card.href ?
+          <Link to={card.href} className="text-xs text-primary hover:underline">
+            Agent Day
+          </Link>
+        : null}
+      </div>
+      <ul className="space-y-1 text-sm">
+        {card.metrics.map((m) => (
+          <li key={m.label} className="flex justify-between gap-2">
+            {m.href ?
+              <Link to={m.href} className="text-primary hover:underline">
+                {m.label}
+              </Link>
+            : <span className="text-muted-foreground">{m.label}</span>}
+            <button
+              type="button"
+              className="font-medium tabular-nums hover:underline"
+              onClick={() => onMetricDrill(m.label, [{ title: `${m.label}: ${m.value}`, href: m.href }])}
+            >
+              {m.value}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function NeedsList({ title, items }: { title: string; items: RoleHomePayload["needsAction"] }) {
+  if (!items.length) return null;
+  return (
+    <section className="rounded-xl border bg-card p-4">
+      <h2 className="mb-2 text-sm font-semibold">{title}</h2>
+      <ul className="space-y-2 text-sm">
+        {items.map((item, i) => (
+          <li key={i}>
+            <Link
+              to={item.href}
+              className={cn("hover:underline", item.overdue && "font-medium text-red-700")}
+            >
+              {item.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ActivityFeed({
+  items,
+  actionFilter,
+  onActionFilter,
+  onLoadMore,
+  loadingMore,
+}: {
+  items: RoleHomePayload["activity"]["items"];
+  actionFilter: string;
+  onActionFilter: (v: string) => void;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
+}) {
+  const types = Array.from(new Set(items.map((a) => a.actionType))).sort();
+  const filtered = actionFilter ? items.filter((a) => a.actionType === actionFilter) : items;
+  return (
+    <section className="rounded-xl border bg-card p-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Activity feed</h2>
+        <select
+          className="h-8 rounded-md border bg-background px-2 text-xs"
+          value={actionFilter}
+          onChange={(e) => onActionFilter(e.target.value)}
+          aria-label="Filter by type"
+        >
+          <option value="">All types</option>
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {t.replace(/_/g, " ")}
+            </option>
+          ))}
+        </select>
+      </div>
+      <ul className="space-y-2 text-sm">
+        {filtered.map((a) => (
+          <li key={a.id} className="flex flex-wrap justify-between gap-2 border-b border-border/50 pb-2 last:border-0">
+            {a.href ?
+              <Link to={a.href} className="hover:underline">
+                {a.title}
+              </Link>
+            : <span>{a.title}</span>}
+            <span className="text-xs text-muted-foreground">{formatIstTime(a.at)}</span>
+          </li>
+        ))}
+      </ul>
+      {onLoadMore ?
+        <button type="button" className="mt-3 text-xs text-primary hover:underline" disabled={loadingMore} onClick={onLoadMore}>
+          {loadingMore ? "Loading…" : "Load more"}
+        </button>
+      : null}
+    </section>
+  );
+}
+
+export function RoleHomeDashboard({ displayName }: { displayName: string }) {
+  const [period, setPeriod] = useState<HomePeriod>("today");
+  const [drill, setDrill] = useState<HomeDrillPayload | null>(null);
+  const [activityCursor, setActivityCursor] = useState<string | null>(null);
+  const [extraActivity, setExtraActivity] = useState<RoleHomePayload["activity"]["items"]>([]);
+  const [activityTypeFilter, setActivityTypeFilter] = useState("");
+
+  const q = useQuery({
+    queryKey: ["home-dashboard", period],
+    queryFn: () => api<RoleHomePayload>(`/api/home-dashboard?period=${period}`),
+    staleTime: STALE.operational,
+  });
+  const data = q.data;
+  if (!data) return <p className="text-sm text-muted-foreground">Loading home…</p>;
+
+  const layoutTitle =
+    data.layout === "admin" ? "Ops Command"
+    : data.layout === "supervisor" ? "Supervisor Home"
+    : "Senior Agent Home";
+
+  const activityItems = [...data.activity.items, ...extraActivity];
+
+  const loadMoreActivity = async () => {
+    const cursor = activityCursor ?? data.activity.nextCursor;
+    if (!cursor) return;
+    const res = await api<RoleHomePayload["activity"]>(
+      `/api/home-dashboard/activity?cursor=${encodeURIComponent(cursor)}`,
+    );
+    setExtraActivity((prev) => [...prev, ...res.items]);
+    setActivityCursor(res.nextCursor);
+  };
+
+  return (
+    <div className="space-y-5">
+      <DashboardGreetingHero displayName={displayName} compact />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">{layoutTitle}</h1>
+          <p className="text-xs text-muted-foreground">{data.periodLabel} · IST</p>
+        </div>
+        <PeriodPills period={period} onChange={setPeriod} />
+      </div>
+
+      <StatStrip cells={data.todayStrip} onDrill={setDrill} />
+
+      <NeedsList title="Needs action" items={data.needsAction} />
+
+      {data.layout === "admin" ?
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold">What each role did</h2>
+          <div className="grid gap-3 md:grid-cols-3">
+            {data.roleCards.map((card) => (
+              <RoleCardBlock key={card.roleKey} card={card} onMetricDrill={(t, items) => setDrill({ title: t, items })} />
+            ))}
+          </div>
+        </section>
+      : null}
+
+      {data.layout === "supervisor" ?
+        <>
+          {data.myQueue?.length ?
+            <NeedsList title="My queue" items={data.myQueue.map((i) => ({ title: i.title, href: i.href }))} />
+          : null}
+          {data.myDone ?
+            <RoleCardBlock
+              card={{ ...data.myDone, roleKey: "supervisor", title: "My done" }}
+              onMetricDrill={(t, items) => setDrill({ title: t, items })}
+            />
+          : null}
+          {data.seniorAgentCard ?
+            <RoleCardBlock
+              card={{ ...data.seniorAgentCard, roleKey: "senior_agent" }}
+              onMetricDrill={(t, items) => setDrill({ title: t, items })}
+            />
+          : null}
+          {data.agentDayRows?.length ?
+            <section className="rounded-xl border bg-card p-4">
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Agent Day</h2>
+                <Link to="/live-ops/agent-day" className="text-xs text-primary hover:underline">
+                  Open full table
+                </Link>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground">
+                      <th className="py-1 pr-2">Agent</th>
+                      <th className="py-1 pr-2 text-right">Tickets</th>
+                      <th className="py-1 pr-2 text-right">Replies</th>
+                      <th className="py-1 pr-2 text-right">Ticket time</th>
+                      <th className="py-1 text-right">Pending</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.agentDayRows.map((r) => (
+                      <tr key={r.hubAgentId} className="border-b border-border/40">
+                        <td className="py-1 pr-2">
+                          <Link to={r.href} className="font-medium text-primary hover:underline">
+                            {r.agentName}
+                          </Link>
+                        </td>
+                        <td className="py-1 pr-2 text-right tabular-nums">{r.tickets}</td>
+                        <td className="py-1 pr-2 text-right tabular-nums">{r.replies}</td>
+                        <td className="py-1 pr-2 text-right">{r.estimateLabel}</td>
+                        <td className="py-1 text-right tabular-nums">{r.pending}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          : null}
+        </>
+      : null}
+
+      {data.layout === "senior_agent" ?
+        <>
+          {data.myTasks?.length ? <NeedsList title="My tasks" items={data.myTasks} /> : null}
+          {data.scorecard ?
+            <section className="rounded-xl border bg-card p-4">
+              <div className="mb-2 flex justify-between gap-2">
+                <h2 className="text-sm font-semibold">Scorecard · {data.scorecard.weekLabel}</h2>
+                <Link to={data.scorecard.href} className="text-xs text-primary hover:underline">
+                  Open
+                </Link>
+              </div>
+              <p className="mb-2 text-sm tabular-nums">{data.scorecard.progressPercent}% progress</p>
+              <ul className="space-y-1 text-sm">
+                {data.scorecard.sections.map((s) => (
+                  <li key={s.label} className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">{s.label}</span>
+                    <span className="font-medium">{s.value}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          : null}
+          <DashboardMyDayCard />
+        </>
+      : null}
+
+      <section className="rounded-xl border bg-card p-4">
+        <h2 className="mb-2 text-sm font-semibold">{data.thisWeek.title}</h2>
+        <ul className="space-y-1 text-sm">
+          {data.thisWeek.metrics.map((m) => (
+            <li key={m.label} className="flex justify-between gap-2">
+              <span className="text-muted-foreground">{m.label}</span>
+              <button
+                type="button"
+                className="font-medium tabular-nums hover:underline"
+                onClick={() => setDrill({ title: m.label, items: [{ title: `${m.label}: ${m.value}`, href: m.href }] })}
+              >
+                {m.value}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {(data.guideChanges.length > 0 || data.trainingChanges.length > 0) && data.layout === "admin" ?
+        <section className="rounded-xl border bg-card p-4">
+          <h2 className="mb-2 text-sm font-semibold">Product guide & training changes</h2>
+          <ul className="space-y-2 text-sm">
+            {data.guideChanges.map((g) => (
+              <li key={g.guideId}>
+                <Link to={g.href} className="font-medium text-primary hover:underline">
+                  {g.guideName}
+                </Link>
+                <p className="text-xs text-muted-foreground">
+                  {g.changeSummary} · {g.status} · {formatIstLongDate(g.at)}
+                </p>
+              </li>
+            ))}
+            {data.trainingChanges.map((t, i) => (
+              <li key={i}>
+                <Link to={t.href} className="text-primary hover:underline">
+                  {t.title}
+                </Link>
+                <p className="text-xs text-muted-foreground">{formatIstLongDate(t.at)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      : null}
+
+      <ActivityFeed
+        items={activityItems}
+        actionFilter={activityTypeFilter}
+        onActionFilter={setActivityTypeFilter}
+        onLoadMore={data.activity.nextCursor ? loadMoreActivity : undefined}
+      />
+
+      <HomeDrillDialog drill={drill} onClose={() => setDrill(null)} />
+    </div>
+  );
+}

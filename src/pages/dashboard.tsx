@@ -17,6 +17,7 @@ import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
 import type { DialOptions } from "@/components/call-analytics-make-call-dialog";
 import { DashboardMyDayCard } from "@/components/dashboard-my-day-card";
+import { RoleHomeDashboard } from "@/components/home-dashboard/role-home-dashboard";
 
 type AttentionItem = {
   id: string;
@@ -35,6 +36,7 @@ type Dash = {
   moduleTaskGroups?: DashboardModuleGroup[];
   moduleTaskTotal?: number;
   workspace?: WorkspacePayload | null;
+  roleHome?: { layout: string } | null;
   latestSupportUpdates?: SupportUpdateItem[];
   qaWorkflowSummary?: { key: string; label: string; count: number; href: string }[] | null;
 };
@@ -77,7 +79,8 @@ export function DashboardPage() {
       effective?.roleKey === "training_agent" ||
       effective?.roleKey === "senior_agent") &&
     can("agent_day.view_own");
-  const agentHomeLayout = Boolean(data && !data.workspace && showMyDay);
+  const roleHomeLayout = Boolean(data?.roleHome);
+  const agentHomeLayout = Boolean(data && !data.workspace && !roleHomeLayout && showMyDay);
 
   return (
     <div className="space-y-6">
@@ -103,9 +106,11 @@ export function DashboardPage() {
       : null}
       {data ? (
         <>
-      {data.workspace ? (
+      {roleHomeLayout ?
+        <RoleHomeDashboard displayName={effective?.name ?? "there"} />
+      : data.workspace ?
         <OperationsWorkspace workspace={data.workspace} />
-      ) : agentHomeLayout ? (
+      : agentHomeLayout ?
         <>
           {effective?.name ?
             <DashboardGreetingHero
@@ -124,7 +129,7 @@ export function DashboardPage() {
             <LatestSupportUpdatesSection items={data.latestSupportUpdates} />
           : null}
         </>
-      ) : (
+      : (
         <>
           {showMakeCallCard ?
             <section className="rounded-xl border border-border bg-card p-4 shadow-[var(--shadow-card)]">

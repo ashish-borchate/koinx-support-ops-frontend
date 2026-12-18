@@ -13,7 +13,7 @@ import {
   presetToRange,
   type AgentDayDatePreset,
 } from "@/components/agent-day/agent-day-period-toolbar";
-import { agentDayStatusDotClass, formatAgentDayTableNum } from "@/lib/agent-day-live-status";
+import { agentDayStatusDotClass, formatAgentDayTableNum, type AgentPresenceDot } from "@/lib/agent-day-live-status";
 import { cn } from "@/lib/utils";
 import type { AgentActivityDrawerAgent, AgentActivityDrawerTeam } from "@/components/support-analytics/agent-activity-drill-drawer";
 
@@ -46,8 +46,18 @@ type ActivityAgent = {
   resolvedToday: number;
   openNow: number;
   presenceStatusLabel?: string | null;
+  presenceDot?: AgentPresenceDot | null;
+  lastActivityAt?: string | null;
   lastActivityMinutesAgo: number | null;
   repliesPerHourOnline: number | null;
+};
+
+type PendingSummary = {
+  count: number;
+  overdueCount: number;
+  hasOverdue: boolean;
+  items: { typeLabel: string; title: string; overdue: boolean }[];
+  guidesToday: { done: number; required: number; behind: boolean };
 };
 
 type ActivityPayload = {
@@ -68,6 +78,8 @@ type MergedRow = {
   agentName: string;
   freshdeskAgentId: number | null;
   presenceStatusLabel?: string | null;
+  presenceDot?: AgentPresenceDot | null;
+  pending?: PendingSummary;
   tickets: number;
   replies: number;
   notes: number;
@@ -94,6 +106,8 @@ const COL_TIPS: Record<string, string> = {
   calls: "Inbound / outbound Exotel calls connected in the range.",
   callTime: "Talk time plus 2m wrap per call.",
   lastActive: "Last ticket or call activity (IST).",
+  guidesToday: "Product guide audits completed today vs required (no carry-over).",
+  pending: "Open items the agent owes (QA, coaching, callbacks, training, etc.).",
 };
 
 function Th({
@@ -141,7 +155,7 @@ export function AgentDayTeamPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const panelAgentId = searchParams.get("agent");
   const panelDate = searchParams.get("date") || todayIst();
-  const { can, user } = useAuth();
+  const { can } = useAuth();
   const canTeam = can("agent_day.view_team");
   const [preset, setPreset] = useState<AgentDayDatePreset>("today");
   const [customFrom, setCustomFrom] = useState("");
@@ -153,7 +167,7 @@ export function AgentDayTeamPage() {
   const range = presetToRange(preset, customFrom, customTo);
 
   if (!canTeam && can("agent_day.view_own")) {
-    const q = new URLSearchParams({ agent: user?.id || "" });
+    const q = new URLSearchParams({ agent: effective?.id || "" });
     return <Navigate to={`${AGENT_DAY_TEAM_PATH}?${q.toString()}`} replace />;
   }
   if (!canTeam) {
@@ -178,6 +192,13 @@ export function AgentDayTeamPage() {
       ),
   });
 
+  const pendingQ = useQuery({
+    queryKey: ["agent-pending-summaries"],
+    queryFn: () => api<{ summaries: Record<string, PendingSummary> }>("/api/agent-pending-summaries"),
+    enabled: canTeam,
+    staleTime: STALE.operational,
+  });
+
   const rows = useMemo(() => {
     const actByFd = new Map((activityQ.data?.agents ?? []).map((a) => [a.agentFreshdeskId, a]));
     const fdInGroup = groupFilter ? new Set((activityQ.data?.agents ?? []).map((a) => a.agentFreshdeskId)) : null;
@@ -188,6 +209,8 @@ export function AgentDayTeamPage() {
         agentName: t.agentName,
         freshdeskAgentId: t.freshdeskAgentId ?? null,
         presenceStatusLabel: act?.presenceStatusLabel ?? undefined,
+        presenceDot: act?.presenceDot ?? undefined,
+        pending: pendingQ.data?.summaries[t.hubAgentId],
         tickets: act?.uniqueTicketsTouched ?? t.ticketsTouched,
         replies: act?.publicReplies ?? t.replies,
         notes: act?.privateNotes ?? t.notes,
@@ -198,7 +221,7 @@ export function AgentDayTeamPage() {
         inboundCalls: t.inboundCalls ?? 0,
         outboundCalls: t.outboundCalls ?? 0,
         callTimeSeconds: t.tiles.callTimeSeconds,
-        lastActiveAt: t.lastActiveAt,
+        lastActiveAt: act?.lastActivityAt || t.lastActiveAt,
         activityAgent: act,
       };
     });
@@ -228,7 +251,7 @@ export function AgentDayTeamPage() {
       return 0;
     });
     return filtered;
-  }, [teamQ.data?.rows, activityQ.data?.agents, groupFilter, sortKey, sortDir]);
+  }, [teamQ.data?.rows, activityQ.data?.agents, pendingQ.data?.summaries, groupFilter, sortKey, sortDir]);
 
   const panelRow = rows.find((r) => r.hubAgentId === panelAgentId);
 
@@ -314,12 +337,14 @@ export function AgentDayTeamPage() {
               <Th label="Calls (in / out)" tip={COL_TIPS.calls} sortable onClick={() => toggleSort("calls")} className="text-right" />
               <Th label="Call time" tip={COL_TIPS.callTime} sortable onClick={() => toggleSort("callTimeSeconds")} className="text-right" />
               <Th label="Last active" tip={COL_TIPS.lastActive} sortable onClick={() => toggleSort("lastActive")} className="text-right" />
+              <Th label="Guides today" tip={COL_TIPS.guidesToday} className="text-right" />
+              <Th label="Pending" tip={COL_TIPS.pending} className="text-right" />
             </tr>
           </thead>
           <tbody>
             {teamQ.isLoading || activityQ.isLoading ?
               <tr>
-                <td colSpan={11} className="p-8 text-muted-foreground">
+                <td colSpan={13} className="p-8 text-muted-foreground">
                   Loading…
                 </td>
               </tr>
@@ -337,7 +362,7 @@ export function AgentDayTeamPage() {
                   <td className="max-w-[200px] p-2">
                     <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap">
                       <span
-                        className={cn("size-2 shrink-0 rounded-full", agentDayStatusDotClass(row.presenceStatusLabel))}
+                        className={cn("size-2 shrink-0 rounded-full", agentDayStatusDotClass(row.presenceDot, row.presenceStatusLabel))}
                         title={row.presenceStatusLabel || "Status unknown"}
                       />
                       <span className="truncate font-medium">{row.agentName}</span>
@@ -364,6 +389,24 @@ export function AgentDayTeamPage() {
                   </td>
                   <td className="p-2 text-right tabular-nums whitespace-nowrap">
                     {row.lastActiveAt ? formatAgentDayClockIst(row.lastActiveAt) : "—"}
+                  </td>
+                  <td className={cn("p-2 text-right tabular-nums whitespace-nowrap", row.pending?.guidesToday.behind && "text-red-600 font-medium")}>
+                    {row.pending ? `${row.pending.guidesToday.done}/${row.pending.guidesToday.required}` : "—"}
+                  </td>
+                  <td className="p-2 text-right whitespace-nowrap">
+                    {row.pending ?
+                      row.pending.count === 0 ?
+                        <span className="text-emerald-600">✓</span>
+                      : <span
+                          className={cn(
+                            "tabular-nums",
+                            row.pending.hasOverdue ? "font-medium text-red-600" : "text-amber-700",
+                          )}
+                          title={row.pending.items.map((i) => `${i.typeLabel}: ${i.title}`).join("\n")}
+                        >
+                          {row.pending.count}
+                        </span>
+                    : "—"}
                   </td>
                 </tr>
               ))

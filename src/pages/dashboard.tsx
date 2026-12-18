@@ -16,6 +16,7 @@ import { DashboardAgentStatusControl } from "@/components/dashboard-agent-status
 import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
 import type { DialOptions } from "@/components/call-analytics-make-call-dialog";
+import { DashboardMyDayCard } from "@/components/dashboard-my-day-card";
 
 type AttentionItem = {
   id: string;
@@ -87,6 +88,10 @@ export function DashboardPage() {
       ) : (
         <>
           {effective?.name ? <DashboardGreetingHero displayName={effective.name} /> : null}
+
+          {(effective?.roleKey === "agent" || effective?.roleKey === "training_agent") && can("agent_day.view_own") ? (
+            <DashboardMyDayCard />
+          ) : null}
 
           <DashboardNeedsAttentionSection items={data.attentionItems} />
 

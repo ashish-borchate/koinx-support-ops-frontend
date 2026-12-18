@@ -1,8 +1,18 @@
 import { useEffect, useMemo } from "react";
+import {
+  AgentDayDoneTodayBlock,
+  AgentDayEventsCollapsible,
+  AgentDayPendingBlock,
+  AgentDayWeekRowTable,
+  type AgentPendingItem,
+  type AgentDoneItem,
+  type AgentWeekRow,
+} from "@/components/agent-day/agent-day-pending-sections";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
 import {
+  formatAgentDayClockIst,
   formatAgentDayDateIst,
   formatDurationSeconds,
   formatEstTicketLabel,
@@ -105,6 +115,15 @@ export function AgentDayAgentSheet({
     queryFn: () => api<AgentDayPayload>(`/api/agent-day/${agentId}?dateIst=${encodeURIComponent(dateIst)}`),
   });
 
+  const pendingQ = useQuery({
+    queryKey: ["agent-pending", agentId, dateIst],
+    enabled: open && Boolean(agentId),
+    queryFn: () =>
+      api<{ pendingItems: AgentPendingItem[]; doneToday: AgentDoneItem[]; week: AgentWeekRow }>(
+        `/api/agent-pending/${agentId}?dateIst=${encodeURIComponent(dateIst)}`,
+      ),
+  });
+
   const fdId = activityAgent?.agentFreshdeskId;
   const dayActivityQ = useQuery({
     queryKey: ["agent-activity-day", fdId, dateIst],
@@ -153,6 +172,8 @@ export function AgentDayAgentSheet({
   }, [payload?.callBlocks]);
 
   const lastActiveLabel = useMemo(() => {
+    const at = (agent as { lastActivityAt?: string | null } | undefined)?.lastActivityAt;
+    if (at) return formatAgentDayClockIst(at);
     const mins = agent?.lastActivityMinutesAgo;
     if (mins == null) return null;
     if (mins < 1) return "Just now";
@@ -174,7 +195,13 @@ export function AgentDayAgentSheet({
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 text-lg font-semibold leading-tight">
               <span
-                className={cn("size-2.5 shrink-0 rounded-full", agentDayStatusDotClass(presenceStatusLabel))}
+                className={cn(
+                  "size-2.5 shrink-0 rounded-full",
+                  agentDayStatusDotClass(
+                    (agent as { presenceDot?: string } | undefined)?.presenceDot as Parameters<typeof agentDayStatusDotClass>[0],
+                    presenceStatusLabel,
+                  ),
+                )}
                 aria-hidden
               />
               {payload?.agentName || agent?.agentName || "Agent"}
@@ -203,7 +230,26 @@ export function AgentDayAgentSheet({
           {dayQ.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
           {payload && agent && team ?
             <>
-              <div className="flex flex-wrap gap-2">
+              <section className="space-y-2">
+                <h2 className="text-sm font-semibold">Pending</h2>
+                {pendingQ.data ?
+                  <AgentDayPendingBlock items={pendingQ.data.pendingItems} />
+                : <p className="text-sm text-muted-foreground">Loading…</p>}
+              </section>
+
+              <section className="mt-4 space-y-2">
+                <h2 className="text-sm font-semibold">Done today</h2>
+                {pendingQ.data ? <AgentDayDoneTodayBlock items={pendingQ.data.doneToday} /> : null}
+              </section>
+
+              {pendingQ.data?.week ? (
+                <section className="mt-4 space-y-2">
+                  <h2 className="text-sm font-semibold">This week</h2>
+                  <AgentDayWeekRowTable week={pendingQ.data.week} />
+                </section>
+              ) : null}
+
+              <div className="mt-4 flex flex-wrap gap-2">
                 <SummaryTile label="Tickets" value={agent.uniqueTicketsTouched} team={fmtTeam(team.uniqueTicketsTouched)} />
                 <SummaryTile label="Replies" value={agent.publicReplies} team={fmtTeam(team.publicReplies)} />
                 <SummaryTile label="Notes" value={agent.privateNotes} team={fmtTeam(team.privateNotes)} />
@@ -258,10 +304,9 @@ export function AgentDayAgentSheet({
                 />
               </section>
 
-              <section className="mt-5">
-                <h2 className="mb-2 text-sm font-semibold">Events</h2>
+              <AgentDayEventsCollapsible count={payload.events.length}>
                 <AgentDayEventsFeed ticketEvents={payload.events as FeedEvent[]} callBlocks={payload.callBlocks} />
-              </section>
+              </AgentDayEventsCollapsible>
             </>
           : payload && !agent ?
             <p className="text-sm text-muted-foreground">Activity metrics load for Today with ticket sync — widen date or check group filter.</p>

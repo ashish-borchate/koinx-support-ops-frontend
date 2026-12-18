@@ -103,14 +103,16 @@ export function ManualDialCallerIdSegments({
   callerId,
   onCallerIdChange,
   callerOptions,
+  showLabel = true,
 }: {
   callerId: string;
   onCallerIdChange: (phone: string) => void;
   callerOptions: CallerIdOption[];
+  showLabel?: boolean;
 }) {
   return (
     <div className="space-y-2">
-      <Label className="text-xs">Caller ID</Label>
+      {showLabel ? <Label className="text-xs">Caller ID</Label> : null}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Caller ID">
         {callerOptions.map((opt) => {
           const selected = callerId === opt.phone;
@@ -303,6 +305,7 @@ export function CallAnalyticsMakeCallDialog({
                 setCallerId(v);
               }}
               callerOptions={callerOptions}
+              showLabel={false}
             />
             <button
               type="button"

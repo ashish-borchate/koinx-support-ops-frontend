@@ -1,0 +1,1 @@
+export const AGENT_TICKET_TIME_TOOLTIP = "This is an estimate. The confirmed number is updated the next day.";

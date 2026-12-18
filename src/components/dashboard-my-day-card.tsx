@@ -1,0 +1,60 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { api } from "@/lib/api";
+import { STALE } from "@/lib/query-client";
+import { formatEstTicketLabel } from "@/lib/format-agent-day";
+import { AgentDayDoneTodayBlock, AgentDayPendingBlock } from "@/components/agent-day/agent-day-pending-sections";
+import type { AgentDoneItem, AgentPendingItem } from "@/components/agent-day/agent-day-pending-sections";
+import { AGENT_TICKET_TIME_TOOLTIP } from "@/lib/agent-day-ticket-time-copy";
+
+type MyDayPayload = {
+  pending: { items: AgentPendingItem[]; count: number };
+  doneToday: AgentDoneItem[];
+  today: {
+    tickets: number;
+    replies: number;
+    notes: number;
+    estimateSeconds: number;
+    inboundCalls: number;
+    outboundCalls: number;
+    callTimeSeconds: number;
+  } | null;
+};
+
+export function DashboardMyDayCard() {
+  const q = useQuery({
+    queryKey: ["agent-pending", "me"],
+    queryFn: () => api<MyDayPayload>("/api/agent-pending/me"),
+    staleTime: STALE.operational,
+  });
+  if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading your day…</p>;
+  if (!q.data) return null;
+  const t = q.data.today;
+  return (
+    <section className="rounded-xl border bg-card p-4 shadow-[var(--shadow-card)]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">My day</h2>
+        <Link to="/live-ops/agent-day/me" className="text-sm text-primary hover:underline">
+          Open Agent Day
+        </Link>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Pending ({q.data.pending.count})</h3>
+          <AgentDayPendingBlock items={q.data.pending.items} />
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Done today</h3>
+          <AgentDayDoneTodayBlock items={q.data.doneToday} />
+        </div>
+      </div>
+      {t ? (
+        <p className="mt-4 text-sm text-muted-foreground" title={AGENT_TICKET_TIME_TOOLTIP}>
+          Today: {t.tickets} tickets · {t.replies} replies · {t.notes} notes ·{" "}
+          {t.inboundCalls}/{t.outboundCalls} calls · Ticket time{" "}
+          {t.estimateSeconds > 0 ? formatEstTicketLabel(t.estimateSeconds) : "—"}
+        </p>
+      ) : null}
+    </section>
+  );
+}

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { ExotelGoOnlineBeforeCallDialog } from "@/components/exotel-go-online-before-call-dialog";
 import { ExotelBusyBeforeCallDialog } from "@/components/exotel-busy-before-call-dialog";
@@ -81,16 +81,33 @@ export function checkManualDialPreconditions(
   return { ok: true };
 }
 
+export function manualDialFailureMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409) {
+    const blockReason = error.payload?.blockReason;
+    if (typeof blockReason === "string" && blockReason.trim()) {
+      return `${error.message} — ${blockReason}`;
+    }
+  }
+  return error instanceof Error ? error.message : "Call failed";
+}
+
 export async function placeManualOutboundCall(input: {
   to: string;
   callerId: string;
   lineLabel: string;
 }) {
   const body = buildOutboundDialBody(input.to, input.callerId);
-  await api<{ connectSid: string }>("/api/call-analytics/dial/outbound", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  try {
+    await api<{ connectSid: string }>("/api/call-analytics/dial/outbound", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      throw new ApiError(409, manualDialFailureMessage(error), error.payload);
+    }
+    throw error;
+  }
   try {
     localStorage.setItem(MANUAL_DIAL_LAST_CALLER_ID_KEY, input.callerId);
   } catch {
@@ -237,7 +254,7 @@ export function CallAnalyticsMakeCallDialog({
       return placeManualOutboundCall({ to, callerId: activeCallerId, lineLabel });
     },
     onSuccess: () => onOpenChange(false),
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(manualDialFailureMessage(e)),
   });
 
   const canDial = optionsQ.data?.canClickToCall && !dialBlockedReason;

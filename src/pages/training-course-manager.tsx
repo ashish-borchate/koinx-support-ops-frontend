@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
+import { formatWhen } from "@/lib/format";
 import { TrainingImportPanel } from "@/components/training/training-import-panel";
 import { TrainingCourseManagerHeader } from "@/components/training/training-course-manager-header";
 import { TrainingHubUnderlineTabs } from "@/components/training/training-hub-underline-tabs";
@@ -292,30 +293,84 @@ export function TrainingCourseManagerPage() {
         ) : null}
 
         {tab === "versions" ? (
-          <ul className="space-y-2">
-            {(versions.data?.versions || []).map((v) => (
-              <li key={v.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-                <div>
-                  <p className="font-medium">
-                    v{v.versionNumber} · {v.summary}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {v.type} · {v.actorName} · {new Date(v.createdAt).toLocaleString()}
-                  </p>
-                </div>
-                {versionRestorableDelete(v) && !readOnly ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={restoreVersion.isPending}
-                    onClick={() => restoreVersion.mutate(v.id)}
-                  >
-                    Restore
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-6">
+            <ul className="space-y-2">
+              {(versions.data?.versions || []).map((v) => (
+                <li key={v.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                  <div>
+                    <p className="font-medium">
+                      v{v.versionNumber} · {v.summary}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {v.type} · {v.actorName} · {new Date(v.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                  {versionRestorableDelete(v) && !readOnly ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={restoreVersion.isPending}
+                      onClick={() => restoreVersion.mutate(v.id)}
+                    >
+                      Restore
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {courseId && d.outline.some((mod) => mod.importMeta) ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Imported packages</p>
+                <ul className="space-y-2">
+                  {d.outline.flatMap((mod) => {
+                    const meta = mod.importMeta;
+                    if (!meta) return [];
+                    const rows =
+                      meta.importHistory?.length ?
+                        meta.importHistory.map((h) => ({
+                          importedAt: h.importedAt,
+                          label: h.sourceFilename || h.packageId || "package",
+                        }))
+                      : [
+                          {
+                            importedAt: meta.importedAt,
+                            label: meta.sourceFilename || meta.packageId || "package",
+                          },
+                        ];
+                    return rows.map((row) => {
+                      const iso = new Date(row.importedAt).toISOString();
+                      return (
+                        <li
+                          key={`${mod.id}-${iso}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-medium truncate">{mod.title}</p>
+                            <p className="text-xs text-muted-foreground truncate">
+                              {formatWhen(row.importedAt)} · {row.label}
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              void api<{ downloadUrl: string }>(
+                                `/api/training/manage/courses/${courseId}/modules/${mod.id}/import-package/history/${encodeURIComponent(iso)}`,
+                              ).then((r) => {
+                                window.open(r.downloadUrl, "_blank", "noopener");
+                              });
+                            }}
+                          >
+                            Download
+                          </Button>
+                        </li>
+                      );
+                    });
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </div>
         ) : null}
 
         {tab === "learners" ? (

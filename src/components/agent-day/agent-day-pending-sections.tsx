@@ -8,7 +8,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type AgentPendingItem = {
-  type: string;
+  type?: string;
   typeLabel: string;
   title: string;
   createdAt: string;
@@ -83,7 +83,15 @@ export function AgentDayPendingBlock({ items }: { items: AgentPendingItem[] }) {
   );
 }
 
-export function AgentDayDoneTodayBlock({ items, agentId }: { items: AgentDoneItem[]; agentId?: string }) {
+export function AgentDayDoneTodayBlock({
+  items,
+  agentId,
+  emptyMessage = "No completions logged yet today.",
+}: {
+  items: AgentDoneItem[];
+  agentId?: string;
+  emptyMessage?: string;
+}) {
   const { effective } = useAuth();
   const canViewAudits =
     effective?.roleKey === "admin" || effective?.roleKey === "supervisor" || effective?.roleKey === "senior_agent";
@@ -99,7 +107,7 @@ export function AgentDayDoneTodayBlock({ items, agentId }: { items: AgentDoneIte
       ),
   });
 
-  if (!items.length) return <p className="text-sm text-muted-foreground">No completions logged yet today.</p>;
+  if (!items.length) return <p className="text-sm text-muted-foreground">{emptyMessage}</p>;
   return (
     <>
       <ul className="space-y-1 text-xs">
@@ -158,11 +166,11 @@ export function AgentDayWeekRowTable({ week }: { week: AgentWeekRow }) {
   ];
   return (
     <div className="overflow-x-auto rounded-lg border text-xs">
-      <table className="w-full">
+      <table className="w-full table-fixed">
         <thead>
           <tr className="border-b bg-muted/30 text-muted-foreground">
             {cells.map(([l]) => (
-              <th key={l} className="px-2 py-1.5 text-right font-medium">
+              <th key={l} className="w-[16.66%] px-2 py-1.5 text-center font-medium">
                 {l}
               </th>
             ))}
@@ -171,7 +179,7 @@ export function AgentDayWeekRowTable({ week }: { week: AgentWeekRow }) {
         <tbody>
           <tr>
             {cells.map(([l, v]) => (
-              <td key={l} className="px-2 py-2 text-right tabular-nums font-medium">
+              <td key={l} className="px-2 py-2 text-center tabular-nums font-medium">
                 {v}
               </td>
             ))}

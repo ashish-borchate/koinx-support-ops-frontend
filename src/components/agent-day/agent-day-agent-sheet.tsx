@@ -11,11 +11,14 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
 import {
-  formatAgentDayDateIst,
+  agentDayDoneEmptyMessage,
+  agentDayDoneSectionTitle,
+  agentDayPeriodHeaderLabel,
   formatDurationSeconds,
   formatEstTicketLabel,
   formatPresenceDuration,
 } from "@/lib/format-agent-day";
+import { calendarDateIst } from "@/lib/ist-date";
 import { AgentDayEventsFeed, AgentDayTimeline } from "@/components/agent-day/agent-day-timeline";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -50,6 +53,55 @@ type AgentDayPayload = {
   idleGaps: Parameters<typeof AgentDayTimeline>[0]["idleGaps"];
   events: FeedEvent[];
 };
+
+type TeamRangeRow = {
+  hubAgentId: string;
+  tiles: {
+    loggedInMinutes: number;
+    estimateSeconds?: number;
+    callTimeSeconds: number;
+    hasPresenceData?: boolean;
+  };
+  inboundCalls?: number;
+  outboundCalls?: number;
+  missedCalls?: number;
+};
+
+type CallDrillRow = { direction: string; outcome: string; talkSeconds: number };
+
+function computeCallStats(blocks: CallDrillRow[]) {
+  let inCount = 0;
+  let outCount = 0;
+  let inSec = 0;
+  let outSec = 0;
+  let missed = 0;
+  let talkTotal = 0;
+  let talkN = 0;
+  for (const c of blocks) {
+    if (c.direction === "inbound") {
+      inCount += 1;
+      inSec += c.talkSeconds;
+      if (c.outcome !== "connected") missed += 1;
+    } else if (c.direction === "outbound") {
+      outCount += 1;
+      outSec += c.talkSeconds;
+    }
+    if (c.talkSeconds > 0) {
+      talkTotal += c.talkSeconds;
+      talkN += 1;
+    }
+  }
+  const avgTalk = talkN ? Math.round(talkTotal / talkN) : null;
+  return { inCount, outCount, inSec, outSec, missed, avgTalk };
+}
+
+function normalizePendingItems(items: AgentPendingItem[], preset: AgentDayDatePreset) {
+  if (preset === "today") return items;
+  return items.map((item) => {
+    if (item.type !== "guide_audit" && !/\bremaining today$/i.test(item.title)) return item;
+    return { ...item, title: item.title.replace(/ today$/i, "") };
+  });
+}
 
 type FeedEvent = {
   at: string;
@@ -130,10 +182,14 @@ export function AgentDayAgentSheet({
   const [eventsOpen, setEventsOpen] = useState(false);
   const [metricDialog, setMetricDialog] = useState<AgentDayMetricDialogState>(null);
   const range = presetToRange(preset, customFrom, customTo);
-  const sheetFrom = dateFromProp || range.dateFrom;
-  const sheetTo = dateToProp || range.dateTo;
+  const sheetFrom = range.dateFrom;
+  const sheetTo = range.dateTo;
   const singleDay = sheetFrom === sheetTo;
   const detailDate = singleDay ? sheetFrom : sheetTo;
+  const todayIst = calendarDateIst(new Date());
+  const viewingLiveToday = sheetFrom === todayIst && sheetTo === todayIst;
+  const parentMatchesSheet =
+    dateFromProp === sheetFrom && dateToProp === sheetTo;
   useEffect(() => {
     if (pagePreset) setPreset(pagePreset);
   }, [pagePreset, agentId]);
@@ -142,6 +198,26 @@ export function AgentDayAgentSheet({
     queryKey: ["agent-day", agentId, detailDate],
     enabled: open && Boolean(agentId) && singleDay,
     queryFn: () => api<AgentDayPayload>(`/api/agent-day/${agentId}?dateIst=${encodeURIComponent(detailDate)}`),
+  });
+
+  const rangeRowQ = useQuery({
+    queryKey: ["agent-day-team-row", sheetFrom, sheetTo, agentId],
+    enabled: open && Boolean(agentId),
+    queryFn: async () => {
+      const team = await api<{ rows: TeamRangeRow[] }>(
+        `/api/agent-day/team?dateFrom=${encodeURIComponent(sheetFrom)}&dateTo=${encodeURIComponent(sheetTo)}`,
+      );
+      return team.rows.find((r) => r.hubAgentId === agentId) ?? null;
+    },
+  });
+
+  const callsDrillQ = useQuery({
+    queryKey: ["agent-day-calls-drill", agentId, sheetFrom, sheetTo],
+    enabled: open && Boolean(agentId),
+    queryFn: () =>
+      api<{ calls: CallDrillRow[] }>(
+        `/api/agent-day/${agentId}/calls-drill?dateFrom=${encodeURIComponent(sheetFrom)}&dateTo=${encodeURIComponent(sheetTo)}`,
+      ),
   });
 
   const pendingAgentId = hubAgentId || agentId;
@@ -171,35 +247,54 @@ export function AgentDayAgentSheet({
   });
 
   const payload = dayQ.data;
-  const agent = dayActivityQ.data?.agent ?? activityAgent;
-  const team = dayActivityQ.data?.team ?? teamAverages;
+  const rangeRow = rangeRowQ.data;
+  const agent =
+    dayActivityQ.data?.agent ??
+    (parentMatchesSheet ? activityAgent : undefined);
+  const team =
+    dayActivityQ.data?.team ??
+    (parentMatchesSheet ? teamAverages : undefined);
 
   const callStats = useMemo(() => {
-    const blocks = payload?.callBlocks ?? [];
-    let inCount = 0;
-    let outCount = 0;
-    let inSec = 0;
-    let outSec = 0;
-    let missed = 0;
-    let talkTotal = 0;
-    let talkN = 0;
-    for (const c of blocks) {
-      if (c.direction === "inbound") {
-        inCount += 1;
-        inSec += c.talkSeconds;
-        if (c.outcome !== "connected") missed += 1;
-      } else {
-        outCount += 1;
-        outSec += c.talkSeconds;
-      }
-      if (c.talkSeconds > 0) {
-        talkTotal += c.talkSeconds;
-        talkN += 1;
-      }
+    if (singleDay && payload?.callBlocks?.length) {
+      return computeCallStats(
+        (payload.callBlocks as CallDrillRow[]).map((c) => ({
+          direction: c.direction,
+          outcome: c.outcome,
+          talkSeconds: c.talkSeconds,
+        })),
+      );
     }
-    const avgTalk = talkN ? Math.round(talkTotal / talkN) : null;
-    return { inCount, outCount, inSec, outSec, missed, avgTalk };
-  }, [payload?.callBlocks]);
+  const drill = callsDrillQ.data?.calls ?? [];
+    if (drill.length) return computeCallStats(drill);
+    if (rangeRow) {
+      return {
+        inCount: rangeRow.inboundCalls ?? 0,
+        outCount: rangeRow.outboundCalls ?? 0,
+        inSec: 0,
+        outSec: 0,
+        missed: rangeRow.missedCalls ?? 0,
+        avgTalk:
+          rangeRow.tiles.callTimeSeconds > 0 && (rangeRow.inboundCalls ?? 0) + (rangeRow.outboundCalls ?? 0) > 0
+            ? Math.round(
+                rangeRow.tiles.callTimeSeconds /
+                  ((rangeRow.inboundCalls ?? 0) + (rangeRow.outboundCalls ?? 0)),
+              )
+            : null,
+      };
+    }
+    return { inCount: 0, outCount: 0, inSec: 0, outSec: 0, missed: 0, avgTalk: null };
+  }, [singleDay, payload?.callBlocks, callsDrillQ.data?.calls, rangeRow]);
+
+  const presenceMinutes =
+    (singleDay && payload ? payload.tiles.loggedInMinutes : undefined) ??
+    rangeRow?.tiles.loggedInMinutes ??
+    (agent as { onlineMinutesInRange?: number } | undefined)?.onlineMinutesInRange ??
+    0;
+  const hasPresenceData =
+    singleDay && payload ? payload.tiles.hasPresenceData
+    : rangeRow?.tiles.hasPresenceData !== undefined ? rangeRow.tiles.hasPresenceData
+    : presenceMinutes > 0;
 
   const statusLabel = presenceStatusLabel || (agent as { presenceStatusLabel?: string } | undefined)?.presenceStatusLabel;
   const dot =
@@ -218,10 +313,13 @@ export function AgentDayAgentSheet({
     });
   };
 
-  const doneSectionTitle =
-    sheetFrom === sheetTo && sheetFrom === new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()) ?
-      "Done today"
-    : "Done in period";
+  const doneSectionTitle = agentDayDoneSectionTitle(preset, sheetFrom, sheetTo);
+  const doneEmptyMessage = agentDayDoneEmptyMessage(preset, sheetFrom, sheetTo);
+  const periodHeader = agentDayPeriodHeaderLabel(sheetFrom, sheetTo);
+  const pendingItems = normalizePendingItems(pendingQ.data?.pendingItems ?? [], preset);
+  const estimateSeconds =
+    (singleDay && payload ? payload.tiles.estimateSeconds : undefined) ?? rangeRow?.tiles.estimateSeconds ?? 0;
+  const showOpsTiles = Boolean(payload || rangeRow || callsDrillQ.data);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -244,15 +342,17 @@ export function AgentDayAgentSheet({
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-3 backdrop-blur">
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 text-lg font-semibold leading-tight">
-              <span
-                className={cn("size-2.5 shrink-0 rounded-full", agentDayStatusDotClass(dot, statusLabel))}
-                aria-hidden
-              />
+              {viewingLiveToday ?
+                <span
+                  className={cn("size-2.5 shrink-0 rounded-full", agentDayStatusDotClass(dot, statusLabel))}
+                  aria-hidden
+                />
+              : null}
               {payload?.agentName || agent?.agentName || "Agent"}
             </p>
             <p className="text-xs text-muted-foreground">
-              {formatAgentDayDateIst(detailDate)}
-              {statusLabel ? ` · ${statusLabel}` : ""}
+              {periodHeader}
+              {viewingLiveToday && statusLabel ? ` · ${statusLabel}` : ""}
             </p>
           </div>
           <AgentDayPeriodToolbar
@@ -272,11 +372,11 @@ export function AgentDayAgentSheet({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          {dayQ.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+          {dayQ.isLoading || dayActivityQ.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
           {agent && team ?
             <>
               <section className="space-y-2">
-                <h2 className="text-sm font-semibold">Pending</h2>
+                <h2 className="text-sm font-semibold">Pending now</h2>
                 {pendingQ.isError ?
                   <div className="space-y-2 text-sm text-destructive">
                     <p>Could not load pending items.</p>
@@ -287,7 +387,7 @@ export function AgentDayAgentSheet({
                 : pendingQ.isLoading ?
                   <p className="text-sm text-muted-foreground">Loading…</p>
                 : pendingQ.data ?
-                  <AgentDayPendingBlock items={pendingQ.data.pendingItems} />
+                  <AgentDayPendingBlock items={pendingItems} />
                 : null}
               </section>
 
@@ -297,6 +397,7 @@ export function AgentDayAgentSheet({
                   <AgentDayDoneTodayBlock
                     items={pendingQ.data.doneToday}
                     agentId={hubAgentId || agentId || ""}
+                    emptyMessage={doneEmptyMessage}
                   />
                 : null}
               </section>
@@ -318,15 +419,15 @@ export function AgentDayAgentSheet({
                 <SummaryTile label="Replies/hr" value={agent.repliesPerHourOnline ?? "—"} team={team.repliesPerHourOnline ?? "—"} />
               </div>
 
-              {payload ?
+              {showOpsTiles ?
               <div className="mt-3 flex flex-wrap gap-2">
                 <SummaryTile
                   label="Logged in"
-                  value={formatPresenceDuration(payload.tiles.loggedInMinutes, payload.tiles.hasPresenceData)}
+                  value={formatPresenceDuration(presenceMinutes, hasPresenceData)}
                 />
                 <SummaryTile
                   label="Ticket time (est.)"
-                  value={formatEstTicketLabel(payload.tiles.estimateSeconds ?? 0)}
+                  value={formatEstTicketLabel(estimateSeconds)}
                 />
                 <SummaryTile
                   label="Inbound calls"

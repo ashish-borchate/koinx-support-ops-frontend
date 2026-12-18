@@ -1,5 +1,9 @@
 /** Agent Day time formatting — always IST, 12-hour clock. */
 
+import { calendarDateIst } from "@/lib/ist-date";
+import { addDays } from "@/lib/format";
+import type { AgentDayDatePreset } from "@/components/agent-day/agent-day-period-toolbar";
+
 export function formatDurationSeconds(totalSec: number): string {
   const sec = Math.max(0, Math.round(totalSec));
   if (sec < 60) return `${sec}s`;
@@ -93,6 +97,37 @@ export function formatTicketTimeDisplay(tiles: TicketTimeTile): { label: string;
   if (aht > 0) return { label: formatAhtLabel(aht), title };
   if (est > 0) return { label: formatEstTicketLabel(est), title };
   return { label: "—", title };
+}
+
+export function agentDayPeriodHeaderLabel(dateFrom: string, dateTo: string): string {
+  if (dateFrom === dateTo) return formatAgentDayDateIst(dateFrom);
+  return `${formatAgentDayDateIst(dateFrom)} – ${formatAgentDayDateIst(dateTo)}`;
+}
+
+export function agentDayDoneSectionTitle(
+  preset: AgentDayDatePreset,
+  dateFrom: string,
+  dateTo: string,
+): string {
+  const today = calendarDateIst(new Date());
+  const yesterday = addDays(today, -1);
+  if (dateFrom === dateTo) {
+    if (dateFrom === today) return "Done today";
+    if (dateFrom === yesterday) return "Done yesterday";
+    return `Done ${formatAgentDayDateIst(dateFrom)}`;
+  }
+  if (preset === "week") return "Done this week";
+  if (preset === "month") return "Done this month";
+  return `Done ${formatAgentDayDateIst(dateFrom)} – ${formatAgentDayDateIst(dateTo)}`;
+}
+
+export function agentDayDoneEmptyMessage(
+  preset: AgentDayDatePreset,
+  dateFrom: string,
+  dateTo: string,
+): string {
+  const title = agentDayDoneSectionTitle(preset, dateFrom, dateTo);
+  return `No completions logged for ${title.replace(/^Done /, "").toLowerCase()}.`;
 }
 
 export function formatPresenceDuration(minutes: number, hasPresenceData: boolean | undefined): string {

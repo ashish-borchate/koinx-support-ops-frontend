@@ -571,8 +571,6 @@ export function AgentDayTeamPage() {
       <AgentDayAgentSheet
         agentId={panelAgentId}
         dateIst={panelDate}
-        dateFrom={range.dateFrom}
-        dateTo={range.dateTo}
         pagePreset={preset}
         open={Boolean(panelAgentId)}
         presenceDot={panelRow?.presenceDot}

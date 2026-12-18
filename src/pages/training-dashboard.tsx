@@ -222,31 +222,68 @@ export function TrainingDashboardPage() {
             </SelectContent>
           </Select>
           {contentInsights.data ? (
-            <div className="overflow-x-auto rounded-xl border">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="p-2">Lesson</th>
-                    <th className="p-2 text-right">Started</th>
-                    <th className="p-2 text-right">Completed</th>
-                    <th className="p-2 text-right">Drop-off</th>
-                    <th className="p-2 text-right">Avg time</th>
-                    <th className="p-2 text-right">Comments</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(contentInsights.data.lessons as { title: string; moduleTitle: string; started: number; completed: number; dropOffPct: number; avgTimeSeconds: number; comments: { doubts: number; problems: number; suggestions: number } }[]).map((l) => (
-                    <tr key={l.title + l.moduleTitle} className="border-b border-border/40">
-                      <td className="max-w-[16rem] truncate whitespace-nowrap p-2">{l.moduleTitle} · {l.title}</td>
-                      <td className="p-2 text-right tabular-nums">{l.started}</td>
-                      <td className="p-2 text-right tabular-nums">{l.completed}</td>
-                      <td className="p-2 text-right tabular-nums">{l.dropOffPct}%</td>
-                      <td className="p-2 text-right tabular-nums">{Math.round(l.avgTimeSeconds / 60)}m</td>
-                      <td className="whitespace-nowrap p-2 text-right text-xs tabular-nums">{l.comments.doubts}/{l.comments.problems}/{l.comments.suggestions}</td>
+            <div className="space-y-6">
+              <div className="overflow-x-auto rounded-xl border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs text-muted-foreground">
+                      <th className="p-2">Lesson</th>
+                      <th className="p-2 text-right">Started</th>
+                      <th className="p-2 text-right">Completed</th>
+                      <th className="p-2 text-right">Drop-off</th>
+                      <th className="p-2 text-right">Avg time</th>
+                      <th className="p-2 text-right">Comments</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {(contentInsights.data.lessons as { lessonId: string; title: string; moduleTitle: string; started: number; completed: number; dropOffPct: number; avgTimeSeconds: number; comments: { doubts: number; problems: number; suggestions: number } }[]).map((l) => (
+                      <tr key={l.lessonId || l.title + l.moduleTitle} className="border-b border-border/40">
+                        <td className="max-w-[16rem] truncate whitespace-nowrap p-2">{l.moduleTitle} · {l.title}</td>
+                        <td className="p-2 text-right tabular-nums">{l.started}</td>
+                        <td className="p-2 text-right tabular-nums">{l.completed}</td>
+                        <td className="p-2 text-right tabular-nums">{l.dropOffPct}%</td>
+                        <td className="p-2 text-right tabular-nums">{Math.round(l.avgTimeSeconds / 60)}m</td>
+                        <td className="whitespace-nowrap p-2 text-right text-xs tabular-nums">{l.comments.doubts}/{l.comments.problems}/{l.comments.suggestions}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {(contentInsights.data.hardestQuestions as { questionId: string; quizTitle: string; prompt: string; wrongPct: number; topWrongAnswer: string; lessonId: string | null }[]).length ? (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">Hardest quiz questions</h3>
+                  <div className="overflow-x-auto rounded-xl border">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b text-left text-xs text-muted-foreground">
+                          <th className="p-2">Quiz</th>
+                          <th className="p-2">Question</th>
+                          <th className="p-2 text-right">% wrong</th>
+                          <th className="p-2">Top wrong answer</th>
+                          <th className="p-2">Lesson</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(contentInsights.data.hardestQuestions as { questionId: string; quizTitle: string; prompt: string; wrongPct: number; topWrongAnswer: string; lessonId: string | null }[]).map((q) => (
+                          <tr key={q.questionId + q.quizTitle} className="border-b border-border/40">
+                            <td className="max-w-[8rem] truncate whitespace-nowrap p-2">{q.quizTitle}</td>
+                            <td className="max-w-[20rem] truncate p-2" title={q.prompt}>{q.prompt}</td>
+                            <td className="whitespace-nowrap p-2 text-right tabular-nums text-red-700">{q.wrongPct}%</td>
+                            <td className="max-w-[12rem] truncate p-2 text-muted-foreground">{q.topWrongAnswer}</td>
+                            <td className="whitespace-nowrap p-2">
+                              {q.lessonId && insightsCourseId ? (
+                                <Link className="text-primary hover:underline" to={`/training/courses/${insightsCourseId}/lessons/${q.lessonId}`}>Open</Link>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </TabsContent>

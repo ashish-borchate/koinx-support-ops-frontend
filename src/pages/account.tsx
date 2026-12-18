@@ -10,15 +10,27 @@ import { PageHeader } from "@/components/bits";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
+type TrainingCert = { courseId: string; courseTitle: string; certifiedAt: string | null; certifiedByName: string; note: string };
+
 export function ProfilePage() {
-  const { effective, readOnly } = useAuth();
+  const { effective, readOnly, can } = useAuth();
+  const certs = useQuery({
+    queryKey: ["training", "my-certifications", effective?.id],
+    queryFn: () => api<{ certifications: TrainingCert[] }>("/api/training/my-certifications"),
+    enabled: Boolean(effective && can("training.view")),
+  });
   if (!effective) return null;
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="mx-auto max-w-xl space-y-4">
       <PageHeader eyebrow="Account" title="Profile" />
       <Card>
         <CardHeader>
-          <CardTitle>{effective.name}</CardTitle>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            {effective.name}
+            {(certs.data?.certifications || []).length ? (
+              <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-800">Training certified</span>
+            ) : null}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div>
@@ -36,6 +48,29 @@ export function ProfilePage() {
           {readOnly ? <p className="text-muted-foreground">This profile is shown in read-only View As mode.</p> : null}
         </CardContent>
       </Card>
+      {can("training.view") && (certs.data?.certifications || []).length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Training certifications</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2 text-sm">
+              {certs.data!.certifications.map((c) => (
+                <li key={c.courseId} className="flex items-start justify-between gap-2 rounded-lg border px-3 py-2">
+                  <div>
+                    <p className="font-medium">{c.courseTitle}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Certified by {c.certifiedByName || "—"}
+                      {c.certifiedAt ? ` · ${new Date(c.certifiedAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-emerald-700" aria-label="Certified">✓</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

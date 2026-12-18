@@ -1,6 +1,9 @@
+import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { TrainingEnrollmentStatusChip } from "@/components/training/training-enrollment-status-chip";
 import { TrainingPaceChip } from "@/components/training/training-pace-chip";
@@ -10,6 +13,7 @@ import type { TrainingLearnerRow } from "@/components/training/training-learners
 import { api } from "@/lib/api";
 import { formatCalendarDate } from "@/lib/format";
 import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 type DrawerPayload = {
@@ -27,7 +31,15 @@ type DrawerPayload = {
   };
   pace: string;
   moduleProgress: { title: string; pct: number; lessonCompleted: number; lessonTotal: number; timeSeconds: number }[];
-  quizSummaries: { title: string; attempts: number; best: number | null; last: number | null; passed: boolean; wrongItems: { questionId: string }[] }[];
+  quizSummaries: {
+    title: string;
+    quizId?: string;
+    attempts: number;
+    best: number | null;
+    last: number | null;
+    passed: boolean;
+    wrongQuestions: { questionId: string; prompt: string; selectedAnswer: string; correctAnswer: string; explanation: string }[];
+  }[];
   timeline: { at: string; kind: string; label: string; seconds?: number }[];
   comments: { id: string; body: string; feedbackType: string; workflowStatus: string; createdAt: string; lessonId: string }[];
 };
@@ -40,6 +52,14 @@ export function TrainingDashboardLearnerSheet({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const { effective, readOnly } = useAuth();
+  const canRevokeCert = useMemo(
+    () => !readOnly && (effective?.roleKey === "admin" || effective?.roleKey === "supervisor"),
+    [effective?.roleKey, readOnly],
+  );
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState("");
+  const [expandedQuiz, setExpandedQuiz] = useState<string | null>(null);
   const drawer = useQuery({
     queryKey: ["training-dashboard", "drawer", row?.courseId, row?.userId],
     queryFn: () => api<DrawerPayload>(`/api/training/dashboard/drawer?courseId=${row!.courseId}&userId=${row!.userId}`),
@@ -91,6 +111,20 @@ export function TrainingDashboardLearnerSheet({
     },
     onError: (e: Error) => toast.error(e.message),
   });
+  const revokeCert = useMutation({
+    mutationFn: () =>
+      api("/api/training/dashboard/revoke-certification", {
+        method: "POST",
+        body: JSON.stringify({ userId: row!.userId, courseId: row!.courseId, reason: revokeReason.trim() }),
+      }),
+    onSuccess: () => {
+      toast.success("Certification revoked");
+      setRevokeOpen(false);
+      setRevokeReason("");
+      onActionOk();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const markComplete = useMutation({
     mutationFn: () =>
       api("/api/training/dashboard/mark-complete", {
@@ -119,7 +153,9 @@ export function TrainingDashboardLearnerSheet({
               <TrainingPaceChip pace={data.pace} />
               <span className="text-xs text-muted-foreground">Due {formatCalendarDate(en!.dueDate)}</span>
               {en!.certificationState === "certified" ? (
-                <span className="text-xs font-medium text-emerald-700">Certified · {en!.certifiedByName} · {formatCalendarDate(en!.certifiedAt)}</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                  Certified ✓ · {en!.certifiedByName} · {formatCalendarDate(en!.certifiedAt)}
+                </span>
               ) : null}
             </div>
           ) : null}
@@ -128,10 +164,31 @@ export function TrainingDashboardLearnerSheet({
               <Button size="sm" variant="outline" disabled={remind.isPending} onClick={() => remind.mutate()}>Remind</Button>
               <Button size="sm" variant="outline" disabled={resetQuiz.isPending} onClick={() => resetQuiz.mutate()}>Reset quiz</Button>
               <Button size="sm" variant="outline" disabled={markComplete.isPending} onClick={() => markComplete.mutate()}>Mark complete</Button>
-              <Button size="sm" disabled={certify.isPending} onClick={() => certify.mutate()}>Certify</Button>
+              {en?.certificationState === "certified" && canRevokeCert ? (
+                <Button size="sm" variant="destructive" onClick={() => setRevokeOpen(true)}>Revoke certification</Button>
+              ) : en?.certificationState !== "certified" ? (
+                <Button size="sm" disabled={certify.isPending} onClick={() => certify.mutate()}>Certify</Button>
+              ) : null}
             </div>
           ) : null}
         </SheetHeader>
+        <Dialog open={revokeOpen} onOpenChange={setRevokeOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Revoke certification</DialogTitle></DialogHeader>
+            <Textarea
+              placeholder="Reason (required)"
+              value={revokeReason}
+              onChange={(e) => setRevokeReason(e.target.value)}
+              rows={3}
+            />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRevokeOpen(false)}>Cancel</Button>
+              <Button variant="destructive" disabled={!revokeReason.trim() || revokeCert.isPending} onClick={() => revokeCert.mutate()}>
+                Revoke
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
         {data ? (
           <div className="space-y-6 px-6 py-4 text-sm">
             <div>
@@ -164,14 +221,46 @@ export function TrainingDashboardLearnerSheet({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.quizSummaries.map((q) => (
-                    <tr key={q.title} className="border-t border-border/40">
-                      <td className="max-w-[10rem] truncate py-1.5">{q.title}</td>
-                      <td className="py-1.5 text-right tabular-nums">{q.attempts}</td>
-                      <td className="py-1.5 text-right tabular-nums">{q.best ?? "—"}</td>
-                      <td className={cn("py-1.5 text-right tabular-nums", !q.passed && "text-red-600")}>{q.last ?? "—"}</td>
-                    </tr>
-                  ))}
+                  {data.quizSummaries.map((q) => {
+                    const key = q.quizId || q.title;
+                    const open = expandedQuiz === key;
+                    return (
+                      <Fragment key={key}>
+                        <tr className="border-t border-border/40">
+                          <td className="max-w-[10rem] py-1.5">
+                            <button
+                              type="button"
+                              className="truncate text-left hover:underline disabled:no-underline"
+                              disabled={!q.wrongQuestions?.length}
+                              onClick={() => setExpandedQuiz(open ? null : key)}
+                            >
+                              {q.title}
+                              {q.wrongQuestions?.length ? ` (${q.wrongQuestions.length} wrong)` : ""}
+                            </button>
+                          </td>
+                          <td className="py-1.5 text-right tabular-nums">{q.attempts}</td>
+                          <td className="py-1.5 text-right tabular-nums">{q.best ?? "—"}</td>
+                          <td className={cn("py-1.5 text-right tabular-nums", !q.passed && "text-red-600")}>{q.last ?? "—"}</td>
+                        </tr>
+                        {open && q.wrongQuestions?.length ? (
+                          <tr key={`${key}-wrong`}>
+                            <td colSpan={4} className="bg-muted/30 px-2 py-2">
+                              <ul className="space-y-2 text-[11px]">
+                                {q.wrongQuestions.map((w) => (
+                                  <li key={w.questionId} className="rounded border border-border/50 bg-background px-2 py-1.5">
+                                    <p className="font-medium text-foreground">{w.prompt}</p>
+                                    <p className="text-red-700">Their answer: {w.selectedAnswer || "—"}</p>
+                                    <p className="text-emerald-800">Correct: {w.correctAnswer || "—"}</p>
+                                    {w.explanation ? <p className="text-muted-foreground">{w.explanation}</p> : null}
+                                  </li>
+                                ))}
+                              </ul>
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </section>

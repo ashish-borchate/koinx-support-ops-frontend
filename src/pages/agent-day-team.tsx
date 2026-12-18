@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
 import { useAuth } from "@/lib/auth";
-import { formatAgentDayClockIst, formatDurationSeconds, formatEstTicketLabel } from "@/lib/format-agent-day";
+import { formatDurationSeconds, formatEstTicketLabel } from "@/lib/format-agent-day";
 import { AGENT_DAY_TEAM_PATH } from "@/lib/agent-day-paths";
 import { AgentDayAgentSheet } from "@/components/agent-day/agent-day-agent-sheet";
 import { AgentDaySettingsDialog } from "@/components/agent-day/agent-day-settings-dialog";
@@ -15,7 +15,9 @@ import {
 } from "@/components/agent-day/agent-day-period-toolbar";
 import { agentDayStatusDotClass, formatAgentDayTableNum, type AgentPresenceDot } from "@/lib/agent-day-live-status";
 import { cn } from "@/lib/utils";
-import type { AgentActivityDrawerAgent, AgentActivityDrawerTeam } from "@/components/support-analytics/agent-activity-drill-drawer";
+import type { AgentActivityDrawerAgent, AgentActivityDrawerTeam, ActivityDrillMetric } from "@/components/support-analytics/agent-activity-drill-drawer";
+import { AgentDayMetricDialog, type AgentDayMetricDialogState } from "@/components/agent-day/agent-day-metric-dialog";
+import { AgentDayTodayGlance } from "@/components/agent-day/agent-day-today-glance";
 
 type TeamRow = {
   hubAgentId: string;
@@ -56,7 +58,7 @@ type PendingSummary = {
   count: number;
   overdueCount: number;
   hasOverdue: boolean;
-  items: { typeLabel: string; title: string; overdue: boolean }[];
+  items: { typeLabel: string; title: string; href?: string; overdue: boolean }[];
   guidesToday: { done: number; required: number; behind: boolean };
 };
 
@@ -150,6 +152,34 @@ function todayIst() {
 const AGENT_TICKET_TIME_TIP =
   "This is an estimate. The confirmed number is updated the next day.";
 
+function NumBtn({
+  value,
+  disabled,
+  onClick,
+  className,
+}: {
+  value: string | number;
+  disabled?: boolean;
+  onClick?: (e: MouseEvent) => void;
+  className?: string;
+}) {
+  if (disabled || value === "—") {
+    return <span className={cn("tabular-nums", className)}>{value}</span>;
+  }
+  return (
+    <button
+      type="button"
+      className={cn(
+        "tabular-nums text-primary underline-offset-2 hover:underline",
+        className,
+      )}
+      onClick={onClick}
+    >
+      {value}
+    </button>
+  );
+}
+
 export function AgentDayTeamPage() {
   const { effective } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -160,9 +190,9 @@ export function AgentDayTeamPage() {
   const [preset, setPreset] = useState<AgentDayDatePreset>("today");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
-  const [groupFilter, setGroupFilter] = useState("");
   const [sortKey, setSortKey] = useState<string>("agentName");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [metricDialog, setMetricDialog] = useState<AgentDayMetricDialogState>(null);
 
   const range = presetToRange(preset, customFrom, customTo);
 
@@ -175,10 +205,9 @@ export function AgentDayTeamPage() {
   }
 
   const activityQ = useQuery({
-    queryKey: ["support-analytics", "agent-activity", range.dateFrom, range.dateTo, groupFilter],
+    queryKey: ["support-analytics", "agent-activity", range.dateFrom, range.dateTo],
     queryFn: () => {
       const p = new URLSearchParams({ dateFrom: range.dateFrom, dateTo: range.dateTo });
-      if (groupFilter) p.set("group", groupFilter);
       return api<ActivityPayload>(`/api/support-analytics/agent-activity?${p.toString()}`);
     },
     staleTime: STALE.operational,
@@ -201,7 +230,6 @@ export function AgentDayTeamPage() {
 
   const rows = useMemo(() => {
     const actByFd = new Map((activityQ.data?.agents ?? []).map((a) => [a.agentFreshdeskId, a]));
-    const fdInGroup = groupFilter ? new Set((activityQ.data?.agents ?? []).map((a) => a.agentFreshdeskId)) : null;
     const merged: MergedRow[] = (teamQ.data?.rows ?? []).map((t) => {
       const act = t.freshdeskAgentId ? actByFd.get(t.freshdeskAgentId) : undefined;
       return {
@@ -225,10 +253,7 @@ export function AgentDayTeamPage() {
         activityAgent: act,
       };
     });
-    const filtered =
-      fdInGroup ?
-        merged.filter((r) => r.freshdeskAgentId != null && fdInGroup.has(r.freshdeskAgentId))
-      : merged;
+    const filtered = merged;
     filtered.sort((a, b) => {
       const pick = (r: MergedRow): number | string => {
         if (sortKey === "agentName") return r.agentName;
@@ -241,7 +266,6 @@ export function AgentDayTeamPage() {
         if (sortKey === "estimateSeconds") return r.estimateSeconds;
         if (sortKey === "callTimeSeconds") return r.callTimeSeconds;
         if (sortKey === "calls") return r.inboundCalls + r.outboundCalls;
-        if (sortKey === "lastActive") return r.lastActiveAt ?? "";
         return 0;
       };
       const av = pick(a);
@@ -251,7 +275,26 @@ export function AgentDayTeamPage() {
       return 0;
     });
     return filtered;
-  }, [teamQ.data?.rows, activityQ.data?.agents, pendingQ.data?.summaries, groupFilter, sortKey, sortDir]);
+  }, [teamQ.data?.rows, activityQ.data?.agents, pendingQ.data?.summaries, sortKey, sortDir]);
+
+  const openActivityDrill = (
+    row: MergedRow,
+    metric: ActivityDrillMetric,
+    title: string,
+    e: React.MouseEvent,
+  ) => {
+    e.stopPropagation();
+    if (row.freshdeskAgentId == null) return;
+    setMetricDialog({
+      kind: "activity",
+      metric,
+      title: `${title} — ${row.agentName}`,
+      freshdeskAgentId: row.freshdeskAgentId,
+      agentName: row.agentName,
+      dateFrom: range.dateFrom,
+      dateTo: range.dateTo,
+    });
+  };
 
   const panelRow = rows.find((r) => r.hubAgentId === panelAgentId);
 
@@ -315,9 +358,6 @@ export function AgentDayTeamPage() {
           customTo={customTo}
           onCustomFrom={setCustomFrom}
           onCustomTo={setCustomTo}
-          groupFilter={groupFilter}
-          onGroupFilter={setGroupFilter}
-          availableGroups={activityQ.data?.availableGroups ?? []}
         />
         <AgentDaySettingsDialog />
       </div>
@@ -336,7 +376,6 @@ export function AgentDayTeamPage() {
               <Th label="Ticket time (est.)" tip={colTips.ticketTime} sortable onClick={() => toggleSort("estimateSeconds")} className="text-right" />
               <Th label="Calls (in / out)" tip={COL_TIPS.calls} sortable onClick={() => toggleSort("calls")} className="text-right" />
               <Th label="Call time" tip={COL_TIPS.callTime} sortable onClick={() => toggleSort("callTimeSeconds")} className="text-right" />
-              <Th label="Last active" tip={COL_TIPS.lastActive} sortable onClick={() => toggleSort("lastActive")} className="text-right" />
               <Th label="Guides today" tip={COL_TIPS.guidesToday} className="text-right" />
               <Th label="Pending" tip={COL_TIPS.pending} className="text-right" />
             </tr>
@@ -344,7 +383,7 @@ export function AgentDayTeamPage() {
           <tbody>
             {teamQ.isLoading || activityQ.isLoading ?
               <tr>
-                <td colSpan={13} className="p-8 text-muted-foreground">
+                <td colSpan={12} className="p-8 text-muted-foreground">
                   Loading…
                 </td>
               </tr>
@@ -368,27 +407,57 @@ export function AgentDayTeamPage() {
                       <span className="truncate font-medium">{row.agentName}</span>
                     </span>
                   </td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.tickets)}</td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.replies)}</td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.notes)}</td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.assigned)}</td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">{formatAgentDayTableNum(row.resolved)}</td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
-                    {row.open == null ? "—" : formatAgentDayTableNum(row.open)}
+                  <td className="p-2 text-right whitespace-nowrap">
+                    <NumBtn
+                      value={formatAgentDayTableNum(row.tickets)}
+                      onClick={(e) => openActivityDrill(row, "unique_tickets", "Tickets", e)}
+                    />
+                  </td>
+                  <td className="p-2 text-right whitespace-nowrap">
+                    <NumBtn value={formatAgentDayTableNum(row.replies)} onClick={(e) => openActivityDrill(row, "replies", "Replies", e)} />
+                  </td>
+                  <td className="p-2 text-right whitespace-nowrap">
+                    <NumBtn value={formatAgentDayTableNum(row.notes)} onClick={(e) => openActivityDrill(row, "notes", "Notes", e)} />
+                  </td>
+                  <td className="p-2 text-right whitespace-nowrap">
+                    <NumBtn value={formatAgentDayTableNum(row.assigned)} onClick={(e) => openActivityDrill(row, "assigned", "Assigned", e)} />
+                  </td>
+                  <td className="p-2 text-right whitespace-nowrap">
+                    <NumBtn value={formatAgentDayTableNum(row.resolved)} onClick={(e) => openActivityDrill(row, "resolved", "Resolved", e)} />
+                  </td>
+                  <td className="p-2 text-right whitespace-nowrap">
+                    <NumBtn
+                      value={row.open == null ? "—" : formatAgentDayTableNum(row.open)}
+                      disabled={row.open == null}
+                      onClick={(e) => openActivityDrill(row, "open_now", "Open tickets", e)}
+                    />
                   </td>
                   <td className="p-2 text-right tabular-nums whitespace-nowrap">
                     {row.estimateSeconds > 0 ? formatEstTicketLabel(row.estimateSeconds) : row.replies + row.notes + row.resolved > 0 ? "~0s est." : "—"}
                   </td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
+                  <td className="p-2 text-right whitespace-nowrap">
                     {row.inboundCalls === 0 && row.outboundCalls === 0 ?
                       "—"
-                    : `${row.inboundCalls} / ${row.outboundCalls}`}
+                    : <button
+                        type="button"
+                        className="tabular-nums text-primary hover:underline"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMetricDialog({
+                            kind: "calls",
+                            hubAgentId: row.hubAgentId,
+                            agentName: row.agentName,
+                            dateFrom: range.dateFrom,
+                            dateTo: range.dateTo,
+                          });
+                        }}
+                      >
+                        {row.inboundCalls} / {row.outboundCalls}
+                      </button>
+                    }
                   </td>
                   <td className="p-2 text-right tabular-nums whitespace-nowrap">
                     {row.callTimeSeconds > 0 ? formatDurationSeconds(row.callTimeSeconds) : "—"}
-                  </td>
-                  <td className="p-2 text-right tabular-nums whitespace-nowrap">
-                    {row.lastActiveAt ? formatAgentDayClockIst(row.lastActiveAt) : "—"}
                   </td>
                   <td className={cn("p-2 text-right tabular-nums whitespace-nowrap", row.pending?.guidesToday.behind && "text-red-600 font-medium")}>
                     {row.pending ? `${row.pending.guidesToday.done}/${row.pending.guidesToday.required}` : "—"}
@@ -397,15 +466,24 @@ export function AgentDayTeamPage() {
                     {row.pending ?
                       row.pending.count === 0 ?
                         <span className="text-emerald-600">✓</span>
-                      : <span
+                      : <button
+                          type="button"
                           className={cn(
-                            "tabular-nums",
+                            "tabular-nums underline-offset-2 hover:underline",
                             row.pending.hasOverdue ? "font-medium text-red-600" : "text-amber-700",
                           )}
-                          title={row.pending.items.map((i) => `${i.typeLabel}: ${i.title}`).join("\n")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMetricDialog({
+                              kind: "pending",
+                              hubAgentId: row.hubAgentId,
+                              agentName: row.agentName,
+                              items: row.pending!.items,
+                            });
+                          }}
                         >
                           {row.pending.count}
-                        </span>
+                        </button>
                     : "—"}
                   </td>
                 </tr>
@@ -415,13 +493,22 @@ export function AgentDayTeamPage() {
         </table>
       </div>
 
+      <AgentDayTodayGlance />
+
+      <AgentDayMetricDialog state={metricDialog} onClose={() => setMetricDialog(null)} />
+
       <AgentDayAgentSheet
         agentId={panelAgentId}
         dateIst={panelDate}
+        dateFrom={range.dateFrom}
+        dateTo={range.dateTo}
+        pagePreset={preset}
         open={Boolean(panelAgentId)}
+        presenceDot={panelRow?.presenceDot}
         activityAgent={panelActivityAgent}
         teamAverages={teamAverages}
         presenceStatusLabel={panelRow?.presenceStatusLabel}
+        hubAgentId={panelRow?.hubAgentId}
         onOpenChange={(open) => {
           if (!open) {
             const q = new URLSearchParams(searchParams);

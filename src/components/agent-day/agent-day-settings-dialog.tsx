@@ -3,11 +3,10 @@ import { Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { useState } from "react";
+import { formatDurationSeconds } from "@/lib/format-agent-day";
+import { useMemo, useState } from "react";
 
 export function AgentDaySettingsDialog() {
   const { effective } = useAuth();
@@ -25,6 +24,11 @@ export function AgentDaySettingsDialog() {
   });
   const [replyMin, setReplyMin] = useState("7");
   const [noteMin, setNoteMin] = useState("5");
+  const example = useMemo(() => {
+    const r = Number(replyMin) || 0;
+    const n = Number(noteMin) || 0;
+    return `10 replies + 2 notes = ${formatDurationSeconds((10 * r + 2 * n) * 60)}`;
+  }, [replyMin, noteMin]);
 
   const save = useMutation({
     mutationFn: () =>
@@ -61,18 +65,40 @@ export function AgentDaySettingsDialog() {
           <DialogTitle>Agent Day estimate</DialogTitle>
         </DialogHeader>
         <div className="space-y-3 text-sm">
-          <div>
-            <Label htmlFor="reply-min">Minutes per reply</Label>
-            <Input id="reply-min" type="number" min={1} max={30} value={replyMin} onChange={(e) => setReplyMin(e.target.value)} />
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="space-y-1">
+              <span className="text-xs text-muted-foreground">Per reply</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                className="h-8 w-16 rounded-md border bg-background px-2 text-right text-sm"
+                value={replyMin}
+                onChange={(e) => setReplyMin(e.target.value)}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs text-muted-foreground">Per note</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                className="h-8 w-16 rounded-md border bg-background px-2 text-right text-sm"
+                value={noteMin}
+                onChange={(e) => setNoteMin(e.target.value)}
+              />
+            </label>
+            <span className="pb-1 text-xs text-muted-foreground">min</span>
           </div>
-          <div>
-            <Label htmlFor="note-min">Minutes per private note</Label>
-            <Input id="note-min" type="number" min={1} max={30} value={noteMin} onChange={(e) => setNoteMin(e.target.value)} />
-          </div>
-          <p className="text-xs text-muted-foreground">Resolve and assign are not counted (automation closes waiting tickets). Calls use Exotel durations only.</p>
+          <p className="text-xs text-muted-foreground">{example}</p>
         </div>
-        <DialogFooter>
-          <Button disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+        <DialogFooter className="gap-2 sm:gap-0">
+          <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          <Button disabled={save.isPending} onClick={() => save.mutate()}>
+            Save
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

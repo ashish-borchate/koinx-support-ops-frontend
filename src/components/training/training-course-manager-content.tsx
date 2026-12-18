@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { formatWhen } from "@/lib/format";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export type ModuleImportMeta = {
@@ -253,6 +254,16 @@ export function TrainingCourseManagerContent({
                   onMoveDown={() => moveModule(mi, 1)}
                   onRename={() => setRenameState({ kind: "module", id: mod.id, title: mod.title })}
                   onReplace={() => onReplaceImport(mod.id)}
+                  onDownloadPackage={
+                    mod.importMeta ?
+                      () =>
+                        void api<{ downloadUrl: string }>(
+                          `/api/training/manage/courses/${courseId}/modules/${mod.id}/import-package`,
+                        ).then((r) => {
+                          window.open(r.downloadUrl, "_blank", "noopener");
+                        })
+                    : undefined
+                  }
                   onProgression={(mode) => void onProgression(mod.id, mode)}
                   onPublish={(pub) => void onPublish(mod.id, pub)}
                   onDelete={() => void openDelete("module", mod.id)}
@@ -438,7 +449,8 @@ function ModuleImportLine({
   const file = meta.sourceFilename || meta.packageId || "package";
   const lessons = stats?.lessonCount ?? 0;
   const quizzes = stats?.quizCount ?? 0;
-  const line = `Imported ${imported} · ${file} · package generated ${generated} · ${lessons} lessons · ${quizzes} quizzes`;
+  const quizLabel = quizzes === 1 ? "1 quiz" : `${quizzes} quizzes`;
+  const line = `Imported ${imported} · ${file} · package generated ${generated} · ${lessons} lessons · ${quizLabel}`;
   const tooltip = (meta.importHistory || [])
     .slice(0, 3)
     .map((h) => `${formatWhen(h.importedAt)} · ${h.sourceFilename || h.packageId}`)
@@ -465,6 +477,7 @@ function ModuleActions({
   onMoveDown,
   onRename,
   onReplace,
+  onDownloadPackage,
   onProgression,
   onPublish,
   onDelete,
@@ -477,6 +490,7 @@ function ModuleActions({
   onMoveDown: () => void;
   onRename: () => void;
   onReplace: () => void;
+  onDownloadPackage?: () => void;
   onProgression: (mode: "inherit" | "locked" | "free") => void;
   onPublish: (isPublished: boolean) => void;
   onDelete: () => void;
@@ -490,6 +504,9 @@ function ModuleActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onClick={onReplace}>Replace with new package…</DropdownMenuItem>
+        {onDownloadPackage ?
+          <DropdownMenuItem onClick={onDownloadPackage}>Download imported package</DropdownMenuItem>
+        : null}
         <DropdownMenuItem onClick={onRename}>Rename</DropdownMenuItem>
         <DropdownMenuItem onClick={() => onPublish(!isPublished)}>
           {isPublished ? "Unpublish module" : "Publish module"}

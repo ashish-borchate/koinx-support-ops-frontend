@@ -138,7 +138,7 @@ export function AgentDayTimeline({
 
   return (
     <div className="space-y-3" data-testid="agent-day-timeline">
-      <div className={cn("relative", clip)}>
+      <div className={cn("relative pt-4", clip)}>
         <HourGrid hourTicks={hourTicks} window={timeWindow} />
         {nowPct != null ? (
           <div

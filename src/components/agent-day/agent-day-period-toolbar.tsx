@@ -43,9 +43,6 @@ export function AgentDayPeriodToolbar({
   customTo,
   onCustomFrom,
   onCustomTo,
-  groupFilter,
-  onGroupFilter,
-  availableGroups,
 }: {
   preset: AgentDayDatePreset;
   onPresetChange: (p: AgentDayDatePreset) => void;
@@ -53,9 +50,6 @@ export function AgentDayPeriodToolbar({
   customTo: string;
   onCustomFrom: (v: string) => void;
   onCustomTo: (v: string) => void;
-  groupFilter: string;
-  onGroupFilter: (v: string) => void;
-  availableGroups: string[];
 }) {
   const range = useMemo(() => presetToRange(preset, customFrom, customTo), [preset, customFrom, customTo]);
   const rangeLabel =
@@ -106,23 +100,6 @@ export function AgentDayPeriodToolbar({
       ) : (
         <span className="text-sm text-muted-foreground">{rangeLabel}</span>
       )}
-      {availableGroups.length ? (
-        <div className="ml-auto flex items-center gap-2">
-          <label className="text-xs text-muted-foreground">Group</label>
-          <select
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-            value={groupFilter}
-            onChange={(e) => onGroupFilter(e.target.value)}
-          >
-            <option value="">All groups</option>
-            {availableGroups.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -33,19 +33,6 @@ export function TrainingCoursePlayerBar({
         className,
       )}
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-8 shrink-0 gap-1.5 px-2 text-[13px] font-medium"
-        onClick={onOpenOutline}
-      >
-        <List className="size-4" />
-        <span className="hidden sm:inline">Course outline</span>
-      </Button>
-      <span className="hidden text-muted-foreground sm:inline" aria-hidden>
-        ·
-      </span>
       <p className="min-w-0 flex-1 whitespace-nowrap font-medium text-foreground">{data.course.title}</p>
       <div className="hidden shrink-0 items-center gap-2 sm:flex">
         <span className="whitespace-nowrap text-muted-foreground">Progress {Math.round(pct)}%</span>
@@ -54,7 +41,17 @@ export function TrainingCoursePlayerBar({
       {subtitle ? (
         <p className="hidden min-w-0 whitespace-nowrap text-muted-foreground lg:block">{subtitle}</p>
       ) : null}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 shrink-0 gap-1.5 px-2 text-[13px] font-medium"
+          onClick={onOpenOutline}
+        >
+          <List className="size-4" />
+          <span className="hidden sm:inline">Course outline</span>
+        </Button>
         <Button type="button" variant="outline" size="sm" className="h-8 gap-1 px-2 text-xs" disabled={prevDisabled} onClick={onPrev}>
           <ChevronLeft className="size-3.5" />
           <span className="hidden sm:inline">Prev</span>

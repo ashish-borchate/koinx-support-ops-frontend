@@ -1,7 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import {
   AgentDayDoneTodayBlock,
-  AgentDayEventsCollapsible,
   AgentDayPendingBlock,
   AgentDayWeekRowTable,
   type AgentPendingItem,
@@ -12,7 +11,6 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
 import {
-  formatAgentDayClockIst,
   formatAgentDayDateIst,
   formatDurationSeconds,
   formatEstTicketLabel,
@@ -22,11 +20,19 @@ import { AgentDayEventsFeed, AgentDayTimeline } from "@/components/agent-day/age
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { agentDayStatusDotClass } from "@/lib/agent-day-live-status";
+import { agentDayStatusDotClass, type AgentPresenceDot } from "@/lib/agent-day-live-status";
 import type {
   AgentActivityDrawerAgent,
   AgentActivityDrawerTeam,
+  ActivityDrillMetric,
 } from "@/components/support-analytics/agent-activity-drill-drawer";
+import {
+  AgentDayPeriodToolbar,
+  presetToRange,
+  type AgentDayDatePreset,
+} from "@/components/agent-day/agent-day-period-toolbar";
+import { AgentDayMetricDialog, type AgentDayMetricDialogState } from "@/components/agent-day/agent-day-metric-dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type AgentDayPayload = {
   agentName: string;
@@ -62,17 +68,24 @@ function SummaryTile({
   label,
   value,
   team,
+  onClick,
 }: {
   label: string;
   value: string | number;
   team?: string | number | null;
+  onClick?: (e: MouseEvent) => void;
 }) {
   return (
-    <div className="min-w-[4.5rem] flex-1 rounded-lg border border-border bg-muted/20 px-2 py-2 text-center">
-      <div className="text-lg font-semibold tabular-nums leading-tight">{value}</div>
+    <button
+      type="button"
+      disabled={!onClick}
+      onClick={onClick}
+      className="min-w-[4.5rem] flex-1 rounded-lg border border-border bg-muted/20 px-2 py-2 text-center disabled:cursor-default"
+    >
+      <div className={cn("text-lg font-semibold tabular-nums leading-tight", onClick && "text-primary")}>{value}</div>
       <div className="text-[10px] font-medium text-muted-foreground">{label}</div>
       {team != null ? <div className="text-[10px] text-muted-foreground">Team avg {team}</div> : null}
-    </div>
+    </button>
   );
 }
 
@@ -83,23 +96,44 @@ function fmtTeam(n: number | null | undefined) {
 
 export function AgentDayAgentSheet({
   agentId,
-  dateIst,
+  dateIst: _dateIst,
+  dateFrom: dateFromProp,
+  dateTo: dateToProp,
+  pagePreset,
   open,
   onOpenChange,
-  onDateChange,
+  onDateChange: _onDateChange,
   activityAgent,
   teamAverages,
   presenceStatusLabel,
+  presenceDot,
+  hubAgentId,
 }: {
   agentId: string | null;
   dateIst: string;
+  dateFrom?: string;
+  dateTo?: string;
+  pagePreset?: AgentDayDatePreset;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDateChange: (dateIst: string) => void;
-  activityAgent?: AgentActivityDrawerAgent;
+  activityAgent?: AgentActivityDrawerAgent & { presenceDot?: AgentPresenceDot };
   teamAverages?: AgentActivityDrawerTeam;
   presenceStatusLabel?: string | null;
+  presenceDot?: AgentPresenceDot | null;
+  hubAgentId?: string;
 }) {
+  const [preset, setPreset] = useState<AgentDayDatePreset>(pagePreset || "today");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [metricDialog, setMetricDialog] = useState<AgentDayMetricDialogState>(null);
+  const range = presetToRange(preset, customFrom, customTo);
+  const sheetFrom = dateFromProp || range.dateFrom;
+  const sheetTo = dateToProp || range.dateTo;
+  const singleDay = sheetFrom === sheetTo;
+  const detailDate = singleDay ? sheetFrom : sheetTo;
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -109,30 +143,34 @@ export function AgentDayAgentSheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onOpenChange]);
 
+  useEffect(() => {
+    if (pagePreset) setPreset(pagePreset);
+  }, [pagePreset, agentId]);
+
   const dayQ = useQuery({
-    queryKey: ["agent-day", agentId, dateIst],
-    enabled: open && Boolean(agentId),
-    queryFn: () => api<AgentDayPayload>(`/api/agent-day/${agentId}?dateIst=${encodeURIComponent(dateIst)}`),
+    queryKey: ["agent-day", agentId, detailDate],
+    enabled: open && Boolean(agentId) && singleDay,
+    queryFn: () => api<AgentDayPayload>(`/api/agent-day/${agentId}?dateIst=${encodeURIComponent(detailDate)}`),
   });
 
   const pendingQ = useQuery({
-    queryKey: ["agent-pending", agentId, dateIst],
+    queryKey: ["agent-pending", agentId, sheetFrom, sheetTo],
     enabled: open && Boolean(agentId),
     queryFn: () =>
       api<{ pendingItems: AgentPendingItem[]; doneToday: AgentDoneItem[]; week: AgentWeekRow }>(
-        `/api/agent-pending/${agentId}?dateIst=${encodeURIComponent(dateIst)}`,
+        `/api/agent-pending/${agentId}?dateFrom=${encodeURIComponent(sheetFrom)}&dateTo=${encodeURIComponent(sheetTo)}`,
       ),
   });
 
   const fdId = activityAgent?.agentFreshdeskId;
   const dayActivityQ = useQuery({
-    queryKey: ["agent-activity-day", fdId, dateIst],
+    queryKey: ["agent-activity-day", fdId, sheetFrom, sheetTo],
     enabled: open && Boolean(fdId),
     queryFn: async () => {
       const p = await api<{
-        agents: AgentActivityDrawerAgent[];
+        agents: (AgentActivityDrawerAgent & { presenceDot?: AgentPresenceDot })[];
         teamAverages: AgentActivityDrawerTeam;
-      }>(`/api/support-analytics/agent-activity?dateFrom=${encodeURIComponent(dateIst)}&dateTo=${encodeURIComponent(dateIst)}`);
+      }>(`/api/support-analytics/agent-activity?dateFrom=${encodeURIComponent(sheetFrom)}&dateTo=${encodeURIComponent(sheetTo)}`);
       return {
         agent: p.agents.find((a) => a.agentFreshdeskId === fdId) ?? null,
         team: p.teamAverages,
@@ -171,15 +209,27 @@ export function AgentDayAgentSheet({
     return { inCount, outCount, inSec, outSec, missed, avgTalk };
   }, [payload?.callBlocks]);
 
-  const lastActiveLabel = useMemo(() => {
-    const at = (agent as { lastActivityAt?: string | null } | undefined)?.lastActivityAt;
-    if (at) return formatAgentDayClockIst(at);
-    const mins = agent?.lastActivityMinutesAgo;
-    if (mins == null) return null;
-    if (mins < 1) return "Just now";
-    if (mins < 60) return `${mins}m ago`;
-    return `${Math.floor(mins / 60)}h ago`;
-  }, [agent?.lastActivityMinutesAgo]);
+  const statusLabel = presenceStatusLabel || (agent as { presenceStatusLabel?: string } | undefined)?.presenceStatusLabel;
+  const dot =
+    presenceDot ?? (agent as { presenceDot?: AgentPresenceDot } | undefined)?.presenceDot ?? null;
+
+  const openDrill = (metric: ActivityDrillMetric, title: string) => {
+    if (!fdId || !agent) return;
+    setMetricDialog({
+      kind: "activity",
+      metric,
+      title: `${title} — ${agent.agentName}`,
+      freshdeskAgentId: fdId,
+      agentName: agent.agentName,
+      dateFrom: sheetFrom,
+      dateTo: sheetTo,
+    });
+  };
+
+  const doneSectionTitle =
+    sheetFrom === sheetTo && sheetFrom === new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()) ?
+      "Done today"
+    : "Done in period";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -195,28 +245,23 @@ export function AgentDayAgentSheet({
           <div className="min-w-0 flex-1">
             <p className="flex flex-wrap items-center gap-2 text-lg font-semibold leading-tight">
               <span
-                className={cn(
-                  "size-2.5 shrink-0 rounded-full",
-                  agentDayStatusDotClass(
-                    (agent as { presenceDot?: string } | undefined)?.presenceDot as Parameters<typeof agentDayStatusDotClass>[0],
-                    presenceStatusLabel,
-                  ),
-                )}
+                className={cn("size-2.5 shrink-0 rounded-full", agentDayStatusDotClass(dot, statusLabel))}
                 aria-hidden
               />
               {payload?.agentName || agent?.agentName || "Agent"}
             </p>
             <p className="text-xs text-muted-foreground">
-              {formatAgentDayDateIst(dateIst)}
-              {lastActiveLabel ? ` · Last active ${lastActiveLabel}` : ""}
-              {presenceStatusLabel ? ` · ${presenceStatusLabel}` : ""}
+              {formatAgentDayDateIst(detailDate)}
+              {statusLabel ? ` · ${statusLabel}` : ""}
             </p>
           </div>
-          <input
-            type="date"
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-            value={dateIst}
-            onChange={(e) => onDateChange(e.target.value)}
+          <AgentDayPeriodToolbar
+            preset={preset}
+            onPresetChange={setPreset}
+            customFrom={customFrom}
+            customTo={customTo}
+            onCustomFrom={setCustomFrom}
+            onCustomTo={setCustomTo}
           />
           <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => window.print()}>
             Export PDF
@@ -228,7 +273,7 @@ export function AgentDayAgentSheet({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {dayQ.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-          {payload && agent && team ?
+          {agent && team ?
             <>
               <section className="space-y-2">
                 <h2 className="text-sm font-semibold">Pending</h2>
@@ -238,8 +283,13 @@ export function AgentDayAgentSheet({
               </section>
 
               <section className="mt-4 space-y-2">
-                <h2 className="text-sm font-semibold">Done today</h2>
-                {pendingQ.data ? <AgentDayDoneTodayBlock items={pendingQ.data.doneToday} /> : null}
+                <h2 className="text-sm font-semibold">{doneSectionTitle}</h2>
+                {pendingQ.data ?
+                  <AgentDayDoneTodayBlock
+                    items={pendingQ.data.doneToday}
+                    agentId={hubAgentId || agentId || ""}
+                  />
+                : null}
               </section>
 
               {pendingQ.data?.week ? (
@@ -250,15 +300,16 @@ export function AgentDayAgentSheet({
               ) : null}
 
               <div className="mt-4 flex flex-wrap gap-2">
-                <SummaryTile label="Tickets" value={agent.uniqueTicketsTouched} team={fmtTeam(team.uniqueTicketsTouched)} />
-                <SummaryTile label="Replies" value={agent.publicReplies} team={fmtTeam(team.publicReplies)} />
-                <SummaryTile label="Notes" value={agent.privateNotes} team={fmtTeam(team.privateNotes)} />
-                <SummaryTile label="Assigned" value={agent.assignedToday} team={fmtTeam(team.assignedToday)} />
-                <SummaryTile label="Resolved" value={agent.resolvedToday} team={fmtTeam(team.resolvedToday)} />
-                <SummaryTile label="Open" value={agent.openNow} team="—" />
+                <SummaryTile label="Tickets" value={agent.uniqueTicketsTouched} team={fmtTeam(team.uniqueTicketsTouched)} onClick={() => openDrill("unique_tickets", "Tickets")} />
+                <SummaryTile label="Replies" value={agent.publicReplies} team={fmtTeam(team.publicReplies)} onClick={() => openDrill("replies", "Replies")} />
+                <SummaryTile label="Notes" value={agent.privateNotes} team={fmtTeam(team.privateNotes)} onClick={() => openDrill("notes", "Notes")} />
+                <SummaryTile label="Assigned" value={agent.assignedToday} team={fmtTeam(team.assignedToday)} onClick={() => openDrill("assigned", "Assigned")} />
+                <SummaryTile label="Resolved" value={agent.resolvedToday} team={fmtTeam(team.resolvedToday)} onClick={() => openDrill("resolved", "Resolved")} />
+                <SummaryTile label="Open" value={agent.openNow} team="—" onClick={() => openDrill("open_now", "Open")} />
                 <SummaryTile label="Replies/hr" value={agent.repliesPerHourOnline ?? "—"} team={team.repliesPerHourOnline ?? "—"} />
               </div>
 
+              {payload ?
               <div className="mt-3 flex flex-wrap gap-2">
                 <SummaryTile
                   label="Logged in"
@@ -271,49 +322,96 @@ export function AgentDayAgentSheet({
                 <SummaryTile
                   label="Inbound calls"
                   value={`${callStats.inCount} · ${formatDurationSeconds(callStats.inSec)}`}
+                  onClick={() => {
+                    if (!agentId) return;
+                    setMetricDialog({
+                      kind: "calls",
+                      hubAgentId: agentId,
+                      agentName: agent.agentName,
+                      dateFrom: sheetFrom,
+                      dateTo: sheetTo,
+                    });
+                  }}
                 />
                 <SummaryTile
                   label="Outbound calls"
                   value={`${callStats.outCount} · ${formatDurationSeconds(callStats.outSec)}`}
+                  onClick={() => {
+                    if (!agentId) return;
+                    setMetricDialog({
+                      kind: "calls",
+                      hubAgentId: agentId,
+                      agentName: agent.agentName,
+                      dateFrom: sheetFrom,
+                      dateTo: sheetTo,
+                    });
+                  }}
                 />
                 <SummaryTile label="Missed calls" value={callStats.missed} />
                 <SummaryTile label="Avg talk time" value={callStats.avgTalk != null ? formatDurationSeconds(callStats.avgTalk) : "—"} />
               </div>
+              : null}
 
-              <section className="mt-5 space-y-2">
-                <h2 className="text-sm font-semibold">Timeline · 9am–9pm IST</h2>
-                <AgentDayTimeline
-                  dateIst={payload.dateIst}
-                  status={payload.status}
-                  shiftStart={null}
-                  shiftEnd={null}
-                  fixedIstDayWindow
-                  presenceTimeline={payload.presenceTimeline}
-                  callBlocks={payload.callBlocks}
-                  idleGaps={payload.idleGaps}
-                  eventMarks={payload.events
-                    .filter((e) => ["reply", "note", "resolved", "assigned"].includes(e.type))
-                    .map((e) => ({
-                      at: e.at,
-                      type: e.type,
-                      ticketFreshdeskId: e.ticketFreshdeskId ?? undefined,
-                      ticketDisplayId: e.ticketDisplayId ?? undefined,
-                      subject: e.subject,
-                      durationSeconds: e.durationSeconds,
-                    }))}
-                />
-              </section>
-
-              <AgentDayEventsCollapsible count={payload.events.length}>
-                <AgentDayEventsFeed ticketEvents={payload.events as FeedEvent[]} callBlocks={payload.callBlocks} />
-              </AgentDayEventsCollapsible>
+              {singleDay && payload ?
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setTimelineOpen(true)}>
+                    Timeline
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setEventsOpen(true)}>
+                    Events ({payload.events.length})
+                  </Button>
+                </div>
+              : null}
             </>
-          : payload && !agent ?
-            <p className="text-sm text-muted-foreground">Activity metrics load for Today with ticket sync — widen date or check group filter.</p>
+          : !agent && !dayQ.isLoading ?
+            <p className="text-sm text-muted-foreground">Activity metrics for this agent are not available in the selected range.</p>
           : null}
           {dayQ.isError ? <p className="text-sm text-destructive">Could not load this day.</p> : null}
         </div>
       </SheetContent>
+
+      <AgentDayMetricDialog state={metricDialog} onClose={() => setMetricDialog(null)} />
+
+      <Dialog open={timelineOpen} onOpenChange={setTimelineOpen}>
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Timeline · 9am–9pm IST</DialogTitle>
+          </DialogHeader>
+          {payload && singleDay ?
+            <AgentDayTimeline
+              dateIst={payload.dateIst}
+              status={payload.status}
+              shiftStart={null}
+              shiftEnd={null}
+              fixedIstDayWindow
+              presenceTimeline={payload.presenceTimeline}
+              callBlocks={payload.callBlocks}
+              idleGaps={payload.idleGaps}
+              eventMarks={payload.events
+                .filter((e) => ["reply", "note", "resolved", "assigned"].includes(e.type))
+                .map((e) => ({
+                  at: e.at,
+                  type: e.type,
+                  ticketFreshdeskId: e.ticketFreshdeskId ?? undefined,
+                  ticketDisplayId: e.ticketDisplayId ?? undefined,
+                  subject: e.subject,
+                  durationSeconds: e.durationSeconds,
+                }))}
+            />
+          : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={eventsOpen} onOpenChange={setEventsOpen}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Events {payload ? `(${payload.events.length})` : ""}</DialogTitle>
+          </DialogHeader>
+          {payload ?
+            <AgentDayEventsFeed ticketEvents={payload.events as FeedEvent[]} callBlocks={payload.callBlocks} />
+          : null}
+        </DialogContent>
+      </Dialog>
     </Sheet>
   );
 }

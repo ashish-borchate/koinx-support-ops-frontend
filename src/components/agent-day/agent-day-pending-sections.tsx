@@ -1,5 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -66,19 +70,67 @@ export function AgentDayPendingBlock({ items }: { items: AgentPendingItem[] }) {
   );
 }
 
-export function AgentDayDoneTodayBlock({ items }: { items: AgentDoneItem[] }) {
+export function AgentDayDoneTodayBlock({ items, agentId }: { items: AgentDoneItem[]; agentId?: string }) {
+  const { effective } = useAuth();
+  const canViewAudits =
+    effective?.roleKey === "admin" || effective?.roleKey === "supervisor" || effective?.roleKey === "senior_agent";
+  const [auditDlg, setAuditDlg] = useState<{ agentId: string; dateIst: string } | null>(null);
+  const auditsQ = useQuery({
+    queryKey: ["guide-audits-readonly", auditDlg],
+    enabled: Boolean(auditDlg),
+    queryFn: () =>
+      api<{
+        audits: { guideTitle: string; completedAt: string | null; productArea: string }[];
+      }>(
+        `/api/product-guides/audit-assign/agent-completed?agentId=${encodeURIComponent(auditDlg!.agentId)}&dateIst=${encodeURIComponent(auditDlg!.dateIst)}`,
+      ),
+  });
+
   if (!items.length) return <p className="text-sm text-muted-foreground">No completions logged yet today.</p>;
   return (
-    <ul className="space-y-1 text-xs">
-      {items.map((d, i) => (
-        <li key={i} className="flex justify-between gap-2 border-b border-border/30 py-1">
-          <Link to={d.href} className="truncate text-primary hover:underline">
-            {d.title}
-          </Link>
-          <span className="shrink-0 text-muted-foreground">{new Date(d.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-1 text-xs">
+        {items.map((d, i) => (
+          <li key={i} className="flex justify-between gap-2 border-b border-border/30 py-1">
+            {d.type === "guide_audit" && canViewAudits && agentId ?
+              <button
+                type="button"
+                className="truncate text-left text-primary hover:underline"
+                onClick={() => {
+                  const m = d.href.match(/dateIst=([^&]+)/);
+                  const dateIst = m?.[1] || d.at.slice(0, 10);
+                  setAuditDlg({ agentId, dateIst });
+                }}
+              >
+                {d.title}
+              </button>
+            : <Link to={d.href} className="truncate text-primary hover:underline">
+                {d.title}
+              </Link>
+            }
+            <span className="shrink-0 text-muted-foreground">{new Date(d.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}</span>
+          </li>
+        ))}
+      </ul>
+      <Dialog open={Boolean(auditDlg)} onOpenChange={(o) => !o && setAuditDlg(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Completed guide audits</DialogTitle>
+          </DialogHeader>
+          <ul className="max-h-64 space-y-2 overflow-y-auto text-sm">
+            {(auditsQ.data?.audits ?? []).map((a, i) => (
+              <li key={i} className="border-b border-border/40 pb-1">
+                <p className="font-medium">{a.guideTitle}</p>
+                <p className="text-xs text-muted-foreground">
+                  {a.productArea}{" "}
+                  {a.completedAt ? new Date(a.completedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

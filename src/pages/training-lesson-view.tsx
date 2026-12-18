@@ -20,7 +20,7 @@ import {
   useLessonCommentsUi,
 } from "@/components/training/training-lesson-inline-comments";
 import { LessonBreadcrumb } from "@/components/training/lesson-breadcrumb";
-import { adjacentLessonTitles, lessonPositionInCourse, quizForRef } from "@/lib/training-course-utils";
+import { adjacentLessonTitles, quizForRef } from "@/lib/training-course-utils";
 import { TrainingCoursePlayerBar } from "@/components/training/training-course-player-bar";
 import { normalizeTrainingInitialContent } from "@/training/normalize-content";
 import { extractLessonSectionHeadings, keyIdeaDisplaySummary } from "@/lib/lesson-heading";
@@ -247,12 +247,6 @@ export function TrainingLessonViewPage() {
     />
   );
 
-  const lessonPos = player.data ? lessonPositionInCourse(player.data, lessonId) : null;
-  const barSubtitle =
-    lessonPos && ctx
-      ? `Lesson ${lessonPos.index} of ${lessonPos.total} · ${L.title}`
-      : L.title;
-
   return (
     <TrainingPlayerShell
       courseId={courseId}
@@ -261,7 +255,6 @@ export function TrainingLessonViewPage() {
           <TrainingCoursePlayerBar
             data={player.data}
             onOpenOutline={openOutline}
-            subtitle={barSubtitle}
             onPrev={goPrev}
             onNext={() => void continueToNextChapter()}
             prevDisabled={!adjacent.prev}

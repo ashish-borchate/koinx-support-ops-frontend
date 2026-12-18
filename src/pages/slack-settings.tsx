@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SlackMessageSystemPanel } from "@/components/slack-message-system-panel";
 import {
   Select,
   SelectContent,
@@ -203,7 +204,7 @@ function SlackUserMappingRow({
 export function SlackSettingsPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState("rules");
+  const [tab, setTab] = useState("messages");
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [connFeedback, setConnFeedback] = useState<SlackActionFeedback>(null);
   const [teamChannelIdInput, setTeamChannelIdInput] = useState("");
@@ -377,7 +378,7 @@ export function SlackSettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold">Slack</h1>
         <p className="text-sm text-muted-foreground">
-          Alerts start off. Turn on routing per event when you are ready. Bot token is configured on the server.
+          Message types replace the old per-event rules. Keep TEST mode until routing is verified. Bot token is configured on the server.
         </p>
       </div>
 
@@ -465,10 +466,19 @@ export function SlackSettingsPage() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="rules">Rules</TabsTrigger>
+          <TabsTrigger value="messages">Messages</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="log">Send log</TabsTrigger>
+          <TabsTrigger value="rules">Advanced</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="messages" className="space-y-4">
+          <SlackMessageSystemPanel
+            adminUsers={(usersQ.data?.users ?? [])
+              .filter((u) => u.email && !u.email.toLowerCase().includes("punit@"))
+              .map((u) => ({ id: u.hubUserId, name: u.name }))}
+          />
+        </TabsContent>
 
         <TabsContent value="rules" className="space-y-4">
           <div className="flex flex-wrap gap-4 rounded-lg border p-3 text-sm">

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AnalyticsCharts } from "@/components/call-analytics-charts";
 import { Download, Phone } from "lucide-react";
@@ -258,6 +259,19 @@ export function CallAnalyticsPage() {
   const pendingDialRef = useRef<CallbackDialRequest | null>(null);
   const [fallbackManualDialOpen, setFallbackManualDialOpen] = useState(false);
   const [fallbackManualDialTo, setFallbackManualDialTo] = useState<string | undefined>();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    const raw = searchParams.get("dial");
+    if (!raw) return;
+    const digits = raw.replace(/\D/g, "").slice(-10);
+    if (digits.length !== 10) return;
+    setFallbackManualDialTo(digits);
+    setFallbackManualDialOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("dial");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const openCustomerTimeline = (phone: string) => {
     setTimelinePhone(phone);

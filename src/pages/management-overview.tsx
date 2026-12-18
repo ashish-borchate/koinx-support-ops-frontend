@@ -37,6 +37,7 @@ import {
   recentMonths,
   recentWeeks,
 } from "@/lib/format";
+import { formatKpiTargetLine } from "@/lib/kpi-target-format";
 import { cn } from "@/lib/utils";
 import { STALE } from "@/lib/query-client";
 
@@ -425,14 +426,25 @@ export function ManagementOverviewPage() {
           />
         ) : null,
         value: rawValue,
-        target: m?.target != null ? `Target ${id === "qa" ? `≥ ${m.target}/100` : id === "sla" || id === "csat" ? `≥ ${m.target}%` : `≤ ${m.target}h`}` : "Target not configured",
+        target:
+          m?.target != null
+            ? id === "qa"
+              ? `Target ≥ ${m.target}/100`
+              : id === "sla" || id === "csat"
+                ? `Target ≥ ${m.target}%`
+                : id === "frt" || id === "art" || id === "resolution"
+                  ? formatKpiTargetLine(id, m.target)
+                  : `Target ≤ ${m.target}`
+            : "Target not configured",
         targetBadge:
           m?.target != null
             ? id === "qa"
               ? `Target ≥ ${m.target}`
               : id === "sla" || id === "csat"
                 ? `Target ≥ ${m.target}%`
-                : `Target ≤ ${m.target}h`
+                : id === "frt" || id === "art" || id === "resolution"
+                  ? formatKpiTargetLine(id, m.target)
+                  : null
             : null,
         earned: m ? `Weight ${m.weight} · ${m.pointsDisplay}` : undefined,
         delta: deltaText(query.data?.team.delta.metrics[id] ?? null, id === "qa" || id === "sla" || id === "csat" ? " pts" : " h"),

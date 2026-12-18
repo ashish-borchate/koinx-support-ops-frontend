@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 import { earnedPointsTone, kpiToneBorder, type KpiMetricTone } from "@/lib/kpi-metric-tone";
 import { formatNumber } from "@/lib/format";
+import { formatKpiTargetThreshold } from "@/lib/kpi-target-format";
 import { cn } from "@/lib/utils";
 
 const toneBorder = kpiToneBorder;
@@ -34,8 +35,11 @@ export type MetricBreakdownCardItem = {
 function formatScorecardTarget(metric: ScorecardMetric): string {
   if (metric.target == null) return "not configured";
   const isPercent = metric.id === "sla" || metric.id === "csat" || metric.id === "qa";
-  const suffix = isPercent ? "%" : "h";
-  return `${formatNumber(metric.target, isPercent ? 0 : 1)}${suffix}`;
+  if (isPercent) return `≥ ${formatNumber(metric.target, 0)}%`;
+  if (metric.id === "frt" || metric.id === "art" || metric.id === "resolution") {
+    return formatKpiTargetThreshold(metric.id, metric.target);
+  }
+  return `${formatNumber(metric.target, 1)}`;
 }
 
 export function MetricBreakdownCardGrid({

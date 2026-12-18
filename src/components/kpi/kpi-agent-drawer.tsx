@@ -2,6 +2,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { HUB_DRAWER_CLASS } from "@/lib/hub-layout";
 import { formatKpiDuration, formatKpiPercent, KpiStatusChips, type KpiStatusChip } from "@/lib/kpi-display";
 import { formatNumber } from "@/lib/format";
+import { formatKpiTargetThreshold } from "@/lib/kpi-target-format";
 import { cn } from "@/lib/utils";
 import { MetricBreakdownCardGrid, type MetricBreakdownCardItem } from "@/components/kpi/scorecard-breakdown-panel";
 import { KpiTimingPendingCard } from "@/components/kpi/kpi-timing-pending-card";
@@ -88,7 +89,7 @@ export function KpiAgentDrawer({
           ? "not configured"
           : isPercent
             ? `${formatNumber(m.target, 0)}%`
-            : `≤ ${formatKpiDuration(m.target)}`;
+            : formatKpiTargetThreshold(m.id, m.target);
       const label =
         m.id === "sla" && slaApproxFromWeeklyPdfs ? (
           <span className="inline-flex flex-wrap items-center gap-1">

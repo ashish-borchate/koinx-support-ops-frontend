@@ -60,6 +60,7 @@ import {
   recentWeeks,
   type Metric,
 } from "@/lib/format";
+import { formatKpiTargetLine } from "@/lib/kpi-target-format";
 import { cn } from "@/lib/utils";
 import { HUB_MODAL_CLASS } from "@/lib/hub-layout";
 import { KpiBreakdownDialog, type KpiBreakdownRequest } from "@/components/kpi-breakdown-dialog";
@@ -353,7 +354,7 @@ function summaryTargetLabel(config: KpiScoringConfig, summaryId: (typeof SUMMARY
   const t = configuredTargetValue(config, summaryId);
   if (t == null) return "Target not configured";
   if (summaryId === "frt" || summaryId === "avgResponse" || summaryId === "resolution") {
-    return `Target ≤ ${formatDurationHours(t)}`;
+    return formatKpiTargetLine(summaryId, t);
   }
   if (summaryId === "qa") return `Target ≥ ${formatNumber(t, 0)}/100`;
   return `Target ≥ ${formatNumber(t, 0)}%`;
@@ -1694,19 +1695,25 @@ function KpiDurationTargetField({
   label,
   hoursValue,
   onHoursChange,
+  unit: fixedUnit,
 }: {
   label: string;
   hoursValue: string;
   onHoursChange: (hours: string) => void;
+  unit?: "hours" | "minutes";
 }) {
   const hoursNum = Number(hoursValue);
-  const [unit, setUnit] = useState<"hours" | "minutes">("hours");
+  const [unit, setUnit] = useState<"hours" | "minutes">(fixedUnit ?? "hours");
 
   useEffect(() => {
+    if (fixedUnit) {
+      setUnit(fixedUnit);
+      return;
+    }
     if (hoursValue !== "" && Number.isFinite(hoursNum) && hoursNum > 0 && hoursNum < 1) {
       setUnit("minutes");
     }
-  }, [hoursValue, hoursNum]);
+  }, [hoursValue, hoursNum, fixedUnit]);
 
   const displayValue =
     unit === "minutes"
@@ -1719,22 +1726,26 @@ function KpiDurationTargetField({
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <Label>{label}</Label>
-        <div className="inline-flex shrink-0 rounded-md border border-border bg-muted/30 p-0.5 text-[10px] font-medium">
-          <button
-            type="button"
-            className={cn("rounded px-2 py-0.5", unit === "hours" && "bg-background shadow-sm")}
-            onClick={() => setUnit("hours")}
-          >
-            Hours
-          </button>
-          <button
-            type="button"
-            className={cn("rounded px-2 py-0.5", unit === "minutes" && "bg-background shadow-sm")}
-            onClick={() => setUnit("minutes")}
-          >
-            Minutes
-          </button>
-        </div>
+        {fixedUnit ? (
+          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{fixedUnit}</span>
+        ) : (
+          <div className="inline-flex shrink-0 rounded-md border border-border bg-muted/30 p-0.5 text-[10px] font-medium">
+            <button
+              type="button"
+              className={cn("rounded px-2 py-0.5", unit === "hours" && "bg-background shadow-sm")}
+              onClick={() => setUnit("hours")}
+            >
+              Hours
+            </button>
+            <button
+              type="button"
+              className={cn("rounded px-2 py-0.5", unit === "minutes" && "bg-background shadow-sm")}
+              onClick={() => setUnit("minutes")}
+            >
+              Minutes
+            </button>
+          </div>
+        )}
       </div>
       <Input
         inputMode="decimal"
@@ -1753,7 +1764,7 @@ function KpiDurationTargetField({
           }
         }}
       />
-      {unit === "minutes" && hoursValue !== "" && Number.isFinite(hoursNum) ? (
+      {fixedUnit === "minutes" && hoursValue !== "" && Number.isFinite(hoursNum) ? (
         <p className="text-[10px] tabular-nums text-muted-foreground">Stored as {hoursNum} h for scoring</p>
       ) : null}
     </div>
@@ -1939,8 +1950,8 @@ function KpiTimingParityPanel() {
 }
 
 const KPI_TARGET_LABELS: Record<string, string> = {
-  firstResponseHours: "FRT (hours)",
-  averageResponseHours: "ART (hours)",
+  firstResponseHours: "FRT (minutes)",
+  averageResponseHours: "ART (minutes)",
   resolutionHours: "Resolution (hours)",
   slaPercent: "SLA (%)",
   csatPercent: "CSAT (%)",
@@ -2207,19 +2218,19 @@ function KpiSettingsDialog({
           <tbody>
             <tr className="border-t">
               <td className="px-2 py-2 font-medium">FRT</td>
-              <td className="px-2 py-2"><KpiDurationTargetField label="First response" hoursValue={frt} onHoursChange={setFrt} /></td>
+              <td className="px-2 py-2"><KpiDurationTargetField label="First response (minutes)" hoursValue={frt} onHoursChange={setFrt} unit="minutes" /></td>
               <td className="px-2 py-2 text-xs text-muted-foreground">Lower is better</td>
               <td className="px-2 py-2"><Input inputMode="numeric" value={wFrt} onChange={(e) => setWFrt(e.target.value)} aria-label="FRT weight" /></td>
             </tr>
             <tr className="border-t">
               <td className="px-2 py-2 font-medium">ART</td>
-              <td className="px-2 py-2"><KpiDurationTargetField label="Average response" hoursValue={art} onHoursChange={setArt} /></td>
+              <td className="px-2 py-2"><KpiDurationTargetField label="Average response (minutes)" hoursValue={art} onHoursChange={setArt} unit="minutes" /></td>
               <td className="px-2 py-2 text-xs text-muted-foreground">Lower is better</td>
               <td className="px-2 py-2"><Input inputMode="numeric" value={wArt} onChange={(e) => setWArt(e.target.value)} aria-label="ART weight" /></td>
             </tr>
             <tr className="border-t">
               <td className="px-2 py-2 font-medium">Resolution</td>
-              <td className="px-2 py-2"><KpiDurationTargetField label="Resolution" hoursValue={resolution} onHoursChange={setResolution} /></td>
+              <td className="px-2 py-2"><KpiDurationTargetField label="Resolution (hours)" hoursValue={resolution} onHoursChange={setResolution} unit="hours" /></td>
               <td className="px-2 py-2 text-xs text-muted-foreground">Lower is better</td>
               <td className="px-2 py-2"><Input inputMode="numeric" value={wRes} onChange={(e) => setWRes(e.target.value)} aria-label="Resolution weight" /></td>
             </tr>
@@ -2301,6 +2312,15 @@ function KpiSettingsDialog({
     </div>
   );
 
+  function formatVersionTargetDisplay(key: string, value: number | null | undefined) {
+    if (value == null) return "—";
+    if (key === "firstResponseHours") return formatKpiTargetLine("frt", value, { prefix: "" }).trim();
+    if (key === "averageResponseHours") return formatKpiTargetLine("avgResponse", value, { prefix: "" }).trim();
+    if (key === "resolutionHours") return formatKpiTargetLine("resolution", value, { prefix: "" }).trim();
+    if (key === "qaPercent") return `≥ ${value}/100`;
+    return `≥ ${value}%`;
+  }
+
   function renderVersionDetail(version: KpiConfigVersionRow, compareTo?: KpiConfigVersionRow | null) {
     const keys = Object.keys(KPI_TARGET_LABELS);
     return (
@@ -2312,8 +2332,8 @@ function KpiSettingsDialog({
             const changed = compareTo && prev !== cur;
             return (
               <p key={key} className={cn(changed && "font-medium text-foreground")}>
-                {KPI_TARGET_LABELS[key]}: {cur ?? "—"}
-                {changed ? ` (was ${prev ?? "—"})` : ""}
+                {KPI_TARGET_LABELS[key]}: {formatVersionTargetDisplay(key, cur)}
+                {changed ? ` (was ${formatVersionTargetDisplay(key, prev)})` : ""}
               </p>
             );
           })}

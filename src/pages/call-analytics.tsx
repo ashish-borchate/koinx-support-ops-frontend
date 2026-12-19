@@ -601,7 +601,7 @@ export function CallAnalyticsPage() {
       api<{ items: Array<{ assignedHubAgentId?: string | null; slaSecondsRemaining?: number | null }> }>(
         "/api/call-analytics/callbacks/open/supervisor",
       ),
-    enabled: canViewTeam,
+    enabled: canViewTeam && mainTab === "overview",
     staleTime: STALE.operational,
   });
 

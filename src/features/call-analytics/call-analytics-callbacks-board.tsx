@@ -433,7 +433,7 @@ export function CallAnalyticsCallbacksBoard({
     queryFn: () => api<{ agents: AssignableCallbackAgent[] }>("/api/call-analytics/callback-assign/assignable-agents"),
     enabled: canManage,
     staleTime: STALE.operational,
-    refetchInterval: canManage ? 30_000 : false,
+    refetchInterval: canManage ? 60_000 : false,
   });
 
   const q = useQuery({
@@ -443,7 +443,7 @@ export function CallAnalyticsCallbacksBoard({
         "/api/call-analytics/callbacks/open/supervisor",
       ),
     staleTime: STALE.operational,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
   });
 
   const assignMutation = useMutation({

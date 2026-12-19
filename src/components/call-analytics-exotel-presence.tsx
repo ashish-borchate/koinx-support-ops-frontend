@@ -91,7 +91,7 @@ export function useCallAnalyticsPresence(opts: {
     queryFn: () => api<PresencePayload>(`/api/call-analytics/presence${qs ? `?${qs}` : ""}`),
     enabled: opts.enabled,
     staleTime: STALE.operational,
-    refetchInterval: opts.enabled && visible ? 30_000 : false,
+    refetchInterval: opts.enabled && visible ? 60_000 : false,
   });
 }
 

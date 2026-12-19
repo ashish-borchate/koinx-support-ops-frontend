@@ -643,15 +643,6 @@ function TeamCallbacksPanel({
           : agentCount;
 
   const showOwnerCol = assignedOnly || queue === "agent";
-  const showQueueCol = assignedOnly || queue === "ivr" || queue === "outside_shift";
-
-  function queueLabel(r: OpenCallbackRow) {
-    if (r.legTypeChips?.length) return r.legTypeChips.join(" + ");
-    if (isOutsideShiftRow(r)) return r.afterHoursLabel ?? "Outside shift";
-    if (isIvrQueueRow(r)) return r.afterHoursLabel ?? "IVR drop";
-    if (isAgentQueueRow(r)) return r.afterHoursLabel ?? "Agent miss";
-    return r.afterHoursLabel ?? r.outcome ?? "—";
-  }
 
   function fmtIstRange(r: OpenCallbackRow) {
     const first = r.firstMissedAt ?? r.startAt;
@@ -693,7 +684,6 @@ function TeamCallbacksPanel({
                 <th className="px-2 py-2">Assigned to</th>
                 <th className="px-2 py-2">Customer</th>
                 <th className="px-2 py-2">First / latest (IST)</th>
-                {showQueueCol ? <th className="px-2 py-2">Leg types</th> : null}
                 <th className="px-2 py-2">Callback</th>
                 <th className="px-2 py-2">SLA</th>
                 <th className="px-2 py-2">Age</th>
@@ -748,17 +738,6 @@ function TeamCallbacksPanel({
                       ) : null}
                     </td>
                     <td className="px-2 py-2 text-xs tabular-nums">{fmtIstRange(r)}</td>
-                    {showQueueCol ? (
-                      <td className="px-2 py-2 text-xs">
-                        <div className="flex flex-wrap gap-1">
-                          {(r.legTypeChips ?? [queueLabel(r)]).map((chip) => (
-                            <span key={chip} className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium">
-                              {chip}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                    ) : null}
                     <td className="px-2 py-2">
                       <CallbackStatusBadge
                         lateLabel={r.lateLabel}
@@ -790,7 +769,7 @@ function TeamCallbacksPanel({
                   </tr>
                   {expanded && r.legs && r.legs.length > 1 ? (
                     <tr className="bg-muted/20">
-                      <td colSpan={(showOwnerCol ? 1 : 0) + (showQueueCol ? 1 : 0) + 7} className="px-3 py-2">
+                      <td colSpan={(showOwnerCol ? 1 : 0) + 7} className="px-3 py-2">
                         <ul className="space-y-1 text-xs">
                           {r.legs.map((leg) => (
                             <li key={leg.exotelId} className="flex flex-wrap gap-2 tabular-nums">
@@ -809,7 +788,7 @@ function TeamCallbacksPanel({
                   ) : null}
                   {dialId && contextExotelId === dialId ? (
                     <tr>
-                      <td colSpan={(showOwnerCol ? 1 : 0) + (showQueueCol ? 1 : 0) + 7} className="px-2 pb-2">
+                      <td colSpan={(showOwnerCol ? 1 : 0) + 7} className="px-2 pb-2">
                         <CallbackContextPanel exotelId={dialId} open />
                       </td>
                     </tr>

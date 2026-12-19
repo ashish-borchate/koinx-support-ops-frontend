@@ -4,7 +4,8 @@ import { ChevronDown, Loader2, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { DataRefreshShell, LoadingBlock } from "@/components/bits";
-import { CallbackContextPanel } from "@/components/call-analytics-callback-context";
+import { CallAnalyticsCallbackTimelineDrawer } from "@/components/call-analytics-callback-timeline-drawer";
+import { callbackSourceChip } from "@/lib/callback-source-label";
 import { CustomerPhoneButton } from "@/components/call-analytics-customer-timeline";
 import {
   type OpenCallbackRow,
@@ -184,8 +185,13 @@ function CallbackCard({
   draggable?: boolean;
   onDragChange?: (dragging: boolean) => void;
 }) {
-  const [contextOpen, setContextOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const exotelId = row.exotelId;
+  const source = callbackSourceChip(row);
+  const missedBy =
+    source === "Agent miss" && row.agentName ? (
+      <span className="text-[10px] text-muted-foreground">missed by {row.agentName}</span>
+    ) : null;
 
   return (
     <div
@@ -211,26 +217,14 @@ function CallbackCard({
           </span>
         ) : null}
       </div>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {(row.legTypeChips ?? []).map((chip) => (
-          <span key={chip} className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium">
-            {chip}
-          </span>
-        ))}
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium">{source}</span>
+        <span className="text-[11px] tabular-nums text-muted-foreground">{fmtIstRange(row)}</span>
       </div>
-      {row.legAttemptCount && row.legAttemptCount > 1 ? (
-        <p className="mt-1 text-[10px] text-muted-foreground">×{row.legAttemptCount} attempts</p>
-      ) : null}
-      <p className="mt-1 text-[11px] tabular-nums text-muted-foreground">{fmtIstRange(row)}</p>
-      <p className="text-xs">
-        <span className="text-muted-foreground">Owner </span>
-        {row.agentName ?? "—"}
+      <p className="mt-2 text-xs">
+        Assigned to: <strong>{row.assignedToName ?? "Unassigned"}</strong>
       </p>
-      {row.assignedToName ? (
-        <p className="text-xs font-medium">{row.assignedToName}</p>
-      ) : (
-        <p className="text-xs text-muted-foreground">Unassigned</p>
-      )}
+      {missedBy}
       {isAssigned(row) ? (
         <div className="mt-2">
           <SlaRing
@@ -264,8 +258,8 @@ function CallbackCard({
           </Button>
         ) : null}
         {exotelId ? (
-          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setContextOpen((o) => !o)}>
-            Context
+          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setMoreOpen(true)}>
+            More info
           </Button>
         ) : null}
         {canManage && exotelId ? (
@@ -279,10 +273,8 @@ function CallbackCard({
           />
         ) : null}
       </div>
-      {contextOpen && exotelId ? (
-        <div className="mt-2">
-          <CallbackContextPanel exotelId={exotelId} open />
-        </div>
+      {exotelId ? (
+        <CallAnalyticsCallbackTimelineDrawer exotelId={exotelId} open={moreOpen} onOpenChange={setMoreOpen} />
       ) : null}
     </div>
   );
@@ -392,6 +384,7 @@ function Column({
 }
 
 export function CallAnalyticsCallbacksBoard({
+  lineFilter = "Support Flow",
   presenceAgents,
   canViewTeam: _canViewTeam,
   canManage,
@@ -403,6 +396,7 @@ export function CallAnalyticsCallbacksBoard({
   onOpenTimeline,
   search,
 }: {
+  lineFilter?: string;
   presenceAgents: PresenceAgent[];
   canViewTeam: boolean;
   canManage: boolean;
@@ -437,11 +431,15 @@ export function CallAnalyticsCallbacksBoard({
   });
 
   const q = useQuery({
-    queryKey: ["call-analytics-supervisor-open"],
-    queryFn: () =>
-      api<{ items: OpenCallbackRow[]; closedToday?: OpenCallbackRow[] }>(
-        "/api/call-analytics/callbacks/open/supervisor",
-      ),
+    queryKey: ["call-analytics-supervisor-open", lineFilter],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
+      const qs = p.toString();
+      return api<{ items: OpenCallbackRow[]; closedToday?: OpenCallbackRow[] }>(
+        `/api/call-analytics/callbacks/open/supervisor${qs ? `?${qs}` : ""}`,
+      );
+    },
     staleTime: STALE.operational,
     refetchInterval: 60_000,
   });

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AnalyticsCharts } from "@/components/call-analytics-charts";
 import { Download, Phone } from "lucide-react";
 import { CustomerPhoneButton, CustomerTimelineSheet } from "@/components/call-analytics-customer-timeline";
@@ -47,6 +47,8 @@ import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
 import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
 import { CALL_ANALYTICS_GUIDE } from "@/lib/call-analytics-tooltips";
+import { CallAnalyticsCallbackTimelineDrawer } from "@/components/call-analytics-callback-timeline-drawer";
+import { callbackSourceChip, missedByCell } from "@/lib/callback-source-label";
 
 type MetricTrend = {
   current: number | null;
@@ -223,8 +225,7 @@ export function CallAnalyticsPage() {
   const [preset, setPreset] = useState<
     "yesterday" | "today" | "this_week" | "last_week" | "this_month" | "last_month" | "custom"
   >("today");
-  const [lineFilter, setLineFilter] = useState("all");
-  const [metricsAudience, setMetricsAudience] = useState<"support" | "sales_other">("support");
+  const [lineFilter, setLineFilter] = useState("Support Flow");
   const [syncDetailsOpen, setSyncDetailsOpen] = useState(false);
   const [from, setFrom] = useState(() => calendarDateIst());
   const [to, setTo] = useState(() => calendarDateIst());
@@ -245,14 +246,13 @@ export function CallAnalyticsPage() {
   const [drillAgent, setDrillAgent] = useState("all");
   const [drillDirection, setDrillDirection] = useState("all");
   const [drillRecordingId, setDrillRecordingId] = useState<string | null>(null);
+  const [hubDrawerExotelId, setHubDrawerExotelId] = useState<string | null>(null);
   const dialGuardRef = useRef<Map<string, number>>(new Map());
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [callsGuideOpen, setCallsGuideOpen] = useState(false);
   const [timelinePhone, setTimelinePhone] = useState<string | null>(null);
   const [callbackAssignSettingsOpen, setCallbackAssignSettingsOpen] = useState(false);
   const [mappingsOpen, setMappingsOpen] = useState(false);
-  const [insightsAgentFilter, setInsightsAgentFilter] = useState<string[]>([]);
-  const [insightsDirection, setInsightsDirection] = useState("all");
   const [mappingsPhoneFilter, setMappingsPhoneFilter] = useState<string | null>(null);
   const [goOnlineBeforeCallOpen, setGoOnlineBeforeCallOpen] = useState(false);
   const [lastSyncedPulse, setLastSyncedPulse] = useState(false);
@@ -363,13 +363,12 @@ export function CallAnalyticsPage() {
   const metricsQs = useMemo(() => {
     const p = new URLSearchParams({ from: queryRange.from, to: queryRange.to, preset });
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
-    if (metricsAudience === "sales_other") p.set("audience", "sales_other");
     const chartPhone =
       drawerAgentPhone ??
       (mainTab === "my_calls" && mappedPhone ? mappedPhone : null);
     if (chartPhone) p.set("chartAgentPhone", chartPhone);
     return p.toString();
-  }, [lineFilter, metricsAudience, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, drawerAgentPhone]);
+  }, [lineFilter, mainTab, mappedPhone, preset, queryRange.from, queryRange.to, drawerAgentPhone]);
 
   const metricsNeedsMappedPhone = mainTab === "my_calls";
   const metricsQ = useQuery({
@@ -383,7 +382,6 @@ export function CallAnalyticsPage() {
         sync: { lastSuccessAt: string | null; consecutiveFailures: number; lastError: string | null };
       }>(`/api/call-analytics/metrics?${metricsQs}`),
     staleTime: STALE.operational,
-    placeholderData: keepPreviousData,
     enabled: mainTab !== "callbacks" && (!metricsNeedsMappedPhone || Boolean(mappedPhone)),
   });
 
@@ -402,13 +400,9 @@ export function CallAnalyticsPage() {
   const syncInfo = metricsQ.data?.sync;
 
   const metricsTabLoads =
-    mainTab === "overview" || mainTab === "agents" || (mainTab === "my_calls" && Boolean(mappedPhone));
+    mainTab === "overview" || (mainTab === "my_calls" && Boolean(mappedPhone));
 
-  const metricsInitialLoading =
-    metricsTabLoads && (metricsQ.isLoading || (metricsQ.isFetching && !metricsQ.data));
-
-  const metricsRefreshing =
-    metricsTabLoads && Boolean(metricsQ.data) && metricsQ.isFetching && !metricsInitialLoading;
+  const metricsBlocked = metricsTabLoads && (metricsQ.isLoading || metricsQ.isFetching);
 
   const exotelSyncQ = useQuery({
     queryKey: ["call-analytics-sync-status"],
@@ -512,9 +506,8 @@ export function CallAnalyticsPage() {
     if (drill.hour !== undefined) p.set("hour", String(drill.hour));
     if (drill.chartDate) p.set("chartDate", drill.chartDate);
     if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
-    if (metricsAudience === "sales_other") p.set("audience", "sales_other");
     return p.toString();
-  }, [drill, lineFilter, metricsAudience, queryRange.from, queryRange.to]);
+  }, [drill, lineFilter, queryRange.from, queryRange.to]);
 
   const drillQ = useQuery({
     queryKey: ["call-analytics-drill", drill?.key, drillQs],
@@ -636,8 +629,6 @@ export function CallAnalyticsPage() {
         lineFilter={lineFilter}
         setLineFilter={setLineFilter}
         lines={lines}
-        metricsAudience={metricsAudience}
-        setMetricsAudience={setMetricsAudience}
         callSearch={callSearch}
         setCallSearch={setCallSearch}
         lastSyncedAt={syncInfo?.lastSuccessAt ?? null}
@@ -659,8 +650,8 @@ export function CallAnalyticsPage() {
         team={team ?? null}
         charts={charts ?? null}
         agents={agents}
-        metricsLoading={metricsInitialLoading}
-        metricsRefreshing={metricsRefreshing}
+        metricsLoading={metricsQ.isLoading}
+        metricsBlocked={metricsBlocked}
         metricsError={metricsQ.error as Error | null}
         presenceAgents={presenceQ.data?.agents ?? []}
         supervisorOpenItems={supervisorOpenQ.data?.items ?? []}
@@ -681,11 +672,6 @@ export function CallAnalyticsPage() {
         drawerAgent={drawerAgent}
         setDrawerAgentPhone={setDrawerAgentPhone}
         dialInFlight={dialMutation.isPending}
-        canViewInsights={opsLeadRole && canViewTeam}
-        insightsAgentFilter={insightsAgentFilter}
-        setInsightsAgentFilter={setInsightsAgentFilter}
-        insightsDirection={insightsDirection}
-        setInsightsDirection={setInsightsDirection}
       />
 
       {opsLeadRole && canViewTeam ? (
@@ -867,11 +853,12 @@ export function CallAnalyticsPage() {
                     {isOpenCallbackDrill ? (
                       <>
                         <th className="px-3 py-2">Customer</th>
-                        <th className="px-3 py-2">Leg types</th>
+                        <th className="px-3 py-2">Source</th>
                         <th className="px-3 py-2">First missed</th>
-                        <th className="px-3 py-2">Owner</th>
-                        <th className="px-3 py-2">Assignee</th>
+                        <th className="px-3 py-2">Missed by</th>
+                        <th className="px-3 py-2">Assigned to</th>
                         <th className="px-3 py-2">SLA</th>
+                        <th className="px-3 py-2">Attempts</th>
                         <th className="px-3 py-2">Actions</th>
                       </>
                     ) : (
@@ -896,7 +883,7 @@ export function CallAnalyticsPage() {
                   {filteredDrillItems.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={isOpenCallbackDrill ? 7 : drillShowsCallbackLag ? 10 : 9}
+                        colSpan={isOpenCallbackDrill ? 9 : drillShowsCallbackLag ? 10 : 9}
                         className="px-3 py-8 text-center text-sm text-muted-foreground"
                       >
                         No records match these filters.
@@ -909,30 +896,30 @@ export function CallAnalyticsPage() {
                           <td className="px-3 py-2">
                             <CustomerPhoneButton phone={r.customerPhone} onOpenTimeline={openCustomerTimeline} />
                           </td>
-                          <td className="px-3 py-2">
-                            <div className="flex flex-wrap gap-1">
-                              {(r.legTypeChips ?? []).map((chip) => (
-                                <span key={chip} className="rounded-full bg-orange-500/12 px-2 py-0.5 text-[10px] text-orange-800 dark:text-orange-300">
-                                  {chip}
-                                </span>
-                              ))}
-                            </div>
-                          </td>
+                          <td className="px-3 py-2 text-xs">{callbackSourceChip(r)}</td>
                           <td className="px-3 py-2 whitespace-nowrap tabular-nums text-xs">
                             {r.firstMissedAt
                               ? new Date(r.firstMissedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
                               : new Date(r.startAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                           </td>
-                          <td className="px-3 py-2 font-medium">{r.agentName ?? "—"}</td>
-                          <td className="px-3 py-2">{r.assignedToName ?? "—"}</td>
+                          <td className="px-3 py-2 text-xs">{missedByCell(r)}</td>
+                          <td className="px-3 py-2 text-xs">{r.assignedToName ?? "Unassigned"}</td>
                           <td className="px-3 py-2 tabular-nums text-xs">
                             {r.slaSecondsRemaining != null
                               ? r.slaSecondsRemaining <= 0
                                 ? "Overdue"
-                                : `${Math.ceil(r.slaSecondsRemaining / 60)}m left`
-                              : "—"}
+                                : `Due in ${Math.ceil(r.slaSecondsRemaining / 60)}m`
+                              : r.assignedToName
+                                ? "On track"
+                                : "—"}
+                          </td>
+                          <td className="px-3 py-2 text-xs tabular-nums">
+                            {(r as { callbackAttempts?: number; attemptLabel?: string }).callbackAttempts ??
+                              (r as { attemptLabel?: string }).attemptLabel ??
+                              "0/2"}
                           </td>
                           <td className="px-3 py-2">
+                            <div className="flex flex-wrap gap-1">
                             {r.exotelId ? (
                               <Button
                                 type="button"
@@ -964,9 +951,19 @@ export function CallAnalyticsPage() {
                               >
                                 <Phone className="size-3" /> Call
                               </Button>
-                            ) : (
-                              "—"
-                            )}
+                            ) : null}
+                            {r.exotelId ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => setHubDrawerExotelId(r.exotelId!)}
+                              >
+                                More info
+                              </Button>
+                            ) : null}
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1095,6 +1092,12 @@ export function CallAnalyticsPage() {
         onOpenChange={setFallbackManualDialOpen}
         initialTo={fallbackManualDialTo}
         dialBlockedReason={dialBlockedReason}
+      />
+
+      <CallAnalyticsCallbackTimelineDrawer
+        exotelId={hubDrawerExotelId}
+        open={Boolean(hubDrawerExotelId)}
+        onOpenChange={(open) => !open && setHubDrawerExotelId(null)}
       />
     </>
   );

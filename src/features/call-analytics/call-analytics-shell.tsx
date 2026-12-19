@@ -6,7 +6,7 @@ import {
   Info,
   Search,
 } from "lucide-react";
-import { DataRefreshBanner, DataRefreshShell, ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
+import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,7 +17,6 @@ import { CallAnalyticsDateControl } from "./call-analytics-date-control";
 import { AgentDetailDrawer } from "./agent-detail-drawer";
 import { filterSupportPoolPresence, isSupportPoolAgentName } from "./support-pool";
 import type { AnalyticsCharts } from "@/components/call-analytics-charts";
-import { CallAnalyticsInsightsTab } from "./call-analytics-insights-tab";
 import { CI, FLOW_STEP_TONE } from "@/lib/call-intelligence-colors";
 import { CallAnalyticsCallbacksBoard } from "./call-analytics-callbacks-board";
 import { CallAnalyticsMyLogs } from "@/components/call-analytics-my-logs";
@@ -27,7 +26,7 @@ import { ExotelPresenceInline, type PresenceAgent } from "@/components/call-anal
 import { formatNumber } from "@/lib/format";
 import { CALL_ANALYTICS_TEAM_TOOLTIPS } from "@/lib/call-analytics-tooltips";
 import { METRIC_TOOLTIP_BY_KEY } from "./metric-tooltip-map";
-export type MainTab = "overview" | "callbacks" | "agents" | "my_calls" | "insights";
+export type MainTab = "overview" | "callbacks" | "my_calls";
 
 type MetricTrend = {
   current: number | null;
@@ -52,6 +51,7 @@ type TeamMetrics = {
   callbacksDone: number;
   customerReconnected: number;
   openCallbacks: number;
+  callbacksExpired?: number;
   heroSparklines?: {
     inboundAnswerRate: number[];
     openCallbacks: number[];
@@ -98,8 +98,6 @@ export type CallAnalyticsShellProps = {
   lineFilter: string;
   setLineFilter: (v: string) => void;
   lines: string[];
-  metricsAudience: "support" | "sales_other";
-  setMetricsAudience: (v: "support" | "sales_other") => void;
   callSearch: string;
   setCallSearch: (v: string) => void;
   lastSyncedAt: string | null;
@@ -122,7 +120,7 @@ export type CallAnalyticsShellProps = {
   charts: AnalyticsCharts | null;
   agents: AgentMetrics[];
   metricsLoading: boolean;
-  metricsRefreshing: boolean;
+  metricsBlocked: boolean;
   metricsError: Error | null;
   presenceAgents: PresenceAgent[];
   supervisorOpenItems: Array<{ assignedHubAgentId?: string | null; slaSecondsRemaining?: number | null }>;
@@ -146,11 +144,6 @@ export type CallAnalyticsShellProps = {
   metricDefinitions?: Record<string, { definition?: string; formula?: string }>;
   drawerAgent: AgentMetrics | null;
   setDrawerAgentPhone: (phone: string | null) => void;
-  canViewInsights?: boolean;
-  insightsAgentFilter: string[];
-  setInsightsAgentFilter: (v: string[]) => void;
-  insightsDirection: string;
-  setInsightsDirection: (v: string) => void;
 };
 
 function fmtRate(v: number | null | undefined) {
@@ -297,9 +290,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     to,
     lineFilter,
     setLineFilter,
-    lines,
-    metricsAudience,
-    setMetricsAudience,
+    lines: _lines,
     callSearch,
     setCallSearch,
     lastSyncedAt,
@@ -321,8 +312,8 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     team,
     charts,
     agents,
-    metricsLoading,
-    metricsRefreshing,
+    metricsLoading: _metricsLoading,
+    metricsBlocked,
     metricsError,
     presenceAgents,
     supervisorOpenItems,
@@ -341,11 +332,6 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     canManageCallbackAssignments,
     drawerAgent,
     setDrawerAgentPhone,
-    canViewInsights,
-    insightsAgentFilter,
-    setInsightsAgentFilter,
-    insightsDirection,
-    setInsightsDirection,
   } = props;
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -414,9 +400,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     ? [
         { id: "overview", label: "Overview" },
         { id: "callbacks", label: "Callbacks" },
-        { id: "agents", label: "Agents" },
         { id: "my_calls", label: "My calls" },
-        ...(canViewInsights ? [{ id: "insights" as const, label: "Insights" }] : []),
       ]
     : [
         { id: "my_calls", label: "My calls" },
@@ -465,30 +449,16 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
             onPresetChange={onPresetChange}
             onRangeApply={onRangeApply}
           />
-          <Select value={metricsAudience} onValueChange={(v) => setMetricsAudience(v as "support" | "sales_other")}>
-            <SelectTrigger className="h-9 w-[8.5rem] shrink-0 bg-card text-xs">
-              <SelectValue />
+          <Select value={lineFilter} onValueChange={setLineFilter}>
+            <SelectTrigger className="h-9 w-[9.5rem] shrink-0 bg-card text-xs">
+              <SelectValue placeholder="Line" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="support">Support</SelectItem>
-              <SelectItem value="sales_other">Sales / Other</SelectItem>
+              <SelectItem value="all">All lines</SelectItem>
+              <SelectItem value="Support Flow">Support Flow</SelectItem>
+              <SelectItem value="Sales Flow">Sales Flow</SelectItem>
             </SelectContent>
           </Select>
-          {lines.length ? (
-            <Select value={lineFilter} onValueChange={setLineFilter}>
-              <SelectTrigger className="h-9 w-[7.5rem] shrink-0 bg-card text-xs">
-                <SelectValue placeholder="Lines" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All lines</SelectItem>
-                {lines.map((l) => (
-                  <SelectItem key={l} value={l}>
-                    {l}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
           <CallAnalyticsControlPanel
             canSyncCalls={Boolean(canSyncCalls)}
             canSyncHistory={Boolean(canSyncHistory)}
@@ -519,13 +489,12 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
         ))}
       </nav>
 
-      {metricsRefreshing ? <DataRefreshBanner active label="Updating metrics…" /> : null}
       {metricsError ? <ErrorBlock message={metricsError.message} /> : null}
 
       {mainTab === "overview" && (
-        <DataRefreshShell refreshing={metricsRefreshing} label="Loading…">
-          {metricsLoading ? <LoadingBlock label="Loading overview…" /> : null}
-          {team && charts ? (
+        <>
+          {metricsBlocked ? <LoadingBlock label="Loading overview…" /> : null}
+          {!metricsBlocked && team && charts ? (
             <div className="space-y-4">
               {showAttention ? (
                 <button
@@ -549,7 +518,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                     onClick={() => {
                       setAgentFilterPhone(presence.agentPhone);
                       setDrawerAgentPhone(presence.agentPhone);
-                      setMainTab("agents");
+                      setDrawerAgentPhone(presence.agentPhone);
                     }}
                     className="flex min-w-[7.5rem] flex-col items-center gap-1 rounded-xl border bg-card p-3"
                   >
@@ -604,6 +573,17 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                       title: "Open callbacks",
                       alert: true,
                     },
+                    ...(team.callbacksExpired
+                      ? [
+                          {
+                            label: "Expired",
+                            value: team.callbacksExpired,
+                            key: "team_callbacks_expired",
+                            title: "Expired (24h)",
+                            alert: false,
+                          },
+                        ]
+                      : []),
                   ].map((step, i) => (
                     <Fragment key={step.key}>
                       {i > 0 ? <ChevronRight className="size-4 text-muted-foreground" /> : null}
@@ -673,6 +653,67 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                 />
               </div>
 
+              {canViewTeam ? (
+                <div className="overflow-auto rounded-xl border bg-card">
+                  <p className="border-b bg-muted/30 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Agents
+                  </p>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-xs text-muted-foreground">
+                        <th className="px-3 py-2">Agent</th>
+                        <th className="px-3 py-2 cursor-pointer" onClick={() => toggleSort("callsReceived")}>
+                          Answered / Received
+                        </th>
+                        <th className="px-3 py-2">Answer rate</th>
+                        <th className="px-3 py-2">Outbound</th>
+                        <th className="px-3 py-2">Missed</th>
+                        <th className="px-3 py-2">Open CB</th>
+                        <th className="px-3 py-2">Assigned</th>
+                        <th className="px-3 py-2">SLA %</th>
+                        <th className="px-3 py-2">CB done</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedAgents.map((a) => (
+                        <tr
+                          key={a.agentPhone}
+                          className={cn(
+                            "border-b border-border/40",
+                            a.agentPhone !== "__unassigned__" && "cursor-pointer hover:bg-muted/30",
+                          )}
+                          onClick={() =>
+                            a.agentPhone !== "__unassigned__" && setDrawerAgentPhone(a.agentPhone)
+                          }
+                        >
+                          <td className="px-3 py-2">
+                            <div className="font-medium">{a.agentName}</div>
+                            {a.agentPhone !== "__unassigned__" ? (
+                              <ExotelPresenceInline
+                                agent={presenceAgents.find((p) => p.agentPhone === a.agentPhone)}
+                                compact
+                              />
+                            ) : null}
+                          </td>
+                          <td className="px-3 py-2 tabular-nums">
+                            {a.callsAnswered}/{a.callsReceived}
+                          </td>
+                          <td className="px-3 py-2">{fmtRate(a.inboundAnswerRate)}</td>
+                          <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
+                          <td className="px-3 py-2 tabular-nums">{formatNumber(a.missed, 0)}</td>
+                          <td className="px-3 py-2 tabular-nums">{formatNumber(a.openCallbacks, 0)}</td>
+                          <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksAssignedToday ?? 0, 0)}</td>
+                          <td className="px-3 py-2">
+                            {a.callbacksDoneWithinSlaPct != null ? `${a.callbacksDoneWithinSlaPct}%` : "—"}
+                          </td>
+                          <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+
               <div className="rounded-xl border bg-card">
                 <button
                   type="button"
@@ -713,38 +754,14 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                 ) : null}
               </div>
 
-              {canViewInsights ? (
-                <p className="text-sm text-muted-foreground">
-                  Charts and operational insights live on the{" "}
-                  <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => setMainTab("insights")}>
-                    Insights
-                  </button>{" "}
-                  tab.
-                </p>
-              ) : null}
             </div>
           ) : null}
-        </DataRefreshShell>
+        </>
       )}
-
-      {mainTab === "insights" && canViewInsights && team && charts ? (
-        <CallAnalyticsInsightsTab
-          team={team}
-          charts={charts}
-          agents={agents}
-          metricsLoading={metricsLoading}
-          metricsRefreshing={metricsRefreshing}
-          agentFilter={insightsAgentFilter}
-          setAgentFilter={setInsightsAgentFilter}
-          directionFilter={insightsDirection}
-          setDirectionFilter={setInsightsDirection}
-          openDrill={openDrill}
-          onOpenTimeline={onOpenTimeline}
-        />
-      ) : null}
 
       {mainTab === "callbacks" && (
         <CallAnalyticsCallbacksBoard
+          lineFilter={lineFilter}
           presenceAgents={presenceAgents}
           canViewTeam={canViewTeam}
           canManage={canManageCallbackAssignments}
@@ -756,65 +773,6 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
           onOpenTimeline={onOpenTimeline}
           search={callSearch}
         />
-      )}
-
-      {mainTab === "agents" && canViewTeam && (
-        <div className="overflow-auto rounded-xl border bg-card">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-muted/30 text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2">Agent</th>
-                <th className="px-3 py-2 cursor-pointer" onClick={() => toggleSort("callsReceived")}>
-                  Answered / Received
-                </th>
-                <th className="px-3 py-2">Answer rate</th>
-                <th className="px-3 py-2">Outbound</th>
-                <th className="px-3 py-2">Missed</th>
-                <th className="px-3 py-2">Open CB</th>
-                <th className="px-3 py-2">Assigned</th>
-                <th className="px-3 py-2">SLA %</th>
-                <th className="px-3 py-2">CB done</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedAgents.map((a) => (
-                <tr
-                  key={a.agentPhone}
-                  className="cursor-pointer border-b border-border/40 hover:bg-muted/30"
-                  onClick={() => setDrawerAgentPhone(a.agentPhone)}
-                >
-                  <td className="px-3 py-2">
-                    <div className="font-medium">{a.agentName}</div>
-                    <ExotelPresenceInline
-                      agent={presenceAgents.find((p) => p.agentPhone === a.agentPhone)}
-                      compact
-                    />
-                  </td>
-                  <td className="px-3 py-2 tabular-nums">
-                    {a.callsAnswered}/{a.callsReceived}
-                    <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full bg-primary"
-                        style={{
-                          width: `${a.callsReceived ? Math.round((a.callsAnswered / a.callsReceived) * 100) : 0}%`,
-                        }}
-                      />
-                    </div>
-                  </td>
-                  <td className="px-3 py-2">{fmtRate(a.inboundAnswerRate)}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatNumber(a.outbound, 0)}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatNumber(a.missed, 0)}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatNumber(a.openCallbacks, 0)}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksAssignedToday ?? 0, 0)}</td>
-                  <td className="px-3 py-2">
-                    {a.callbacksDoneWithinSlaPct != null ? `${a.callbacksDoneWithinSlaPct}%` : "—"}
-                  </td>
-                  <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       )}
 
       {mainTab === "my_calls" && (

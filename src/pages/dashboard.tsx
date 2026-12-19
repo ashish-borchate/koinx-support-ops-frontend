@@ -107,7 +107,10 @@ export function DashboardPage() {
       {data ? (
         <>
       {roleHomeLayout ?
-        <RoleHomeDashboard displayName={effective?.name ?? "there"} />
+        <RoleHomeDashboard
+          displayName={effective?.name ?? "there"}
+          layout={data.roleHome!.layout as "admin" | "supervisor" | "senior_agent"}
+        />
       : data.workspace ?
         <OperationsWorkspace workspace={data.workspace} />
       : agentHomeLayout ?

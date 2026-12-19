@@ -242,8 +242,31 @@ function activityQueryParams(actionType: string, actorId: string, cursor?: strin
   return p.toString();
 }
 
-export function RoleHomeDashboard({ displayName }: { displayName: string }) {
+const PERIOD_LABEL: Record<HomePeriod, string> = {
+  today: "Today",
+  week: "This week",
+  month: "This month",
+};
+
+function SectionSkeleton({ lines = 3 }: { lines?: number }) {
+  return (
+    <div className="animate-pulse space-y-2 rounded-xl border bg-card p-4">
+      {Array.from({ length: lines }).map((_, i) => (
+        <div key={i} className="h-3 rounded bg-muted" />
+      ))}
+    </div>
+  );
+}
+
+export function RoleHomeDashboard({
+  displayName,
+  layout,
+}: {
+  displayName: string;
+  layout: RoleHomePayload["layout"];
+}) {
   const [period, setPeriod] = useState<HomePeriod>("today");
+  const [weekExpanded, setWeekExpanded] = useState(false);
   const [drill, setDrill] = useState<HomeDrillPayload | null>(null);
   const [activityCursor, setActivityCursor] = useState<string | null>(null);
   const [extraActivity, setExtraActivity] = useState<RoleHomePayload["activity"]["items"]>([]);
@@ -252,16 +275,24 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
   const [loadingMore, setLoadingMore] = useState(false);
 
   const q = useQuery({
-    queryKey: ["home-dashboard", period],
-    queryFn: () => api<RoleHomePayload>(`/api/home-dashboard?period=${period}`),
+    queryKey: ["home-dashboard", period, layout],
+    queryFn: () => api<RoleHomePayload & { dataAsOfLabel?: string }>(`/api/home-dashboard?period=${period}`),
     staleTime: STALE.operational,
   });
   const data = q.data;
 
+  const weekQ = useQuery({
+    queryKey: ["home-section", "this-week"],
+    queryFn: () =>
+      api<{ data: RoleHomePayload["thisWeek"]; dataAsOfLabel?: string }>("/api/home-dashboard/sections/this-week"),
+    enabled: weekExpanded,
+    staleTime: STALE.operational,
+  });
+
   const usersQ = useQuery({
     queryKey: ["users-directory"],
     queryFn: () => api<{ users: { id: string; name: string; active?: boolean }[] }>("/api/users"),
-    enabled: data?.layout === "admin",
+    enabled: layout === "admin",
     staleTime: STALE.catalog,
   });
 
@@ -285,17 +316,15 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
       </div>
     );
   }
-  if (!data) return <p className="text-sm text-muted-foreground">Loading home…</p>;
-
   const layoutTitle =
-    data.layout === "admin" ? "Ops Command"
-    : data.layout === "supervisor" ? "Supervisor Home"
+    layout === "admin" ? "Ops Command"
+    : layout === "supervisor" ? "Supervisor Home"
     : "Senior Agent Home";
 
   const useFilteredFeed = Boolean(activityTypeFilter || activityActorFilter);
-  const baseActivity = useFilteredFeed ? filteredActivityQ.data : data.activity;
+  const baseActivity = useFilteredFeed ? filteredActivityQ.data : data?.activity;
   const activityItems = [...(baseActivity?.items ?? []), ...extraActivity];
-  const activityNextCursor = useFilteredFeed ? filteredActivityQ.data?.nextCursor : data.activity.nextCursor;
+  const activityNextCursor = useFilteredFeed ? filteredActivityQ.data?.nextCursor : data?.activity?.nextCursor;
 
   const setActivityTypeFilterWrapped = (v: string) => {
     setActivityTypeFilter(v);
@@ -335,12 +364,19 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{layoutTitle}</h1>
-          <p className="text-xs text-muted-foreground">{data.periodLabel} · IST</p>
+          <p className="text-xs text-muted-foreground">
+            {(data?.periodLabel ?? PERIOD_LABEL[period])} · IST
+            {data?.dataAsOfLabel ? ` · ${data.dataAsOfLabel}` : null}
+          </p>
         </div>
         <PeriodPills period={period} onChange={setPeriod} />
       </div>
 
-      {data.sectionErrors && Object.keys(data.sectionErrors).length > 0 ?
+      {!data && !q.isError ?
+        <SectionSkeleton lines={5} />
+      : null}
+
+      {data?.sectionErrors && Object.keys(data.sectionErrors).length > 0 ?
         <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-100">
           Some sections could not load:{" "}
           {Object.entries(data.sectionErrors)
@@ -349,11 +385,13 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
         </div>
       : null}
 
-      <StatStrip cells={data.todayStrip} onDrill={setDrill} />
+      {data ?
+        <StatStrip cells={data.todayStrip} onDrill={setDrill} />
+      : null}
 
-      <NeedsList title="Needs action" items={data.needsAction} />
+      {data ? <NeedsList title="Needs action" items={data.needsAction} /> : null}
 
-      {data.layout === "admin" ?
+      {data && data.layout === "admin" ?
         <section className="space-y-3">
           <h2 className="text-sm font-semibold">What each role did</h2>
           <div className="grid gap-3 md:grid-cols-3">
@@ -364,7 +402,7 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
         </section>
       : null}
 
-      {data.layout === "supervisor" ?
+      {data && data.layout === "supervisor" ?
         <>
           {data.myQueue?.length ?
             <NeedsList title="My queue" items={data.myQueue.map((i) => ({ title: i.title, href: i.href }))} />
@@ -422,7 +460,7 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
         </>
       : null}
 
-      {data.layout === "senior_agent" ?
+      {data && data.layout === "senior_agent" ?
         <>
           {data.myTasks?.length ? <NeedsList title="My tasks" items={data.myTasks} /> : null}
           {data.scorecard ?
@@ -449,24 +487,41 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
       : null}
 
       <section className="rounded-xl border bg-card p-4">
-        <h2 className="mb-2 text-sm font-semibold">{data.thisWeek.title}</h2>
-        <ul className="space-y-1 text-sm">
-          {data.thisWeek.metrics.map((m) => (
-            <li key={m.label} className="flex justify-between gap-2">
-              <span className="text-muted-foreground">{m.label}</span>
-              <button
-                type="button"
-                className="font-medium tabular-nums hover:underline"
-                onClick={() => setDrill({ title: m.label, items: [{ title: `${m.label}: ${m.value}`, href: m.href }] })}
-              >
-                {m.value}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">This week · agents</h2>
+          {!weekExpanded ?
+            <Button type="button" size="sm" variant="outline" onClick={() => setWeekExpanded(true)}>
+              Load
+            </Button>
+          : weekQ.data?.dataAsOfLabel ?
+            <span className="text-[10px] text-muted-foreground">{weekQ.data.dataAsOfLabel}</span>
+          : null}
+        </div>
+        {!weekExpanded ?
+          <p className="text-xs text-muted-foreground">Heavy metrics load on demand to keep the page fast.</p>
+        : weekQ.isPending ?
+          <SectionSkeleton lines={3} />
+        : weekQ.isError ?
+          <p className="text-xs text-destructive">Could not load this week.</p>
+        : (
+          <ul className="space-y-1 text-sm">
+            {(weekQ.data?.data.metrics ?? []).map((m) => (
+              <li key={m.label} className="flex justify-between gap-2">
+                <span className="text-muted-foreground">{m.label}</span>
+                <button
+                  type="button"
+                  className="font-medium tabular-nums hover:underline"
+                  onClick={() => setDrill({ title: m.label, items: [{ title: `${m.label}: ${m.value}`, href: m.href }] })}
+                >
+                  {m.value}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      {(data.guideChanges.length > 0 || data.trainingChanges.length > 0) && data.layout === "admin" ?
+      {data && (data.guideChanges.length > 0 || data.trainingChanges.length > 0) && data.layout === "admin" ?
         <section className="rounded-xl border bg-card p-4">
           <h2 className="mb-2 text-sm font-semibold">Product guide & training changes</h2>
           <ul className="space-y-2 text-sm">
@@ -492,17 +547,19 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
         </section>
       : null}
 
-      <ActivityFeed
-        items={activityItems}
-        actionFilter={activityTypeFilter}
-        onActionFilter={setActivityTypeFilterWrapped}
-        actorFilter={activityActorFilter}
-        onActorFilter={setActivityActorFilterWrapped}
-        actorOptions={actorOptions}
-        showActorFilter={data.layout === "admin"}
-        onLoadMore={activityNextCursor ? loadMoreActivity : undefined}
-        loadingMore={loadingMore}
-      />
+      {data ?
+        <ActivityFeed
+          items={activityItems}
+          actionFilter={activityTypeFilter}
+          onActionFilter={setActivityTypeFilterWrapped}
+          actorFilter={activityActorFilter}
+          onActorFilter={setActivityActorFilterWrapped}
+          actorOptions={actorOptions}
+          showActorFilter={data.layout === "admin"}
+          onLoadMore={activityNextCursor ? loadMoreActivity : undefined}
+          loadingMore={loadingMore}
+        />
+      : null}
 
       <HomeDrillDialog drill={drill} onClose={() => setDrill(null)} />
     </div>

@@ -7,6 +7,7 @@ import {
   Search,
 } from "lucide-react";
 import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/bits";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -83,6 +84,10 @@ type AgentMetrics = {
   callbackSlaMisses?: number;
   callbacksReturned?: number;
   avgTimeToCallbackSec: number | null;
+  hubCallbacksDoneOnTime?: number;
+  hubCallbacksDoneLate?: number;
+  hubCallbacksExpired?: number;
+  hubAvgTimeToCallbackSec?: number | null;
 };
 
 export type CallAnalyticsShellProps = {
@@ -144,6 +149,8 @@ export type CallAnalyticsShellProps = {
   metricDefinitions?: Record<string, { definition?: string; formula?: string }>;
   drawerAgent: AgentMetrics | null;
   setDrawerAgentPhone: (phone: string | null) => void;
+  showAgentStatusButton?: boolean;
+  onOpenAgentStatus?: () => void;
 };
 
 function fmtRate(v: number | null | undefined) {
@@ -332,6 +339,8 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
     canManageCallbackAssignments,
     drawerAgent,
     setDrawerAgentPhone,
+    showAgentStatusButton,
+    onOpenAgentStatus,
   } = props;
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -547,7 +556,14 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
               </div>
 
               <div className="overflow-x-auto rounded-xl border bg-card p-3">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Call flow</p>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Call flow</p>
+                  {showAgentStatusButton && onOpenAgentStatus ? (
+                    <Button type="button" size="sm" variant="secondary" className="h-8" onClick={onOpenAgentStatus}>
+                      Agent status
+                    </Button>
+                  ) : null}
+                </div>
                 <div className="flex min-w-[720px] flex-wrap items-center gap-2 text-sm">
                   {[
                     { label: "Calls in", value: team.totalInbound, key: "team_total_inbound", title: "Inbound" },
@@ -579,7 +595,7 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                             label: "Expired",
                             value: team.callbacksExpired,
                             key: "team_callbacks_expired",
-                            title: "Expired (24h)",
+                            title: "Expired (72h)",
                             alert: false,
                           },
                         ]
@@ -672,6 +688,9 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                         <th className="px-3 py-2">Assigned</th>
                         <th className="px-3 py-2">SLA %</th>
                         <th className="px-3 py-2">CB done</th>
+                        <th className="px-3 py-2">CB late</th>
+                        <th className="px-3 py-2">CB expired</th>
+                        <th className="px-3 py-2">Avg CB time</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -706,7 +725,22 @@ export function CallAnalyticsShell(props: CallAnalyticsShellProps) {
                           <td className="px-3 py-2">
                             {a.callbacksDoneWithinSlaPct != null ? `${a.callbacksDoneWithinSlaPct}%` : "—"}
                           </td>
-                          <td className="px-3 py-2 tabular-nums">{formatNumber(a.callbacksByAgent, 0)}</td>
+                          <td className="px-3 py-2 tabular-nums">
+                            {formatNumber(a.hubCallbacksDoneOnTime ?? a.callbacksByAgent, 0)}
+                          </td>
+                          <td className="px-3 py-2 tabular-nums">
+                            {formatNumber(a.hubCallbacksDoneLate ?? 0, 0)}
+                          </td>
+                          <td className="px-3 py-2 tabular-nums">
+                            {formatNumber(a.hubCallbacksExpired ?? 0, 0)}
+                          </td>
+                          <td className="px-3 py-2 tabular-nums text-xs">
+                            {a.hubAvgTimeToCallbackSec != null
+                              ? fmtDuration(a.hubAvgTimeToCallbackSec)
+                              : a.avgTimeToCallbackSec != null
+                                ? fmtDuration(a.avgTimeToCallbackSec)
+                                : "—"}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

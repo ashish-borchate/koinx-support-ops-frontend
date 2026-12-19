@@ -626,7 +626,7 @@ function TeamCallbacksPanel({
 
   const queueHint =
     queue === "assigned"
-      ? "Open callbacks with a manual or auto assignee (last 24h)."
+        ? "Open callbacks with a manual or auto assignee."
       : queue === "ivr"
         ? "In-hours IVR hang-ups queued for callback."
         : queue === "outside_shift"
@@ -677,7 +677,7 @@ function TeamCallbacksPanel({
         showAssigned={canManageCallbackAssignments}
       />
       <p className="text-xs text-muted-foreground">
-        {queueHint} Last 24 hours only · showing {formatNumber(items.length, 0)} of {formatNumber(queueTotal, 0)}
+        {queueHint} Showing {formatNumber(items.length, 0)} of {formatNumber(queueTotal, 0)}
         {assignedOnly ? " assigned" : " open"}
         {!assignedOnly ? ` · ${formatNumber(allRows.length, 0)} total in window` : null}
         {canManageCallbackAssignments && !assignedOnly ? (

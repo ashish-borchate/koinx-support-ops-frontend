@@ -9,9 +9,9 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import {
   ExotelAgentPresenceDay,
   ExotelPresenceInline,
-  ExotelTeamAvailabilityPanel,
   useCallAnalyticsPresence,
 } from "@/components/call-analytics-exotel-presence";
+import { CallAnalyticsAgentStatusRoster } from "@/components/call-analytics-agent-status-roster";
 
 export function CallAnalyticsExotelStatusButton({
   onClick,
@@ -23,7 +23,7 @@ export function CallAnalyticsExotelStatusButton({
   return (
     <Button type="button" variant="default" size="sm" className={cn("h-9 gap-1.5", className)} onClick={onClick}>
       <Activity className="size-3.5" />
-      Exotel status
+      Agent status
     </Button>
   );
 }
@@ -81,14 +81,7 @@ export function CallAnalyticsExotelStatusSheet({
           </p>
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-          {listQ.isLoading ? <p className="text-sm text-muted-foreground">Loading presence…</p> : null}
-          {listQ.data ? (
-            <ExotelTeamAvailabilityPanel
-              agents={listQ.data.agents}
-              asOf={listQ.data.asOf}
-              canToggleOthers={canToggleOthers}
-            />
-          ) : null}
+          <CallAnalyticsAgentStatusRoster enabled={open && presenceEnabled} canToggleOthers={canToggleOthers} />
 
           <div className="space-y-2 border-t pt-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Agent detail</p>

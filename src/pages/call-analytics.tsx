@@ -45,6 +45,7 @@ import {
 import { STALE } from "@/lib/query-client";
 import { canShowManualDialer } from "@/lib/manual-dial";
 import { resolveManualDialBlockedReason } from "@/lib/manual-dial-blocked-reason";
+import { canToggleOthersExotelAvailability } from "@/lib/exotel-availability-access";
 import { HubCustomerDialIconButton } from "@/components/hub-customer-dial-button";
 import { CALL_ANALYTICS_GUIDE } from "@/lib/call-analytics-tooltips";
 import { CallAnalyticsCallbackTimelineDrawer } from "@/components/call-analytics-callback-timeline-drawer";
@@ -589,14 +590,20 @@ export function CallAnalyticsPage() {
   ) => setDrill({ key, title, ...extra });
 
   const supervisorOpenQ = useQuery({
-    queryKey: ["call-analytics-supervisor-open"],
-    queryFn: () =>
-      api<{ items: Array<{ assignedHubAgentId?: string | null; slaSecondsRemaining?: number | null }> }>(
-        "/api/call-analytics/callbacks/open/supervisor",
-      ),
+    queryKey: ["call-analytics-supervisor-open", lineFilter],
+    queryFn: () => {
+      const p = new URLSearchParams();
+      if (lineFilter && lineFilter !== "all") p.set("line", lineFilter);
+      const qs = p.toString();
+      return api<{ items: Array<{ assignedHubAgentId?: string | null; slaSecondsRemaining?: number | null }> }>(
+        `/api/call-analytics/callbacks/open/supervisor${qs ? `?${qs}` : ""}`,
+      );
+    },
     enabled: canViewTeam && mainTab === "overview",
     staleTime: STALE.operational,
   });
+
+  const showAgentStatusButton = canToggleOthersExotelAvailability(effective?.roleKey);
 
   useEffect(() => {
     if (defaultTabSetRef.current || !effective?.roleKey) return;
@@ -672,6 +679,8 @@ export function CallAnalyticsPage() {
         drawerAgent={drawerAgent}
         setDrawerAgentPhone={setDrawerAgentPhone}
         dialInFlight={dialMutation.isPending}
+        showAgentStatusButton={showAgentStatusButton}
+        onOpenAgentStatus={() => setExotelStatusOpen(true)}
       />
 
       {opsLeadRole && canViewTeam ? (
@@ -857,7 +866,7 @@ export function CallAnalyticsPage() {
                         <th className="px-3 py-2">First missed</th>
                         <th className="px-3 py-2">Missed by</th>
                         <th className="px-3 py-2">Assigned to</th>
-                        <th className="px-3 py-2">SLA</th>
+                        <th className="px-3 py-2">SLA / age</th>
                         <th className="px-3 py-2">Attempts</th>
                         <th className="px-3 py-2">Actions</th>
                       </>
@@ -905,13 +914,20 @@ export function CallAnalyticsPage() {
                           <td className="px-3 py-2 text-xs">{missedByCell(r)}</td>
                           <td className="px-3 py-2 text-xs">{r.assignedToName ?? "Unassigned"}</td>
                           <td className="px-3 py-2 tabular-nums text-xs">
+                            {(r as { lateLabel?: string | null }).lateLabel ? (
+                              <span className="font-medium text-destructive">
+                                {(r as { lateLabel?: string | null }).lateLabel}
+                              </span>
+                            ) : null}{" "}
                             {r.slaSecondsRemaining != null
                               ? r.slaSecondsRemaining <= 0
-                                ? "Overdue"
+                                ? "SLA overdue"
                                 : `Due in ${Math.ceil(r.slaSecondsRemaining / 60)}m`
                               : r.assignedToName
                                 ? "On track"
-                                : "—"}
+                                : (r as { ageHours?: number }).ageHours != null
+                                  ? `${(r as { ageHours?: number }).ageHours}h open`
+                                  : "—"}
                           </td>
                           <td className="px-3 py-2 text-xs tabular-nums">
                             {(r as { callbackAttempts?: number; attemptLabel?: string }).callbackAttempts ??

@@ -1145,8 +1145,21 @@ export function KpiPage() {
           kpiQueryKey={["kpi", periodType, week, month]}
         />
       ) : null}
-      {query.data?.partial ? (
-        <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:text-sky-200">Live</span>
+      {query.data && isKpiOverallApprox(kpiApproxContext(query.data)) ? (
+        <KpiTimingApproxBadge
+          periodType={periodType}
+          timingApproxUpdatedAt={query.data.timingApproxUpdatedAt}
+          timingExportDelayed={query.data.timingExportDelayed}
+          tooltipOverride={kpiMetricApproxTooltipText("overall", {
+            ...kpiApproxContext(query.data),
+            periodType,
+          })}
+          size="sm"
+        />
+      ) : query.data?.partial ? (
+        <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:text-sky-200">
+          Live
+        </span>
       ) : null}
     </div>
   );

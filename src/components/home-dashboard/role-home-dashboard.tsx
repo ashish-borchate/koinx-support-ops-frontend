@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { STALE } from "@/lib/query-client";
+import { ErrorBlock } from "@/components/bits";
+import { Button } from "@/components/ui/button";
 import { DashboardGreetingHero } from "@/components/dashboard-greeting-hero";
 import { DashboardMyDayCard } from "@/components/dashboard-my-day-card";
 import { cn } from "@/lib/utils";
@@ -35,6 +37,7 @@ export type RoleHomePayload = {
   agentDayRows?: { hubAgentId: string; agentName: string; tickets: number; replies: number; estimateLabel: string; pending: number; href: string }[];
   myTasks?: { title: string; href: string; overdue?: boolean }[];
   scorecard?: { weekLabel: string; progressPercent: number; sections: { label: string; value: number | string }[]; href: string };
+  sectionErrors?: Record<string, string>;
 };
 
 function PeriodPills({ period, onChange }: { period: HomePeriod; onChange: (p: HomePeriod) => void }) {
@@ -272,6 +275,16 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
     staleTime: STALE.operational,
   });
 
+  if (q.isError) {
+    return (
+      <div className="space-y-2">
+        <ErrorBlock message={q.error instanceof Error ? q.error.message : "Could not load home dashboard."} />
+        <Button type="button" size="sm" variant="outline" onClick={() => void q.refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
   if (!data) return <p className="text-sm text-muted-foreground">Loading home…</p>;
 
   const layoutTitle =
@@ -326,6 +339,15 @@ export function RoleHomeDashboard({ displayName }: { displayName: string }) {
         </div>
         <PeriodPills period={period} onChange={setPeriod} />
       </div>
+
+      {data.sectionErrors && Object.keys(data.sectionErrors).length > 0 ?
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-100">
+          Some sections could not load:{" "}
+          {Object.entries(data.sectionErrors)
+            .map(([k, msg]) => `${k} (${msg})`)
+            .join("; ")}
+        </div>
+      : null}
 
       <StatStrip cells={data.todayStrip} onDrill={setDrill} />
 

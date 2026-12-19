@@ -23,6 +23,42 @@ type CallbackAssignSettings = {
   maxSlaReassignments: number;
 };
 
+type ReportingHealth = {
+  dataAsOfLabel: string;
+  liveOpen24h: number | null;
+  reporting: {
+    today: { ok: boolean; message: string; delta: number };
+    yesterday: { ok: boolean; message: string; delta: number };
+  } | null;
+};
+
+function CallbackReportingPanel() {
+  const q = useQuery({
+    queryKey: ["call-analytics-callback-reporting-health"],
+    queryFn: () => api<ReportingHealth>("/api/call-analytics/callbacks/reporting-health"),
+    staleTime: STALE.operational,
+  });
+  if (q.isLoading) return <p className="text-sm text-muted-foreground">Loading reporting status…</p>;
+  if (q.isError || !q.data) return <p className="text-sm text-destructive">Could not load reporting status.</p>;
+  const r = q.data;
+  const today = r.reporting?.today;
+  const yesterday = r.reporting?.yesterday;
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
+      <p className="font-medium">Reporting</p>
+      <p className="text-xs text-muted-foreground">{r.dataAsOfLabel} · Live open (24h): {r.liveOpen24h ?? "—"}</p>
+      <ul className="space-y-1 text-xs">
+        <li className={today?.ok ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}>
+          Today: {today?.message ?? "—"}
+        </li>
+        <li className={yesterday?.ok ? "text-emerald-700 dark:text-emerald-400" : "text-destructive"}>
+          Yesterday: {yesterday?.message ?? "—"}
+        </li>
+      </ul>
+    </div>
+  );
+}
+
 function CallbackAssignSettingsForm({ readOnly, onSaved }: { readOnly?: boolean; onSaved?: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({
@@ -52,6 +88,7 @@ function CallbackAssignSettingsForm({ readOnly, onSaved }: { readOnly?: boolean;
 
   return (
     <div className="space-y-4">
+      <CallbackReportingPanel />
       <label className="flex cursor-pointer items-center gap-2 text-sm">
         <input
           type="checkbox"
